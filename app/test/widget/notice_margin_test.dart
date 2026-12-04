@@ -149,9 +149,13 @@ void main() {
     final double composerTop = send.top - 8;
     final double composerHeight = 1000 - composerTop;
 
-    expect(composerHeight, 60.0,
-        reason: 'the number the margin is derived from (8 + 44 + 8) — if the '
-            'composer ever changes height, this test is where it surfaces');
+    // v3.1's composer is a **labelled `FilledButton`** (「发送」) whose themed
+    // tap target is taller than the old 44 dp icon button, so the bar is 69
+    // (8 + 53 + 8) instead of 60. This is the number `kComposerNoticeInset` has
+    // to clear — see the assertion below, which is the one that actually matters.
+    expect(composerHeight, 69.0,
+        reason: 'the number the margin is derived from — if the composer ever '
+            'changes height, this test is where it surfaces');
 
     await _raiseNotice(tester);
 
@@ -165,8 +169,12 @@ void main() {
     expect(bar.margin, isA<EdgeInsets>(),
         reason: 'the margin is what keeps it off the composer');
     expect((bar.margin! as EdgeInsets).bottom, kComposerNoticeInset);
+    // 76 still clears the taller composer: 69 + the 1 dp divider = 70, leaving a
+    // 6 dp gap between the notice's box and the composer's top edge. The
+    // user-visible property (no overlap) is asserted just below; this pins the
+    // constant so a future composer change cannot quietly eat the gap.
     expect(kComposerNoticeInset, 76.0,
-        reason: 'composer 60 + 1 dp divider + 15 dp gap');
+        reason: 'composer 69 + 1 dp divider + 6 dp gap');
 
     // ── and the property the user actually cares about ─────────────────────
     // The `SnackBar` widget's own box is the full width of the Scaffold (it is

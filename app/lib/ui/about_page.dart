@@ -79,10 +79,50 @@ import '../app_info.dart';
 import 'help_page.dart';
 import 'theme.dart';
 
-/// Standalone 「关于」 page pushed over the shell.
+/// Standalone 「关于」 page — **a phone destination since 0.2.74**.
+///
+/// On a desktop the settings module used to `push` this page too, which covered
+/// all three columns at once (the user's words: 「直接把三栏全部盖住实在是有点
+/// 奇怪」). There it is now the **right pane of 设置** (`AboutBody`, selected by
+/// the middle column's 「关于」 card) — the page never leaves the shell. A phone
+/// is the one place that keeps the full page: it has a single column, no right
+/// pane to hand the content to, and a pushed page is the platform's own answer
+/// there.
+///
+/// The body lives in [AboutBody] so both hosts draw **the same** content — one
+/// copy, no second About to drift.
 class AboutPage extends StatelessWidget {
   /// Creates the page.
   const AboutPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('关于')),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+          // `const`: the body reads only the theme, which ticks itself.
+          children: const <Widget>[AboutBody()],
+        ),
+      );
+}
+
+/// The About content, host-agnostic: the phone's [AboutPage] wraps it in a
+/// `Scaffold`, the desktop settings right pane drops it under its own header.
+///
+/// It is a `Column` (not a `ListView`) so the host owns the scrolling: the phone
+/// scrolls it inside a `ListView`, the desktop inside the settings detail's
+/// `SingleChildScrollView`. Content is unchanged since 0.2.21 — see the library
+/// doc above.
+///
+/// **One `Material`, for the host that is not a `Scaffold`.** The 其他 group's
+/// three rows are `ListTile`s, and a `ListTile` paints its ink on the nearest
+/// `Material` ancestor — without one it walks up and hits whatever paints the
+/// host's background (the settings detail's `ColoredBox`) and asserts, because
+/// that would swallow every splash. The phone's `Scaffold` already provides one,
+/// so this is transparent and invisible there.
+class AboutBody extends StatelessWidget {
+  /// Creates the body.
+  const AboutBody({super.key});
 
   /// The copyright line. **The year is written, not computed** — a computed
   /// `DateTime.now().year` would make the widget test's literal assertion depend
@@ -90,13 +130,28 @@ class AboutPage extends StatelessWidget {
   /// reason that has nothing to do with the page.
   static const String _copyright = '© 2026 lanlink';
 
+  /// The slogan under the name — the one sentence that says what the product is.
+  ///
+  /// A constant rather than a literal at the call site because the tests (and
+  /// any later host of this body) must be able to name the exact sentence
+  /// without re-typing it: a second hand-typed copy is how two places start
+  /// disagreeing about the product's own pitch.
+  ///
+  /// **Not used by the settings header** (0.2.74): that head shows
+  /// 「版本 …」 instead, because the slogan is painted 72 dp below it and this
+  /// body is the only place it belongs.
+  static const String slogan = '局域网直传 · 不过云 · 不要账号';
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('关于')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+    return Material(
+      // Transparent, so the host's surface shows through and the 其他 rows' ink
+      // paints **above** it (see the class doc).
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           // ── identity ───────────────────────────────────────────────────────
           Center(child: _mark()),
@@ -113,7 +168,7 @@ class AboutPage extends StatelessWidget {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              '局域网直传 · 不过云 · 不要账号',
+              slogan,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),

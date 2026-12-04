@@ -62,7 +62,7 @@ Future<FakeBackend> _pumpPhoneSettings(
   backend.platform.setSupportsViewInDownloads(true);
 
   await pumpShell(tester, backend: backend, settle: true);
-  await tester.tap(find.byIcon(Icons.settings));
+  await tester.tap(find.byIcon(Icons.settings_outlined));
   await tester.pumpAndSettle();
   return backend;
 }

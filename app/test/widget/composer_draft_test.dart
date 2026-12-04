@@ -194,12 +194,10 @@ void main() {
 
     await show(tester, 'c-a', drafts: drafts);
 
-    final IconButton send = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byIcon(Icons.send),
-        matching: find.byType(IconButton),
-      ),
-    );
+    // v3.1's composer sends with a **labelled `FilledButton`** (「发送」), not an
+    // `IconButton` carrying `Icons.send` — the enabled-ness is the same property.
+    final FilledButton send =
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, '发送'));
     expect(send.onPressed, isNotNull,
         reason: 'a restored draft is sendable text — the button must not stay '
             'greyed out until the user types another character');

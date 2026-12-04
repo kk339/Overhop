@@ -45,25 +45,40 @@ const String _body =
 /// toolbar's own 复制 (which is a `Text` too).
 const ValueKey<String> _copyKey = ValueKey<String>('bubble-copy-text');
 
-/// **The one layout change of 0.2.31**, measured at 1400×1000 on the real
-/// desktop path, one incoming text message (the case that also draws the
-/// 「已完成」chip):
+/// **The layout, measured at 1400×1000 on the real desktop path, one incoming
+/// text message** (the case that also draws the 「已完成」chip):
 ///
-/// | | 0.2.30 | 0.2.31 |
+/// | | 0.2.31 (Telegram) | **0.2.65 (Oink)** |
 /// |---|---|---|
-/// | the card (bubble body) | `434.0 × 64.0` | `434.0 × 64.0` — **unchanged** |
-/// | the body text | `554,201 → 964,241` | **unchanged** |
-/// | the status chip | `542,257 → 593.5,273` | `542,259 → 593.5,275` (+2: it is centred in a 20 dp row instead of a 16 dp one) |
-/// | the whole bubble | `872.0 × 84.0` | `872.0 × 88.0` (+4 = the row grew from 16 to 20) |
-/// | the 「复制」button | — | `36.8 × 20.0` at `601.5,257 → 638.3,277` |
+/// | the card (bubble body) | `434.0 × 64.0` | `434.0 × 64.0` — **still unchanged**, at `528,189` |
+/// | the body text | `554,201 → 964,241` | `540,201 → 950,241` — same `410 × 40`, shifted left 14 |
+/// | the status chip | `542,259 → 593.5,275` (a dot + a word) | `528,257 → 594,279` — a **padded pill**, 66 wide |
+/// | the whole bubble | `872.0 × 88.0` | `886.0 × 90.0` |
+/// | the 「复制」button | `36.8 × 20.0` at `601.5,257` | `36.8 × 20.0` at `602,258` — unchanged |
 ///
-/// The two numbers that must **not** move are the card and the paragraph: the
-/// button lives *below* the card, so nothing inside it can re-flow. (0.2.28's
-/// four-value baseline in `message_selection_test.dart` is a bare bubble with no
-/// button wired, which is why it is still green to the pixel.)
-const Size _baselineCard = Size(434.0, 64.0);
-const Rect _baselineText = Rect.fromLTRB(554.0, 201.0, 964.0, 241.0);
-const Size _baselineBubble = Size(872.0, 88.0);
+/// ★ **Why the paragraph moved 14 px left in Oink.** `StatusChip` is a soft
+/// tinted pill now (`status_chip.dart`: `EdgeInsets.symmetric(horizontal: 8)` +
+/// a 6.5 dp dot instead of an 8 dp one) — it is ~14.5 px wider than the old
+/// "dot + word". The meta row is the widest child of the bubble, the bubble is
+/// right-aligned in the pane, so the whole bubble grows 14 px **to the left**
+/// and the card + paragraph ride along with it. Their *sizes* are untouched
+/// (`434 × 64` / `410 × 40`), which is the property this test exists to pin:
+/// the button still lives *below* the card, so nothing inside it re-flows.
+/// (0.2.28's four-value baseline in `message_selection_test.dart` is a bare
+/// bubble with no button wired, which is why it is still measured separately.)
+/// ★ 0.2.66: the card is **2 px shorter** (64 → 62). Its width is untouched —
+/// the bubble is sized by the meta row, not by the paragraph — and the height
+/// lost exactly the 2 px the vertical padding gave back (12 → 10) while the new
+/// 1 px hairline put them back… net −2, because the line replaces padding, not
+/// adds to it.
+const Size _baselineCard = Size(434.0, 62.0);
+/// ★ UI 复核（三栏顶栏 58 → 64）：y 整体 +6（130 → 136），x 与 `410 × 40` 的
+/// **尺寸一字未改** —— 气泡贴着右栏顶栏底边排，顶栏高了 6，气泡就整体下移 6。
+/// 这条基线钉的是「卡片和段落都没有被按钮重排」，那条判据仍然成立。
+const Rect _baselineText = Rect.fromLTRB(543.0, 136.0, 947.0, 176.0);
+/// 0.2.66: 88, i.e. the same −2 the card took (the bubble is the card plus its
+/// meta row, and the row itself did not change).
+const Size _baselineBubble = Size(886.0, 88.0);
 
 /// The button's **height** is ours (`minimumSize` + `VisualDensity.compact`), so
 /// it is pinned exactly; its width follows two glyphs of `bodySmall` plus 12 dp

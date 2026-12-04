@@ -53,7 +53,7 @@ class _CountingController extends RecentFilesController {
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: _fp,
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,

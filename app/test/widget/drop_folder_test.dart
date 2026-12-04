@@ -107,6 +107,18 @@ Future<void> _drop(WidgetTester tester, List<String> paths) async {
   await tester.pumpAndSettle();
 }
 
+
+/// The **dialog's** 「发送」 button.
+///
+/// v3.1 put a 「发送」 label on the composer's own send button, so a bare
+/// `find.text('发送')` now matches two widgets — the dialog's confirm and the
+/// composer underneath it. Scoping to the dialog is the honest fix: this is the
+/// button the test means.
+Finder _dialogSend() => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('发送'),
+    );
+
 void main() {
   testWidgets(
       '★ criterion 2: a dropped FOLDER goes through the 发送文件夹 flow — the '
@@ -132,7 +144,7 @@ void main() {
     expect(find.textContaining('不能直接发送文件夹'), findsNothing);
     expect(find.textContaining('已跳过'), findsNothing);
 
-    await tester.tap(find.text('发送'));
+    await tester.tap(_dialogSend());
     await tester.pumpAndSettle();
 
     final List<ChatMessage> messages = backend.repo.history(_conversationId);
@@ -158,7 +170,7 @@ void main() {
     expect(find.text('发送「素材」？'), findsOneWidget,
         reason: 'the folder half asks before it moves 3 files');
 
-    await tester.tap(find.text('发送'));
+    await tester.tap(_dialogSend());
     await tester.pumpAndSettle();
 
     final List<String> sent = <String>[

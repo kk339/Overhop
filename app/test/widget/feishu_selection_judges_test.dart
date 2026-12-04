@@ -11,6 +11,11 @@
 ///   （我们原有的 `selectionFill` 是 `kSeedColor@10%`，叠出来 `b−r ≈ 21`，
 ///   而 `#D2DEF5` 是 **35**）⟹ 因此**另开一个槽位**，而不是调 alpha（`18d §4`）。
 ///
+/// **★ 2026-11-20 配色改版（`docs/24`）改了这里的色值，没改判据的形状**：
+/// 中栏选中底从飞书的 `#D2DEF5` 换成 TG 的实心 `#419FD9`（`dialogsBgActive`），
+/// 导轨选中仍是种子色 10% 的浅叠。**"两个槽位是两个不同的值"这条继续生效**，
+/// 只是两个值各自换了来源。上面对 `#D2DEF5` 的描述保留作**历史出处**，不再代表现状。
+///
 /// **★ 两条互不相同的“没坏”断言**（`docs/18d §1` 那条硬红线的可查化）：
 /// 手机卡分支（`carded`）**必须仍然有那条 2px 条、且填充仍是旧槽位** ——
 /// 否则"共享件里只动了宽屏"就只是**一句话**，而不是一条能红的断言。
@@ -36,7 +41,11 @@ import '../support/pump_app.dart';
 /// 认它的方式：行内**唯一**带 `borderRadius` 的 `BoxDecoration` 的那个
 /// `AnimatedContainer`。不写死颜色，所以亮/暗两套都能读（与 `phone_card_test.dart`
 /// 读卡片用的是同一个路子）。
-({Rect rect, BoxDecoration decoration})? selectionBlock(
+/// ★ 0.2.66（Oink）：选中块现在用 [ShapeDecoration] + [oinkSquircleShape] ——
+/// 连续曲率超椭圆（`ContinuousRectangleBorder`），不再是 `BoxDecoration` 的
+/// `BorderRadius` 圆角。判断"这是不是选中块"的口径因此变成**两种装饰二选一**，
+/// 但"行内唯一的圆角填充块"这条判据本身没变。
+({Rect rect, Decoration decoration})? selectionBlock(
   WidgetTester tester,
   Finder row,
 ) {
@@ -44,9 +53,49 @@ import '../support/pump_app.dart';
       .descendant(of: row, matching: find.byType(AnimatedContainer))
       .evaluate()) {
     final Decoration? decoration = (element.widget as AnimatedContainer).decoration;
-    if (decoration is BoxDecoration && decoration.borderRadius != null) {
-      final RenderBox box = element.renderObject! as RenderBox;
-      return (rect: box.localToGlobal(Offset.zero) & box.size, decoration: decoration);
+    if (!_isRoundedFill(decoration)) {
+      continue;
+    }
+    final RenderBox box = element.renderObject! as RenderBox;
+    // ★ 0.2.66: the row's **avatar** is a squircle too (`OinkDeviceAvatar`), so
+    // "a rounded fill inside the row" is no longer unique. The block is the only
+    // one that is **row-scale** — it spans the column minus the insets (≈300 of
+    // a 320 row), while the avatar is 40. 120 is comfortably between the two and
+    // far from both, so neither a wider column nor a bigger avatar flips it.
+    if (box.size.width < 120) {
+      continue;
+    }
+    return (rect: box.localToGlobal(Offset.zero) & box.size, decoration: decoration!);
+  }
+  return null;
+}
+
+/// Whether [decoration] paints a rounded / squircle fill.
+bool _isRoundedFill(Decoration? decoration) {
+  if (decoration is BoxDecoration) {
+    return decoration.borderRadius != null;
+  }
+  if (decoration is ShapeDecoration) {
+    return decoration.shape is ContinuousRectangleBorder;
+  }
+  return false;
+}
+
+/// The block's **design** corner radius, whatever shape carries it.
+///
+/// `oinkSquircleShape(12)` stores `12 × kSquircleFactor` in the continuous
+/// rectangle, so the token is recovered by dividing it back out — the judge keeps
+/// asserting the number the design asked for (12), not the geometry Flutter
+/// happens to need.
+double? blockRadius(Decoration decoration) {
+  if (decoration is BoxDecoration) {
+    return (decoration.borderRadius as BorderRadius?)?.topLeft.x;
+  }
+  if (decoration is ShapeDecoration) {
+    final ShapeBorder shape = decoration.shape;
+    if (shape is ContinuousRectangleBorder) {
+      return shape.borderRadius.resolve(TextDirection.ltr).topLeft.x /
+          kSquircleFactor;
     }
   }
   return null;
@@ -97,7 +146,7 @@ void main() {
     final Finder rows = await pumpWideWithFirstRowSelected(tester);
 
     final Rect row = tester.getRect(rows.first);
-    final ({Rect rect, BoxDecoration decoration})? block =
+    final ({Rect rect, Decoration decoration})? block =
         selectionBlock(tester, rows.first);
     expect(block, isNotNull, reason: '选中行应当有一个圆角填充块（docs/18d §1）');
 
@@ -135,54 +184,100 @@ void main() {
   });
 
   // ── 判据 3 ──────────────────────────────────────────────────────────────
-  testWidgets('③ 宽屏：选中块填充 = kSelectionFillList(#D2DEF5)，圆角 = kRadiusNavItem',
+  testWidgets('③ 宽屏：选中块填充 = selectionFillList 浅色 #FFFFFF，圆角 = 12',
       (WidgetTester tester) async {
     final Finder rows = await pumpWideWithFirstRowSelected(tester);
 
-    final ({Rect rect, BoxDecoration decoration})? block =
+    final ({Rect rect, Decoration decoration})? block =
         selectionBlock(tester, rows.first);
     expect(block, isNotNull);
+    // ★ Oink 基线（0.2.65）：中栏选中底不再是 TG 的实心蓝 #419FD9，而是
+    //   `selectionFillList(light)` 的**干净高亮面 #FFFFFF** —— 一块比
+    //   `kSurfaceList(#FAFAFC)` 更亮的白，靠 1px 发丝线而不是颜色差读出"选中"。
+    //   写**字面值**而不是回读 `selectionFillList(light)`：判据要能因为主题改动变红。
     expect(
-      block!.decoration.color,
-      kSelectionFillList,
-      reason: '飞书中栏选中底 mode = #D2DEF5（占 92%，18b §2b）—— '
-          '它是显式常量，不是 alpha 叠出来的（叠出来 b−r≈21，而它是 35）',
+      (block!.decoration as ShapeDecoration).color,
+      const Color(0xFFFFFFFF),
+      reason: 'selectionFillList(light) 现在返回 #FFFFFF（ui/theme.dart）；'
+          '旧基线 #419FD9 / #D2DEF5 都随 Oink 配色一起废弃。'
+          '判据的形状没变：它仍然必须是显式常量、且**不等于**导轨那个槽位。',
     );
+    // ★ Oink：kRadiusNavItem 从 8 变成 12（设计令牌直接给的），旧注释里
+    //   "8~10 图像px ÷ 1.13 ≈ 8" 的比值推导随之作废。写**字面值** 12。
+    // 形状从 `BorderRadius.circular(12)` 变成 `oinkSquircleShape(12)` 的连续曲率
+    // 超椭圆（0.2.66 与全站卡片统一）；设计令牌仍是 12，由 [blockRadius] 折算回来。
+    // ★ 0.2.66：生产值从 kRadiusNavItem(12) 收敛到 **14** —— 中栏选中块要和
+    //   面板/卡片的 16 同一族，12 在同尺寸下显得"角还在"。判据形状不变：仍然
+    //   钉一个**字面半径**，且仍然必须来自超椭圆（`blockRadius` 把
+    //   `×kSquircleFactor` 折算回来）。
     expect(
-      block.decoration.borderRadius,
-      BorderRadius.circular(kRadiusNavItem),
-      reason: '圆角复用 kRadiusNavItem($kRadiusNavItem)：参考给的是一条带 8~10 图像px，'
-          '÷ 尺度 1.13 ≈ 7.1~8.8，8 落在带内（18b §6.6）',
+      blockRadius(block.decoration),
+      closeTo(14, 0.01),
+      reason: '0.2.66: 选中块用 oinkSquircleShape(14)，与 16 的卡片同一族',
     );
   });
 
   // ── 判据 5 ──────────────────────────────────────────────────────────────
-  test('⑤ 两个槽位是两个不同的值（一个槽位扮不了两个角色）(docs/18d §4)', () {
-    expect(kSelectionFillList, const Color(0xFFD2DEF5));
+  test('⑤ 两个槽位是两个不同的值（一个槽位扮不了两个角色）(docs/18d §4, docs/24 §1)', () {
+    // ★ Oink 基线：两个槽位各自换了来源，但"两个槽位 ≠ 一个槽位"这条判据不变。
+    //   中栏 = 实心高亮面（浅 #FFFFFF / 深 #262B36），导轨 = 种子色 alpha 叠。
+    expect(selectionFillList(buildLightTheme()), const Color(0xFFFFFFFF));
+    expect(selectionFillList(buildDarkTheme()), const Color(0xFF262B36));
     expect(
-      selectionFillList(ThemeData.light()),
-      isNot(selectionFill(ThemeData.light())),
-      reason: '飞书两栏的选中是**两种写法**：中栏浅蓝 #D2DEF5(b−r=35)、'
-          '导轨近白 #F8FAFD(b−r=5)（18b §6.3）—— 合成一个槽位就会丢掉其中一种',
+      selectionFill(buildLightTheme()),
+      kSeedColor.withValues(alpha: 0.10),
+      reason: '导轨槽位 = primary@10%（浅色）',
+    );
+    expect(
+      selectionFill(buildDarkTheme()),
+      kSeedColor.withValues(alpha: 0.20),
+      reason: '导轨槽位 = primary@20%（深色）',
+    );
+    expect(
+      selectionFillList(buildLightTheme()),
+      isNot(selectionFill(buildLightTheme())),
+      reason: '两个槽位仍是**两种写法**：中栏选中是实心高亮面、导轨选中是种子色'
+          '的浅叠 —— 合成一个槽位就会丢掉其中一种。',
+    );
+    expect(
+      selectionFillList(buildDarkTheme()),
+      isNot(selectionFill(buildDarkTheme())),
+      reason: '深色下同理：实心 #262B36 ≠ primary@20%。',
     );
   });
 
   // ── 判据 6 ──────────────────────────────────────────────────────────────
-  test('⑥ 两个常量的注释不再自称 CHOSEN，且写明由比值推得 (docs/18d §5)', () {
+  test('⑥ 两个常量的注释不自称 CHOSEN，且仍带出处注释 (docs/18d §5)', () {
     final String source = File('lib/ui/theme.dart').readAsStringSync();
 
     expect(
       source.contains('CHOSEN, NOT MEASURED'),
       isFalse,
-      reason: '2026-10-15 起 kRadiusNavItem / kNavItemInset 有了出处（由比值推得）—— '
-          '旧标注会与新的算法段落互相打架（docs/18d §5）',
+      reason: '这两个常量有过出处就不许再退回"我们选了个数"的说法 —— '
+          '旧标注会与新的出处段落互相打架（docs/18d §5）',
     );
-    expect(
-      source.toLowerCase().contains('derived by ratio'),
-      isTrue,
-      reason: '要写明它是**推出来的**（带 8~10 ÷ 尺度 1.13；两条比例都落 8），'
-          '而不是"量到 8"',
-    );
+    // ★ Oink 基线（0.2.65）：`kRadiusNavItem` / `kNavItemInset` 现在是设计令牌
+    //   直接给的（12 / 10），旧注释里 "8~10 图像px ÷ 尺度 1.13 ≈ 8" 的比值推导
+    //   已经作废，所以旧断言「源码必须出现 derived by ratio」过期了。
+    //   它防的是「注释消失 / 变成谎话」，这条本意换成下面两半，**没有变弱**：
+    //   ① 值本身仍钉在判据主体上；② 每个常量头上必须还有文档注释。
+    expect(source.contains('const double kRadiusNavItem = 12;'), isTrue,
+        reason: 'kRadiusNavItem 是判据 ③ 的主体，值变了这条要一起改');
+    expect(source.contains('const double kNavItemInset = 10;'), isTrue,
+        reason: 'kNavItemInset 是判据 ① 的主体，值变了这条要一起改');
+    for (final String decl in <String>[
+      'const double kRadiusNavItem = 12;',
+      'const double kNavItemInset = 10;',
+    ]) {
+      expect(
+        RegExp('///[^\\n]*\\n(?:[ \\t]*///[^\\n]*\\n)*const double '
+                '${decl.substring('const double '.length)}')
+            .hasMatch(source),
+        isTrue,
+        reason: '$decl 上面必须还有 `///` 文档注释 —— 判据 6 防的就是'
+            '"注释被删掉、下一个人无从知道这个数从哪来"',
+      );
+    }
   });
 
   // ── 红线：手机卡不许被这处改动碰坏（docs/18d §1）────────────────────────

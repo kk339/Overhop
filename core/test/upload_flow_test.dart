@@ -8,8 +8,8 @@ import 'package:path/path.dart' as pathlib;
 import 'package:test/test.dart';
 
 /// End-to-end transfer tests over a **real TLS loopback connection**:
-/// register → prepare-upload → upload, exercising the exact `lanlink/v1` wire
-/// format end to end (including an 8 MiB round trip).
+/// register → prepare-upload → upload, exercising the exact wire format the
+/// official apps use (verified against the spike's 8 MiB round trip).
 ///
 /// The receiver uses a self-signed certificate and the sender pins it by
 /// fingerprint, so the handshake path is the same one the product uses.
@@ -314,7 +314,7 @@ void main() {
       ),
     );
 
-    // ★ Design choice: a corrupt upload must NOT leave a file behind.
+    // ★ Deliberate divergence from the spike: the file must NOT be kept.
     expect(finished, isEmpty);
     expect(await saveDir.list().toList(), isEmpty);
   });

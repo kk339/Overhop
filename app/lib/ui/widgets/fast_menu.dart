@@ -32,9 +32,15 @@ class FastMenuItem {
 /// "direct entrance" is **cubic-bezier(0, 0, 0, 1) at 167 ms**, "minimal" is an
 /// **83 ms** fade — and a 300 ms grow reads as sluggish on a mouse (docs/19 §9.7).
 ///
-/// This route: **150 ms in / 120 ms out**, fade + a 0.96→1 scale, on the Fluent
+/// This route: **160 ms in / 100 ms out**, fade + a 0.96→1 scale, on the Fluent
 /// curve. Positioning is a [SingleChildLayoutDelegate] so the menu flips up near
 /// the bottom edge and clamps to the screen — the same behaviour `showMenu` has.
+///
+/// **One menu, everywhere.** The four top-bar `⋮` buttons used to be Material
+/// `PopupMenuButton`s (300 ms, framework styling) while the file bubble's
+/// right-click menu was this one — two menus in one app, which is what the user
+/// saw as "菜单丑". They all call this now, so the file menu and the `⋮` menu
+/// are the same pixels and the same animation.
 Future<String?> showFastMenu(
   BuildContext context, {
   required Offset position,
@@ -44,6 +50,23 @@ Future<String?> showFastMenu(
   return Navigator.of(context, rootNavigator: true).push<String>(
     _FastMenuRoute(position: position, items: items, rowHeight: rowHeight),
   );
+}
+
+/// The anchor [showFastMenu] wants for a **button** (a top-bar `⋮`): the global
+/// bottom-right corner of [context]'s own box.
+///
+/// [showFastMenu] wants a screen coordinate for the menu's top-left. A trailing
+/// edge button hands over its **bottom-right** instead: the menu then starts at
+/// the button's right edge, which is past the screen's 8 px margin, so the
+/// layout delegate pulls it back and the menu ends up hugging the same trail as
+/// the button — a dropdown, not a popup in the middle of the bar.
+///
+/// The caller passes the context of the button's own subtree (a `Builder`
+/// immediately around the `IconButton`), never the page's: the page's box is the
+/// whole pane and would anchor the menu at the pane's corner.
+Offset fastMenuAnchorOf(BuildContext context) {
+  final RenderBox box = context.findRenderObject()! as RenderBox;
+  return box.localToGlobal(box.size.bottomRight(Offset.zero));
 }
 
 class _FastMenuRoute extends PopupRoute<String> {
@@ -58,10 +81,10 @@ class _FastMenuRoute extends PopupRoute<String> {
   final double rowHeight;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 150);
+  Duration get transitionDuration => const Duration(milliseconds: 160);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 120);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 100);
 
   @override
   bool get barrierDismissible => true;
@@ -91,7 +114,7 @@ class _FastMenuRoute extends PopupRoute<String> {
     Widget child,
   ) {
     // MS Fluent "direct entrance": cubic-bezier(0, 0, 0, 1), 167 ms on a desktop
-    // menu. We use the same curve at 150 ms, and a 4% scale so it reads as
+    // menu. We use the same curve at 160 ms, and a 4% scale so it reads as
     // "appeared here" without the heavy size animation `showMenu` uses.
     final Animation<double> curved = CurvedAnimation(
       parent: animation,
@@ -133,40 +156,40 @@ class _FastMenuBody extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 156, maxWidth: 280),
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            for (final FastMenuItem item in items) ...<Widget>[
-              if (item.dividerBefore)
-                Divider(height: 9, thickness: 1, color: theme.dividerColor),
-              InkWell(
-                // Keyed so a test can measure the row and read its enabled state
-                // without reaching into private widgets.
-                key: ValueKey<String>('fast-menu-${item.value}'),
-                onTap: item.enabled
-                    ? () => Navigator.of(context).pop(item.value)
-                    : null,
-                child: SizedBox(
-                  height: rowHeight,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: item.enabled
-                              ? theme.colorScheme.onSurface
-                              : theme.disabledColor,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final FastMenuItem item in items) ...<Widget>[
+                if (item.dividerBefore)
+                  Divider(height: 9, thickness: 1, color: theme.dividerColor),
+                InkWell(
+                  // Keyed so a test can measure the row and read its enabled state
+                  // without reaching into private widgets.
+                  key: ValueKey<String>('fast-menu-${item.value}'),
+                  onTap: item.enabled
+                      ? () => Navigator.of(context).pop(item.value)
+                      : null,
+                  child: SizedBox(
+                    height: rowHeight,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: item.enabled
+                                ? theme.colorScheme.onSurface
+                                : theme.disabledColor,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
             ],
           ),
         ),

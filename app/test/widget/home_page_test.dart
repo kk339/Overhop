@@ -270,7 +270,15 @@ void main() {
 
     await pumpShell(tester, backend: backend, settle: true);
 
-    expect(find.text('Alex PC'), findsOneWidget);
+    // ★ 只出现 **1 处**（UI 拍板：品牌归品牌、身份归身份）。
+    //
+    // 0.2.66 时是 2 处 —— 顶部身份头 + 底部本机身份卡各印一遍同一个 alias。
+    // 那个顶部身份头现在改成了品牌行（`logo + lanlink`），设备名从此只在底部
+    // 本机卡上出现一次。这条断言钉的就是「恰好一次」：改多了（0）说明本机卡
+    // 丢了身份，改回 2 说明顶部又开始重复设备名。
+    expect(find.text('Alex PC'), findsOneWidget,
+        reason: '左栏里本机别名恰好 1 处 —— 只在底部本机卡上');
+    // 短指纹同理只有一处：本机卡的第二行。
     // First 8 normalised hex chars, upper-cased: ab:cd:ef:12:… → ABCDEF12.
     expect(find.text('ABCDEF12'), findsOneWidget);
   });

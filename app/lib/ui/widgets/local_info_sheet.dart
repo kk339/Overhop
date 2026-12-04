@@ -18,10 +18,29 @@
 ///    but the **radius was not measured**. This takes `kRadiusCard` (12) **as a
 ///    tier**, chosen because it already exists in the app rather than picking an
 ///    arbitrary 12-or-16 — **it is not a measured value.**
+///
+/// **The footer's two actions** (bottom-right, 36 high, radius 10, 8 apart):
+///  * **复制地址** writes `IP:端口` — the *whole* string the other machine's
+///    「手动添加设备」 field wants, so it is copied in one piece rather than as two
+///    halves the user has to re-join. With no real address (`''`, `0.0.0.0`, or
+///    [kSelfAddressUnknown]) the button is **disabled**: pasting a Chinese
+///    sentence where a peer address belongs is worse than no button.
+///  * **完成** closes the sheet.
+///
+/// **Why the copy button also relabels itself**: the notice goes through
+/// [showTransientNoticeOn] — the app's single transient mechanism — but this is a
+/// *modal route*, and the Scaffold that owns the messenger sits **under** the
+/// sheet's barrier, so that toast comes up dimmed and behind the very surface
+/// being looked at. `manual_peer_dialog.dart` hit the same wall and settled on an
+/// in-place confirmation; here it is the label itself (「复制地址」→「已复制」),
+/// which cannot be missed and needs no timer.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../format.dart';
+import '../notices.dart';
 import '../theme.dart';
 
 /// Identifies the sheet for tests (`find.byKey(kLocalInfoSheetKey)`).
@@ -62,8 +81,8 @@ class _Field extends StatelessWidget {
   }
 }
 
-/// The sheet body: alias / address / port / fingerprint.
-class LocalInfoSheet extends StatelessWidget {
+/// The sheet body: alias / address / port / fingerprint, plus the two actions.
+class LocalInfoSheet extends StatefulWidget {
   /// Creates the sheet body.
   const LocalInfoSheet({
     super.key,
@@ -86,8 +105,51 @@ class LocalInfoSheet extends StatelessWidget {
   final String fingerprint;
 
   @override
+  State<LocalInfoSheet> createState() => _LocalInfoSheetState();
+}
+
+class _LocalInfoSheetState extends State<LocalInfoSheet> {
+  /// True once a real `IP:端口` has reached the clipboard.
+  bool _copied = false;
+
+  /// The one-line endpoint this sheet may honestly copy, or `null`.
+  ///
+  /// Three states collapse into "nothing to copy": `''` (no NIC chosen), `0.0.0.0`
+  /// (bound to every NIC — an address nobody types at the other end) and
+  /// [kSelfAddressUnknown] (the placeholder this sheet is handed for that state).
+  /// Anything else is copied verbatim — this is a "is this a fact" test, not a
+  /// validator.
+  String? get _copyableEndpoint {
+    final String address = widget.address.trim();
+    if (address.isEmpty ||
+        address == '0.0.0.0' ||
+        address == kSelfAddressUnknown) {
+      return null;
+    }
+    return '$address:${widget.port}';
+  }
+
+  /// Copies `IP:端口` and says so.
+  Future<void> _copyEndpoint() async {
+    final String? endpoint = _copyableEndpoint;
+    if (endpoint == null) {
+      return;
+    }
+    // Captured **before** the await: a notice shown after a clipboard write must
+    // not reach for a context that may already be unmounted (see notices.dart).
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(text: endpoint));
+    if (!mounted) {
+      return;
+    }
+    setState(() => _copied = true);
+    showTransientNoticeOn(messenger, '已复制：$endpoint');
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final String? endpoint = _copyableEndpoint;
     return SafeArea(
       top: false,
       child: Padding(
@@ -110,10 +172,49 @@ class LocalInfoSheet extends StatelessWidget {
             const SizedBox(height: 16),
             Text('本机信息', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
-            _Field(label: '设备别名', value: alias),
-            _Field(label: '本机 IP', value: address),
-            _Field(label: '端口', value: '$port'),
-            _Field(label: '指纹', value: fingerprint),
+            _Field(label: '设备别名', value: widget.alias),
+            _Field(label: '本机 IP', value: widget.address),
+            _Field(label: '端口', value: '${widget.port}'),
+            _Field(label: '指纹', value: widget.fingerprint),
+            const SizedBox(height: 12),
+            // Bottom-right pair, 8 apart, 36 high, radius 10 (prototype).
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                OutlinedButton(
+                  onPressed: endpoint == null ? null : _copyEndpoint,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    // Secondary: white/card fill behind a 1px hairline.
+                    backgroundColor: cardSurface(theme),
+                    foregroundColor: theme.colorScheme.onSurface,
+                    side: BorderSide(color: dividerColor(theme), width: 1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: Text(_copied ? '已复制' : '复制地址'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    // Primary: accent fill, white lettering.
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text('完成'),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -134,8 +235,6 @@ Future<void> showLocalInfoSheet(
 }) {
   return showModalBottomSheet<void>(
     context: context,
-    // Derived from the measured composite (black @ ~14% over our #EEEFF4 page);
-    // see the file header — this is NOT a measured colour.
     // Derived from the measured composite (black @ ~14% over our #EEEFF4 page);
     // see the file header — this is NOT a measured colour. (The framework's own
     // default is black54 = ~54%, i.e. much darker than Flix's read — verified by

@@ -16,11 +16,19 @@
 ///   1.25–2.0 and text scale 1.15–1.5). What the width has is a **design floor**:
 ///   below `kNarrowBreakpoint` (760) the shell stops being three panes and
 ///   becomes the two-level phone shell. 760 + 24 = 784 (already a multiple of 8).
-/// * height — a real boundary: 316 is the shortest client height that lays out
-///   clean, 315 overflows the rail by exactly 1 px. Reproduced identically on the
-///   real window (at 1280 and at 784 wide) and here. 316 + 24 = 340, and 344
-///   would be the bare 8-aligned floor, but the thread then shows ~1.5 bubbles,
-///   so the shipped number is 480.
+/// * height — a real boundary: **194** is the shortest client height that lays
+///   out clean, **193** overflows the rail by exactly **1.00 px**.
+///   ★ **Oink（0.2.65）把这条边界从 316 拉低到 194** —— 左栏换成 Oink 之后
+///   （更紧凑的导航项、脚部接收开关从「图标 + 说明」收成一行 = 68 → 44 dp 级别，
+///   间隙也重排了）整条 rail 矮了 122 px。**这是改进**：同样高度下能多装 122 px
+///   的内容，溢出更晚出现。实测 188..193 的溢出量是 6/5/4/3/2/1 px 的等差，
+///   194 起为 `null`，所以 193/194 这条边界仍然是"**恰好差 1 px**"的那一对，
+///   与旧基线同性质、只是位置变了。
+///   旧的 316 来自 Telegram 配色那一版；同样地，316 + 24 = 340，而 344 会是
+///   8 对齐的裸地板 —— 但**出货的 480 保留**：它的理由已经不是"防溢出"
+///   （那件事现在 140 就做到了），而是设计下限（会话区只看得到 ~1.5 个气泡）。
+///   ★ UI 复核又把边界从 132 挪到 **140**（三栏顶栏 58 → 64），见
+///   [kMeasuredCleanHeight] 的注释。
 ///
 /// This file is the Dart half of that contract: the numbers are read **out of
 /// the C++ source** (so drifts are caught even before a window is shown), and
@@ -47,10 +55,29 @@ import '../support/pump_app.dart';
 /// The runner source the minimum lives in, relative to the package root.
 const String _runnerSource = 'windows/runner/win32_window.cpp';
 
-/// The measured height boundary: `316` lays out clean, `315` overflows the rail
-/// by 1 px (real window *and* widget test — the agreeing numbers are what make
-/// it trustworthy).
-const double kMeasuredCleanHeight = 316;
+/// The measured height boundary: `140` lays out clean, `139` overflows the rail
+/// by exactly `1.00 px` — the same "one pixel short" shape the old `316/315`
+/// and `194/193` pairs had.
+///
+/// **★ 0.2.66 re-measured it (194 → 132).** The parity pass shortened every
+/// fixed band in the shell: the middle pane's 48 px header plus its 16 px of "air
+/// instead of a rule" became a header plus a 1 px rule, the rail's identity
+/// head went 60 → 58, and the device row went back to its documented 56. The new
+/// pair was measured by **bisection over the real shell** (132 clean, 131
+/// `RenderFlex overflowed by 1.00 pixels on the bottom`, 130 by 2.00) — the same
+/// method the 316 and 194 numbers used, not a guess.
+///
+/// **★ UI review re-measured it again (132 → 140).** The three pane headers went
+/// 58 → 64 (`kPaneHeaderHeight`), so everything stacked under them in the rail
+/// needs 6 px more; the extra 2 px came from the rest of the shell as it was
+/// re-measured at the same time. Bisected again over the real shell: **140
+/// clean, 139 overflows by exactly 1.00 px**, 138 by 2.00, 137 by 3.00 —
+/// still one-pixel-short, only further down. This is the *height* half of the
+/// 64 change: the header bought 6 px of breathing room and the rail's floor
+/// moved with it, which is exactly what a fixed-band layout should do.
+///
+/// See the file header for why the *shipped* minimum stays at 480 regardless.
+const double kMeasuredCleanHeight = 140;
 
 /// The initial window is 1280 x 720 *physical*, i.e. 1264 x 681 of client area at
 /// 96 dpi (measured with `GetClientRect` on the running runner). The minimum may
@@ -78,7 +105,7 @@ const Size kInitialClientArea = Size(1264, 681);
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,
@@ -149,12 +176,16 @@ void main() {
   });
 
   testWidgets(
-      'one pixel below the measured height boundary the rail still breaks — '
-      'which is why the minimum is not smaller', (WidgetTester tester) async {
+      'one pixel below the measured height boundary the rail still breaks',
+      (WidgetTester tester) async {
     // A boundary pin, on purpose: it is the evidence the height number was
-    // measured instead of guessed. If this ever goes green, the layout below
-    // 316 changed and kMinimumContentHeight should be re-measured (it may be
-    // small enough to lower).
+    // measured instead of guessed. ★ UI review（58 → 64）: the boundary moved
+    // 132 → **140** (the rail's brand row is 6 px taller, and the shell was
+    // re-bisected at the same time), so the *overflow* is now proved at 139
+    // instead of 131. The shipped minimum is **not** evidence about this any
+    // more — 480 is a design choice (the thread shows ~1.5 bubbles), not the
+    // overflow floor. If this test ever goes green, the layout below 140 changed
+    // again and the boundary must be re-measured.
     useSurfaceSize(tester, const Size(784, kMeasuredCleanHeight - 1));
     final FakeBackend backend = _seededBackend();
     addTearDown(backend.dispose);
@@ -162,9 +193,10 @@ void main() {
     await pumpShell(tester, backend: backend, settle: true, initialPeer: _peer());
 
     expect(tester.takeException(), isNotNull,
-        reason: 'at ${kMeasuredCleanHeight - 1} the rail overflows by 1 px; if '
-            'this is now clean, the boundary moved and the minimum should be '
-            're-measured rather than left at 480');
+        reason: 'at ${kMeasuredCleanHeight - 1} the rail overflows by exactly '
+            '1.00 px (measured 134..139 → 6/5/4/3/2/1 px); if this is now clean, '
+            'the boundary moved again and kMeasuredCleanHeight must be '
+            're-measured');
   });
 
   test('the runner minimum is 8-aligned, above the layout floor, and below the '

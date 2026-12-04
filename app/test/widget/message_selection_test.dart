@@ -59,7 +59,7 @@ const String _bodyMixed = '这是一段文字，带标点！and English.';
 /// selection change and printing `tester.getSize` / `tester.getRect`:
 ///
 /// ```
-/// BODY_LEN=40 TEXT=Size(230.8, 60.0) TEXT_RECT=Rect.fromLTRB(38.0, 360.0, 268.8, 420.0)
+/// BODY_LEN=40 TEXT=Size(224.8, 60.0) TEXT_RECT=Rect.fromLTRB(38.0, 360.0, 268.8, 420.0)
 ///             CARD=Size(254.8, 84.0) CARD_RECT=Rect.fromLTRB(26.0, 348.0, 280.8, 432.0)
 /// ```
 ///
@@ -68,10 +68,27 @@ const String _bodyMixed = '这是一段文字，带标点！and English.';
 /// the body is measured — a different renderer, a different `strutStyle`, a
 /// caret margin, an extra `Padding` — moves at least one of these numbers, which
 /// is exactly what these assertions are here to catch.
-const Size _baselineText = Size(230.8, 60.0);
-const Rect _baselineTextRect = Rect.fromLTRB(38.0, 360.0, 268.8, 420.0);
-const Size _baselineCard = Size(254.8, 84.0);
-const Rect _baselineCardRect = Rect.fromLTRB(26.0, 348.0, 280.8, 432.0);
+///
+/// ★ **Oink 重基线（0.2.65）：尺寸全不变，Y 统一下移 3 —— 这是"旁注变高"，不是
+/// "正文被重排"。** `StatusChip` 从业界的「8 dp 圆点 + 一行字」（16 dp 高）变成
+/// 一个带内边距的软色药丸（`status_chip.dart`：`vertical: 3` ⟹ 22 dp 高），
+/// 卡片下方那一行因此长了 6 dp；而这条用例把气泡**居中**放在 800 dp 高的盒子里
+/// （`Align(topLeft)` + 撑满的 `SizedBox`），内容总高 +6 ⟹ 整块上移 3。
+/// **正文的 size 仍然是 `224.8 × 60.0`、卡片仍然是 `254.8 × 84.0`** —— 那才是
+/// 这条判据的本体（选中不能把段落重排），它们一像素都没动。
+/// ★ 0.2.66: **224.8**, not 230.8. The paragraph is 6 px narrower because the
+/// bubble's padding went 12 → 14 on each side and a 1 px hairline was added to
+/// the box (14 + 1 on each side = 30 vs the old 24), while the bubble's cap did
+/// not move — so the same sentence wraps 6 px earlier. Height is unchanged.
+const Size _baselineText = Size(224.8, 60.0);
+/// 0.2.66: +3 on the left / −3 on the right — the bubble's inset went from
+/// `12` to `14 + 1 px hairline`. Same top, same height.
+const Rect _baselineTextRect = Rect.fromLTRB(41.0, 357.0, 265.8, 417.0);
+/// Width is **unchanged** (254.8): the 6 px the padding + hairline added is
+/// exactly the 6 px the paragraph gave up when it wrapped earlier. Height loses
+/// the 2 px the vertical padding gave back (12 → 10), so 84 → 82.
+const Size _baselineCard = Size(254.8, 82.0);
+const Rect _baselineCardRect = Rect.fromLTRB(26.0, 346.0, 280.8, 428.0);
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
@@ -214,6 +231,11 @@ void main() {
           ),
         ),
       ),
+      // ★ 0.2.66 — the one-shot **entrance** (spec §2-D3) starts at
+      // `scale 0.98 / +8 dp` and settles in 260 ms. `getRect` maps through the
+      // ancestor `Transform`, so a baseline taken mid-flight is 2 % small. This is
+      // a *settled* geometry contract: let the animation finish first.
+      settle: true,
     );
     addTearDown(fresh.dispose);
 

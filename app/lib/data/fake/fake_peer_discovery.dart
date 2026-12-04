@@ -31,7 +31,7 @@ class FakePeerDiscovery implements PeerDiscovery, ManualTargetsControl {
               // address a placeholder in every test, i.e. nothing would guard
               // the plumbing (docs/18 §3.3).
               selfAddress: '192.168.1.23',
-              selfPort: 53317,
+              selfPort: 49494,
             ) {
     for (final peer in peers) {
       _online[peer.fingerprint] = peer;

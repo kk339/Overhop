@@ -141,12 +141,15 @@ class FileTile extends StatelessWidget {
     if (location != null &&
         location.isNotEmpty &&
         (cls == FileClass.image || cls == FileClass.video)) {
-      return FileThumbnail(
-        fileName: fileName,
-        mime: mime,
-        path: location,
-        unavailable: unavailable,
-        edge: kListIconDiameter,
+      return SizedBox.square(
+        dimension: kListIconDiameter,
+        child: FileThumbnail(
+          fileName: fileName,
+          mime: mime,
+          path: location,
+          unavailable: unavailable,
+          edge: kListIconDiameter,
+        ),
       );
     }
     return TypeIcon(

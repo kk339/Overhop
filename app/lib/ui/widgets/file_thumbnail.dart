@@ -116,6 +116,7 @@ class FileThumbnail extends StatefulWidget {
     this.radius = kRadiusThumb,
     this.preserveAspect = false,
     this.onTap,
+    this.showPlayBadge = true,
   });
 
   /// File name — the extension-classification fallback.
@@ -148,6 +149,20 @@ class FileThumbnail extends StatefulWidget {
   /// Called when the thumbnail is tapped (mobile: open the file), or `null`
   /// (not tappable — the desktop default, unchanged).
   final VoidCallback? onTap;
+
+  /// Whether a video still draws its centred ▶ badge.
+  ///
+  /// `true` by default, so every existing caller (`file_tile.dart`, the file
+  /// detail preview, the grid) is byte-identical to what it was. The **one**
+  /// caller that turns it off is a message bubble whose transfer is in flight
+  /// (0.2.70): the ▶ is a *"play this"* affordance, and during a transfer it sits
+  /// exactly where the progress ring is — under it, dimmed by the scrim, which
+  /// reads as a broken ring rather than as a button. A video that is still
+  /// arriving is not something you can play, so the badge comes back with the
+  /// picture once the message is `done` (see `MessageBubble._thumbnail`).
+  ///
+  /// [localPath]-irrelevant: this is presentation only, it never gates a read.
+  final bool showPlayBadge;
 
   @override
   State<FileThumbnail> createState() => _FileThumbnailState();
@@ -294,15 +309,26 @@ class _FileThumbnailState extends State<FileThumbnail> {
   /// for it.** At the list size it is dropped rather than shrunk: a smaller badge
   /// on a 40dp frame is still an obscured frame, and the file name/size beside
   /// the row already say what it is.
-  Widget _playBadge(Widget child) => widget.edge < _playBadgeMinEdge
-      ? child
-      : Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            child,
-            const Icon(Icons.play_circle_fill, size: 36, color: Colors.white70),
-          ],
-        );
+  ///
+  /// [FileThumbnail.showPlayBadge] is the other reason to skip it: a bubble whose
+  /// transfer is still running draws a progress ring in exactly this spot, and a
+  /// ▶ under it (dimmed by the scrim) reads as a malformed ring. The badge is a
+  /// promise that the video can be played — it may not be made while the bytes
+  /// are still arriving.
+  Widget _playBadge(Widget child) =>
+      widget.edge < _playBadgeMinEdge || !widget.showPlayBadge
+          ? child
+          : Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                child,
+                const Icon(
+                  Icons.play_circle_fill,
+                  size: 36,
+                  color: Colors.white70,
+                ),
+              ],
+            );
 
   Widget _image(Uint8List bytes) {
     final int decodeCap =

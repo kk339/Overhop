@@ -44,7 +44,7 @@ const String _text = '这段话不能因为发不出去就消失';
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'FF07',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,

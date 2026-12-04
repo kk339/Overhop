@@ -27,7 +27,7 @@ const String _conversationId = 'c-drag';
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'DD01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,
@@ -382,9 +382,9 @@ void main() {
 
     // Leave the timeline and come back — the tab switch re-creates the thread,
     // so this is exactly the sequence that used to lose the flag.
-    await tester.tap(find.text(RightTab.files.label));
+    await tester.tap(find.text(RightTab.media.label));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(RightTab.messages.label));
+    await tester.tap(find.text(RightTab.timeline.label));
     await tester.pumpAndSettle();
 
     expect(find.text('源文件不可用'), findsWidgets,

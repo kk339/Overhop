@@ -1,4 +1,5 @@
-/// 媒体与文件页 (docs/18 §3.1) — one peer's profile, and **the media wall**.
+/// 媒体与文件 — one peer's media wall, **embedded in the right pane**
+/// (docs/18 §3.1).
 ///
 /// The wall is "the transfer record **with this device**" — the user's own
 /// wording, kept as the spec's 口径 even though Flix's screenshot could also be
@@ -19,56 +20,65 @@
 ///  * the ✎ beside the name — same reason: there is no "rename a peer" ability
 ///    (only our own alias is ours to change), so it would be a dead affordance.
 ///
-/// Phone-only: it is pushed from the conversation bar and is never mounted by
-/// the wide/compact layouts.
+/// **0.2.72 — the wall is the right pane's second segment, not a page.** Until
+/// this release it was `DeviceProfilePage`: a `Scaffold` + `AppBar` route pushed
+/// by an `Icons.tune` button that the conversation header (0.2.27) and the phone
+/// bar both carried. That gave one conversation's files three doors — the flat
+/// 文件 tab, the tune page, and the phone's copy of the same page — and it left
+/// the pane's own segmented control reading 「消息 / 文件」 only. The page shell
+/// is gone: this widget is the body (the 图片 / 视频 / 文件 filter row plus the
+/// wall) and it is mounted **inside** the right pane as `RightTab.media`
+/// (`shell/detail_pane.dart`). Nothing is duplicated per platform: one
+/// implementation, one segment.
 ///
-/// **0.2.27 — no longer phone-only.** The desktop / compact conversation header
-/// now carries the same 媒体与文件 entry (`detail_pane.dart`), in the same slot
-/// beside the name, so this page is reached from both layouts through the same
-/// `Navigator.push`. Nothing about the page is duplicated per platform: one
-/// implementation, two doors. Because a desktop has a keyboard and no system
-/// back button, [build] also turns Esc into a pop — see [_handleKey].
+/// **原 `ui/panes/conversation_files.dart` 的平铺文件列表已于 0.2.72 并入本文件的
+/// 媒体墙，不是丢了** — 它的每一条附件在这里都能找到（同一个
+/// `buildConversationFiles`、同一份 `SourceAvailability`、同一个 `openLocalPath`），
+/// 只是从「行」变成了「三分类卡片」。git 历史里那个文件名是本文件的来源，不是一处
+/// 不该被删掉的入口。
 ///
 /// **0.2.28 — the wall adapts to a desktop width.** The user's report: *"电脑
 /// 会话的那个文件分类适配做的不行，看起来像是直接把手机上的放到电脑上，导致
 /// 很多东西看着放大了许多"*. The wall's column count was the literal `2` in
 /// `(maxWidth - 2·padding) / 2`, so the card edge grew with the window and
-/// nothing else did: the pushed page is the **full window** width, so on a
+/// nothing else did: the pushed page was the **full window** width, so on a
 /// 1400×1000 desktop each square measured **685×685** (measured, not guessed).
 /// The wall now asks how many columns fit at a capped edge ([kWallCardMaxSide],
 /// [_wallColumns]) and gives the extra width to **more files per row**; a narrow
 /// (phone) surface keeps the shipped shape and the shipped formula untouched —
-/// see [_wall].
+/// see [_wall]. Since 0.2.72 the width it reacts to is the **pane's**, which is
+/// the honest one: on a 1400-wide window the right pane is 896, so the wall is
+/// 4 columns of 207.5 rather than the 6 of 218.3 it drew when it owned the whole
+/// window.
 ///
 /// **0.2.59 — a card is now something you can act on.** The wall used to be
 /// **inert**: no `onTap`, no menu, on any platform (`_card` returned a bare
 /// `Column`). The two things it gains, and why exactly there:
 ///  * **单击 → 打开** through `openLocalPath` — the single implementation the
-///    timeline and the 文件 tab already use, so the three surfaces cannot answer
-///    "file is gone" differently. A broken card is **not** blocked: it opens
-///    nothing and says 「文件已不在原位置，无法打开」, which is what the timeline
-///    does, and the alternative (a card that swallows the tap) is the one shape
-///    the round forbids;
-///  * **长按 / 右键 → 打开 · 转到消息** — the second entry is what this page was
-///    asked for: pick a file here, land on the message it came in with. The id
-///    travels back as the **route's result** (`Navigator.pop(messageId)`), and
-///    the two doors that push this page hand it to
-///    `ConversationController.requestReveal`. Nothing is duplicated per
-///    platform in this file either: the GestureDetector carries both the
+///    timeline uses, so the two surfaces cannot answer "file is gone"
+///    differently. A broken card is **not** blocked: it opens nothing and says
+///    「文件已不在原位置，无法打开」, which is what the timeline does, and the
+///    alternative (a card that swallows the tap) is the one shape the round
+///    forbids;
+///  * **长按 / 右键 → 打开 · 转到消息** — the second entry is what this wall was
+///    asked for: pick a file here, land on the message it came in with.
+///    **0.2.72**: it used to close the pushed page with the owning message's id
+///    as the route's result — there is no route any more, so it calls
+///    [onRevealMessage] and the pane that owns the segment does the two things
+///    that used to be the caller's: bring the 时间线 segment forward, and hand
+///    the id to `ConversationController.requestReveal`. Nothing is duplicated
+///    per platform in this file either: the `GestureDetector` carries both the
 ///    long-press and the secondary-tap-down, and `showFastMenu` decides nothing
 ///    but the row height.
 ///
-/// The entry's own label is 「媒体与文件」 (it was 「设备设置」, which promised
-/// per-device settings this page deliberately has none of). The `AppBar` title is
-/// still the **device name** — that is what the page is about, and it never said
-/// otherwise.
+/// The segment's label is 「媒体与文件」 (it was 「设备设置」, which promised
+/// per-device settings this wall deliberately has none of).
 library;
 
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../domain/models.dart';
 import '../../domain/selectors.dart';
@@ -81,14 +91,15 @@ import '../widgets/empty_state.dart';
 import '../widgets/fast_menu.dart';
 import '../widgets/file_thumbnail.dart';
 import '../widgets/open_local_path.dart';
+import '../widgets/press_scale.dart';
 
 /// The widest a wall card may get, in logical px (0.2.28).
 ///
-/// **Why a cap at all.** Without one, `side` is a function of the window width
+/// **Why a cap at all.** Without one, `side` is a function of the surface width
 /// only, so a desktop shows the phone layout blown up — the user's exact words.
 ///
 /// **Why 240.** The edge is bounded from below by what a card has to hold: the
-/// 「来源 时间」 line, whose time half is `yyyy-MM-dd HH:mm` at `bodyMedium`
+/// 「文件名 / 大小 时间」 block, whose time is `yyyy-MM-dd HH:mm` at `bodyMedium`
 /// (~118 px on the app's real font, ~228 px under the widget-test font, which
 /// is about twice as wide). 240 keeps that line on **one** line with a name
 /// beside it; the bottom of the suggested 200–240 band does not, which is why
@@ -118,41 +129,78 @@ enum _WallFilter {
   final String label;
 }
 
-/// One peer's profile + media wall (docs/18 §3.1).
-class DeviceProfilePage extends StatefulWidget {
-  /// Creates the page for [peer], showing the record of [conversationId].
-  const DeviceProfilePage({
+/// One peer's media wall — the right pane's 媒体与文件 segment (docs/18 §3.1).
+///
+/// It is a **body**, not a page: `RightTab.media` in `shell/detail_pane.dart`
+/// mounts it under the conversation header, in the same slot the 时间线 thread
+/// occupies. See the library comment for why the old `DeviceProfilePage` route
+/// (and its `Icons.tune` doors) is gone.
+class DeviceMediaWall extends StatefulWidget {
+  /// Creates the wall for the conversation [conversationId].
+  const DeviceMediaWall({
     super.key,
-    required this.peer,
     required this.conversationId,
+    this.listen,
+    this.onRevealMessage,
   });
-
-  /// The peer this page is about.
-  final PeerDevice peer;
 
   /// The conversation whose files make up the wall.
   final String conversationId;
 
+  /// Optional change notification — the conversation controller, when the pane
+  /// owns one.
+  ///
+  /// The wall reads the history from the repository, so without this a message
+  /// arriving while the segment is open would leave the wall one file behind
+  /// (it was invisible while the wall was a pushed page: the page was built
+  /// once, and the user had come back to the timeline to see anything new). The
+  /// listener re-reads the history and re-runs the disk probe, guarded by a
+  /// signature so a transfer tick does not stat every attachment again.
+  final Listenable? listen;
+
+  /// 「转到消息」 — hand [messageId] to whoever can scroll the timeline to it.
+  ///
+  /// The wall does not know, and must not know, what the pane does with it: it
+  /// used to be the pushed route's result, and since 0.2.72 it is this callback
+  /// (the pane switches to 时间线 and calls
+  /// `ConversationController.requestReveal`). `null` in a test that mounts the
+  /// wall alone ⇒ the row is still drawn (it is not a dead entry: it is wired by
+  /// every real host) — see [_showCardMenu].
+  final ValueChanged<String>? onRevealMessage;
+
   @override
-  State<DeviceProfilePage> createState() => _DeviceProfilePageState();
+  State<DeviceMediaWall> createState() => _DeviceMediaWallState();
 }
 
-class _DeviceProfilePageState extends State<DeviceProfilePage> {
+class _DeviceMediaWallState extends State<DeviceMediaWall> {
   _WallFilter _filter = _WallFilter.images;
 
   /// The wall's **broken state**, judged by the same rule as every other surface
   /// (0.2.48).
   ///
-  /// This page used to be the **fourth** copy of "is the file still there": a
+  /// This wall used to be the **fourth** copy of "is the file still there": a
   /// private `Map<String, bool>` of broken cards plus its own `exists` loop, next
-  /// to the timeline's `_probeSources`, the 文件 tab's (non-existent) probe and
+  /// to the timeline's `_probeSources`, the 文件 tab's probe and
   /// `RecentFilesController`'s `Set`. Four surfaces, four chances to disagree
   /// about one file — and the wall is the one the user compares by eye, because
   /// it shows the same attachments as thumbnails.
   ///
   /// It now reads [SourceAvailability], the same object (type, not instance) the
-  /// other three use, so 「损毁」 here and 「源文件不可用」 there are one judgement.
+  /// other surfaces use, so 「损毁」 here and 「源文件不可用」 there are one
+  /// judgement.
   final SourceAvailability _sources = SourceAvailability();
+
+  /// The `id|path` signature of the attachments last probed (0.2.72).
+  ///
+  /// The wall is mounted *inside* a live pane now, so it is rebuilt for reasons
+  /// that have nothing to do with the disk (a selection, a transfer tick, a
+  /// segment switch back). Re-stat'ing every attachment on each of those would
+  /// be a stall for no new information; the signature is what says "the set
+  /// changed, ask again".
+  String _probed = '';
+
+  /// Whether a probe is already walking the list.
+  bool _probing = false;
 
   @override
   void initState() {
@@ -160,20 +208,68 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
     // ★ After the first frame, **not** directly: the probe reads `context.deps`,
     // and touching an inherited widget before `initState` completes throws
     // ("dependOnInheritedWidgetOfExactType<AppScope>() … called before … completed").
-    // The widget test caught this — the page would have thrown the moment a user
-    // opened it, which is exactly what judgements are for.
+    // The widget test caught this — the wall would have thrown the moment a user
+    // opened the segment, which is exactly what judgements are for.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_probeSources());
+      unawaited(_probeIfNeeded());
     });
+    widget.listen?.addListener(_onHistoryChanged);
   }
 
-  Future<void> _probeSources() async {
-    await _sources.probeFiles(
-      <FileAttachment>[
-        for (final ConversationFileItem item in _items()) item.file,
-      ],
-      context.deps.platform,
-    );
+  @override
+  void didUpdateWidget(DeviceMediaWall oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.listen, widget.listen)) {
+      oldWidget.listen?.removeListener(_onHistoryChanged);
+      widget.listen?.addListener(_onHistoryChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.listen?.removeListener(_onHistoryChanged);
+    super.dispose();
+  }
+
+  /// The history may have changed (a load finishing, a send recorded, a delete).
+  void _onHistoryChanged() {
+    if (!mounted) {
+      return;
+    }
+    // Repaint as well as re-probe: a new file is visible immediately, and its
+    // card is drawn in the "unknown ⇒ present" state until the probe answers
+    // (the same order the timeline uses).
+    setState(() {});
+    unawaited(_probeIfNeeded());
+  }
+
+  /// The `id|path` of every attachment currently in the history.
+  String _signature(List<ConversationFileItem> items) => <String>[
+        for (final ConversationFileItem item in items)
+          '${item.file.id}|${item.file.localPath}',
+      ].join('\u0000');
+
+  Future<void> _probeIfNeeded() async {
+    if (!mounted || _probing) {
+      return;
+    }
+    final List<ConversationFileItem> items = _items();
+    final String signature = _signature(items);
+    if (signature == _probed) {
+      return;
+    }
+    _probing = true;
+    try {
+      await _sources.probeFiles(
+        <FileAttachment>[
+          for (final ConversationFileItem item in items) item.file,
+        ],
+        context.deps.platform,
+      );
+      _probed = signature;
+    } finally {
+      _probing = false;
+    }
     if (mounted) {
       setState(() {});
     }
@@ -182,14 +278,13 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   /// Whether one card is in the 损毁 state.
   ///
   /// Two facts, and only one of them is the shared judgement:
-  /// * **no `localPath` at all** ⇒ broken. That was this page's own rule before
+  /// * **no `localPath` at all** ⇒ broken. That was this wall's own rule before
   ///   0.2.48 (a null/empty path was recorded as broken) and it stays:
   ///   [SourceAvailability] deliberately reads "unknown" as **present** — a row
   ///   must not be accused before the probe answers — and a card with nothing to
   ///   point at has no thumbnail to draw either;
   /// * **a path that is off disk** ⇒ broken, and that half is [SourceAvailability]
-  ///   `.isOnDisk`, i.e. exactly what the timeline, the 文件 tab and the 最近文件
-  ///   page ask.
+  ///   `.isOnDisk`, i.e. exactly what the timeline and the 最近文件 page ask.
   bool _isBroken(FileAttachment file) {
     final String? path = file.localPath;
     if (path == null || path.isEmpty) {
@@ -198,7 +293,7 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
     return !_sources.isOnDisk(path);
   }
 
-  /// The wall's data: the same builder the conversation's 文件 tab uses — no new
+  /// The wall's data: the same builder the timeline's attachments use — no new
   /// query (§3.1: 复用、不新增查询). It carries the owning message's time, which
   /// is what each card's header shows.
   List<ConversationFileItem> _items() {
@@ -216,48 +311,19 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    // A pushed page, so Esc means "back" (0.2.27): a desktop has no system back
-    // button and the ← this `AppBar` draws automatically is a mouse trip.
-    //
-    // `autofocus` is what makes the key reach [_handleKey]: `onKeyEvent` fires
-    // for the focused node **and its ancestors**, and with nothing focused the
-    // route's own `FocusScope` — an ancestor of this node — would consume the
-    // first key press instead. A non-focusable, unpainted wrapper changes nothing
-    // visible, and a key pressed while a descendant holds focus still bubbles
-    // through here, so Esc works no matter what was clicked last.
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _handleKey,
-      child: Scaffold(
-        backgroundColor: surfaceList(theme),
-        appBar: AppBar(
-          title: Text(
-            widget.peer.alias.isEmpty
-                ? shortFingerprint(widget.peer.fingerprint)
-                : widget.peer.alias,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _filterRow(theme),
-            Expanded(child: _wall(context, theme)),
-          ],
-        ),
+    // A `Material` of the pane's own surface, so the cards' ink and the
+    // `InkWell`s inside the filter row paint above an opaque sheet rather than
+    // on the transparent canvas the pane hands its children.
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _filterRow(theme),
+          Expanded(child: _wall(context, theme)),
+        ],
       ),
     );
-  }
-
-  /// Esc → pop, i.e. the keyboard's ← (0.2.27). Any other key is ignored, so
-  /// nothing else on this page changes behaviour.
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      unawaited(Navigator.of(context).maybePop());
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
   }
 
   /// 图片 / 视频 / 文件 — selected = bold + the accent (docs/18 §3.1).
@@ -300,27 +366,28 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
       );
 
   /// The wall: a **card flow** of squares, each preceded by a grey
-  /// 「来源 时间」 line (§3.1 — the spec corrected "list" to "card flow").
+  /// 「文件名 / 大小 时间」 block (§3.1 — the spec corrected "list" to "card
+  /// flow").
   ///
   /// Two shapes, chosen by the surface's own width (0.2.28):
-  ///  * **narrow** (`< kNarrowBreakpoint`, i.e. the phone shell's page): the
-  ///    shipped shape, **byte for byte** — the edge is still
-  ///    `(width - 2·padding) / 2` and each row still carries one square, which
-  ///    is the "card flow" the wall shipped with and the look the user calls
-  ///    right ("现在手机上的观感是对的"). Not one number moves here.
-  ///  * **wide** (desktop / compact): [_wideWall] — columns derived from the
-  ///    width, edge capped at [kWallCardMaxSide], extra width spent on more
+  ///  * **narrow** (`< kNarrowBreakpoint`): the shipped phone shape, **byte for
+  ///    byte** — the edge is still `(width - 2·padding) / 2` and each row still
+  ///    carries one square, which is the "card flow" the wall shipped with and
+  ///    the look the user calls right ("现在手机上的观感是对的"). Not one number
+  ///    moves here — and on a narrow window the pane *is* the window, so the
+  ///    phone's numbers are the phone's numbers.
+  ///  * **wide** (a desktop / compact pane): [_wideWall] — columns derived from
+  ///    the width, edge capped at [kWallCardMaxSide], extra width spent on more
   ///    files per row instead of on bigger files.
   Widget _wall(BuildContext context, ThemeData theme) {
     final List<ConversationFileItem> items = _items()
         .where((ConversationFileItem item) => _matches(item.file))
         .toList();
     if (items.isEmpty) {
-      return const EmptyState(
-        title: '这里还没有文件',
-        message: '与该设备的传输记录会出现在这里',
-        icon: Icons.photo_library_outlined,
-      );
+      // The pane's own "this conversation has no files" copy — the same sentence
+      // the 文件 tab used to carry, kept in `EmptyState.conversationFiles` so the
+      // two can never drift while both exist.
+      return const EmptyState.conversationFiles();
     }
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -355,8 +422,8 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   ///    `(available - (columns-1)·gap) / columns` is **≤ cap**, never above it;
   ///  * the last column ends exactly on the trailing padding — no ragged strip.
   ///
-  /// The phone never reaches this: at `available = 730` (a 760-wide window) it
-  /// already yields 3 columns.
+  /// A phone never reaches this: its pane is the window, and the narrow branch
+  /// above catches it first.
   static int _wallColumns(double available) => math.max(
         2,
         ((available + kWallCardGap) / (kWallCardMaxSide + kWallCardGap)).ceil(),
@@ -367,9 +434,9 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   /// Rows are laid out by hand rather than through `GridView` / `SliverGrid`:
   /// a grid delegate needs a `childAspectRatio`, i.e. it needs each card's
   /// height *before* the card is built, and that height is text (the
-  /// 「来源 时间」 line) which moves with the system text scale. Getting the
-  /// ratio wrong is the classic "last row is clipped" bug, so here a row is a
-  /// plain [Row] and its height is whatever its cards turn out to be.
+  /// 「文件名 / 大小 时间」 block) which moves with the system text scale.
+  /// Getting the ratio wrong is the classic "last row is clipped" bug, so here a
+  /// row is a plain [Row] and its height is whatever its cards turn out to be.
   ///
   /// Lazy all the same: the builder is driven by **rows**, so only the rows in
   /// (and near) the viewport are built — a 500-file wall does not build 500
@@ -423,24 +490,20 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
     };
   }
 
-  /// One wall card: the 「来源 时间」 line, then the square (0.2.59 adds the
-  /// three gestures to the square **only** — the meta line above it stays text
-  /// you can read, not a third hit target competing with the card).
+  /// One wall card: the 「文件名 / 大小 时间」 block, then the square (0.2.59 adds
+  /// the three gestures to the square **only** — the meta block above it stays
+  /// text you can read, not a third hit target competing with the card).
   Widget _card(
     BuildContext context,
     ThemeData theme,
     ConversationFileItem item,
     double side,
   ) {
-    // The source is the peer's own name for a received file and our alias for a
-    // sent one, which is what the reference shows.
-    final String source = widget.peer.alias.isEmpty
-        ? shortFingerprint(widget.peer.fingerprint)
-        : widget.peer.alias;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // 「来源  时间」 — **exactly as wide as the square below it** (0.2.59).
+        // 「文件名」 over 「大小  时间」 — **exactly as wide as the square below
+        // it** (0.2.59, two lines since 0.2.72).
         //
         // The defect: this `Padding` had no width, the `Column` is
         // `CrossAxisAlignment.start`, and the wall's list gives its children the
@@ -460,7 +523,7 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
           width: side,
           child: Padding(
             padding: const EdgeInsets.only(top: 12, bottom: 6),
-            child: _metaLine(theme, item, source),
+            child: _metaLine(theme, item),
           ),
         ),
         _cardSurface(context, theme, item, side),
@@ -471,10 +534,10 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   /// The square itself — the thumb / 损毁 card **and** its three gestures.
   ///
   /// **Why this layer.** The gestures belong to the painted square and to
-  /// nothing else: the 「来源 时间」 line above is a caption, and making the whole
-  /// `Column` tappable would give the card a hit area larger than the thing the
-  /// user sees. So the `GestureDetector` wraps exactly the `side × side` box,
-  /// which is the same box the reference shows as "the file".
+  /// nothing else: the 「文件名 / 大小 时间」 block above is a caption, and making
+  /// the whole `Column` tappable would give the card a hit area larger than the
+  /// thing the user sees. So the `GestureDetector` wraps exactly the
+  /// `side × side` box, which is the same box the reference shows as "the file".
   ///
   /// **Why `HitTestBehavior.opaque`.** The box's *child* is a thumbnail or a
   /// centred glyph; neither fills the square (a `Center` + `Icon` hits only the
@@ -493,8 +556,8 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   /// **A broken card stays tappable**: this handler never consults [_isBroken].
   /// [openLocalPath] is the one place that decides what "cannot open" means and
   /// says it out loud (「文件已不在原位置，无法打开」) — the same answer the
-  /// timeline and the 文件 tab give. [_isBroken] keeps its single job: choosing
-  /// between the thumbnail and the 损毁 card.
+  /// timeline gives. [_isBroken] keeps its single job: choosing between the
+  /// thumbnail and the 损毁 card.
   Widget _cardSurface(
     BuildContext context,
     ThemeData theme,
@@ -505,8 +568,8 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
     final bool broken = _isBroken(file);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      // 单击 → 打开, through the one shared implementation (the timeline's and
-      // the 文件 tab's), so the three surfaces cannot drift apart.
+      // 单击 → 打开, through the one shared implementation (the timeline's), so
+      // the surfaces cannot drift apart.
       onTap: () => unawaited(openLocalPath(
         context,
         path: file.localPath,
@@ -518,31 +581,36 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
           unawaited(_showCardMenu(context, item, details.globalPosition)),
       onSecondaryTapDown: (TapDownDetails details) =>
           unawaited(_showCardMenu(context, item, details.globalPosition)),
-      child: Container(
-        width: side,
-        height: side,
-        decoration: BoxDecoration(
-          color: cardSurface(theme),
-          borderRadius: BorderRadius.circular(kRadiusCard),
+      // The square dips to 97 % while a pointer is held on it (`PressScale`).
+      // Inside the `GestureDetector`, so all three gestures above still own
+      // their events — the wrapper is a Listener and never enters the arena.
+      child: PressScale(
+        child: Container(
+          width: side,
+          height: side,
+          decoration: BoxDecoration(
+            color: cardSurface(theme),
+            borderRadius: BorderRadius.circular(kRadiusCard),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: broken
+              // ★ 损毁态: the white card + a centred orange torn-page glyph.
+              // The colour comes from the `dangerBroken` slot — the spec created
+              // that slot for exactly this state, so it is not a hex written here.
+              ? Center(
+                  child: Icon(Icons.broken_image_outlined,
+                      size: side * 0.22, color: dangerBroken),
+                )
+              : FileThumbnail(
+                  fileName: file.fileName,
+                  mime: file.mime,
+                  path: file.localPath,
+                  unavailable: false,
+                  edge: side,
+                  radius: kRadiusCard,
+                  preserveAspect: false,
+                ),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: broken
-            // ★ 损毁态: the white card + a centred orange torn-page glyph.
-            // The colour comes from the `dangerBroken` slot — the spec created
-            // that slot for exactly this state, so it is not a hex written here.
-            ? Center(
-                child: Icon(Icons.broken_image_outlined,
-                    size: side * 0.22, color: dangerBroken),
-              )
-            : FileThumbnail(
-                fileName: file.fileName,
-                mime: file.mime,
-                path: file.localPath,
-                unavailable: false,
-                edge: side,
-                radius: kRadiusCard,
-                preserveAspect: false,
-              ),
       ),
     );
   }
@@ -567,12 +635,11 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   ///    enabled flag is [_isBroken]'s verdict, i.e. the **same** one that decided
   ///    to paint the 损毁 card, so the two can never disagree (a fresh `exists`
   ///    probe here would let a card look healthy while its 打开 row was dead).
-  ///  * 「转到消息」 — closes this page with the owning message's id as the
-  ///    route's result. The page does not know (and must not know) what the
-  ///    conversation does with it: `ConversationController.requestReveal` owns
-  ///    that, and the two entries that pushed this page are the ones that call
-  ///    it. `ConversationFileItem.messageId` is already on the item — no lookup,
-  ///    no second query.
+  ///  * 「转到消息」 — hands the owning message's id to [onRevealMessage]. The
+  ///    wall does not know (and must not know) what the pane does with it:
+  ///    `ConversationController.requestReveal` owns that, and the pane that
+  ///    mounts this segment is what calls it. `ConversationFileItem.messageId`
+  ///    is already on the item — no lookup, no second query.
   Future<void> _showCardMenu(
     BuildContext context,
     ConversationFileItem item,
@@ -585,10 +652,16 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
       position: position,
       rowHeight: mobile ? kMinInteractiveDimension : 36,
       // Order is fixed (and asserted by a test): 打开 is what the card's own tap
-      // does, so it leads; 转到消息 is the page-level trip, so it follows.
+      // does, so it leads; 转到消息 is the segment-level trip, so it follows.
       items: <FastMenuItem>[
         FastMenuItem(value: 'open', label: '打开', enabled: !_isBroken(file)),
-        const FastMenuItem(value: 'reveal', label: '转到消息'),
+        // A host that cannot honour the reveal (a wall mounted without
+        // [onRevealMessage]) gets the row greyed, never a dead click.
+        FastMenuItem(
+          value: 'reveal',
+          label: '转到消息',
+          enabled: widget.onRevealMessage != null,
+        ),
       ],
     );
     // Dismissed (a tap on the barrier / Esc) ⇒ nothing happened at all: no
@@ -605,14 +678,46 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
           onRepaint: () => setState(() {}),
         );
       case 'reveal':
-        // The page's whole answer: hand the message id back to whoever pushed
-        // it (`phone_shell` / `detail_pane` → `requestReveal`).
-        Navigator.of(context).pop(item.messageId);
+        // The wall's whole answer: hand the message id to the pane that owns the
+        // segment (`detail_pane.dart` → 时间线 + `requestReveal`). A host that
+        // passed nothing cannot honour it, so the row is drawn disabled rather
+        // than as a click that does nothing.
+        widget.onRevealMessage?.call(item.messageId);
     }
   }
 
-  /// The 「来源  时间」 line above a card: name on the left, time on the right
-  /// (the reference's own header).
+  /// The card's meta block — **two lines**, as the reference draws it:
+  ///
+  /// ```text
+  /// ring_glow_sheet.png            (the file's own name)
+  /// 42.1 MB                18:21   (size left, time right)
+  /// ```
+  ///
+  /// **Line 1 is the file name (0.2.72), not 来源.** Three reasons, and the first
+  /// is the one that decided it: (1) the reference's cards read *file name /
+  /// size / time*; (2) the wall is already **scoped to one conversation**, so the
+  /// source line was the same peer name on nearly every card — pure redundancy;
+  /// (3) the file name is the only answer to "which file is this?", and until
+  /// now it was answerable only from the thumbnail (a wall of `image_001.png` …
+  /// `image_040.png` was unusable). **No second line for the source**: an extra
+  /// row would make the card three lines tall for one piece of information the
+  /// pane's header already carries twice (peer name + segment).
+  ///
+  /// **Why no `Tooltip(message: '来自 <别名>')` either.** A truncated name needs
+  /// *its own* text back, not the peer's — and a tooltip on the name would answer
+  /// with 「来自 小k」 instead. Recovering the visible one («这个文件叫什么») at
+  /// the cost of the invisible one is a bad trade; the 时间线 still shows the
+  /// full name on every attachment row.
+  ///
+  /// **The size line (0.2.72).** The wall only ever drew 来源 + 时间, so the flat
+  /// 文件 list (which the segmented control replaced) was the only place a size
+  /// appeared. `FileAttachment.size` is the same field the timeline's rows and
+  /// the 最近文件 list already print, through the same `fileSizeText`, so the
+  /// three surfaces cannot disagree about how big a file is. An **unknown** size
+  /// (`-1` on the wire, `fileSizeText`'s own "unknown" input) draws **no size
+  /// segment at all** — an empty `Text` in the same `Expanded` slot, so the time
+  /// keeps its right edge and the cards still line up; a genuine `0` prints
+  /// `0 B` (that is a fact, not a gap).
   ///
   /// **The time is the one thing that may not be cut (0.2.28).** A wide card is
   /// at most [kWallCardMaxSide] wide while `dateTimeText` is `yyyy-MM-dd HH:mm`
@@ -621,51 +726,78 @@ class _DeviceProfilePageState extends State<DeviceProfilePage> {
   /// `RenderFlex overflow`, and ellipsising the time is what the round forbids).
   /// The order of sacrifice is therefore explicit:
   ///
-  ///  1. the **name** gives up all of its space first (`Expanded` + ellipsis),
-  ///     which is also what keeps 「来源」 and 「时间」 pinned to opposite ends;
+  ///  1. the **size** (and, on the line above, the **file name**) gives up all
+  ///     of its space first (`Expanded` + ellipsis), which is also what keeps
+  ///     大小 and 时间 pinned to opposite ends;
   ///  2. if even the time alone would not fit, it is **scaled down** by
   ///     `FittedBox(scaleDown)` — the paragraph is still laid out at its
   ///     intrinsic width and only the *paint* shrinks, so the whole string is
   ///     drawn, on one line, never truncated.
   ///
   /// The `LayoutBuilder` is what makes the row's parts add up to exactly the
-  /// row's width: the time is capped at `maxWidth - gap`, so the name's share
+  /// row's width: the time is capped at `maxWidth - gap`, so the size's share
   /// can go to zero but the sum cannot exceed the constraint.
   Widget _metaLine(
     ThemeData theme,
     ConversationFileItem item,
-    String source,
   ) {
     final TextStyle? style = theme.textTheme.bodyMedium
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    // `-1` is the wire's "unknown" (`FileAttachment.size`), and `fileSizeText`
+    // answers 「未知大小」 for it — a sentence this card has no room for and no
+    // use for: the row simply drops the segment (`''`, never `0 B`).
+    final int bytes = item.file.size;
+    final String size = bytes < 0 ? '' : fileSizeText(bytes);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double timeMaxWidth =
             math.max(0, constraints.maxWidth - kMetaLineGap);
-        return Row(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Expanded(
-              child: Text(
-                source,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: style,
-              ),
+            // Line 1 — the file name. `maxLines: 1` + `softWrap: false` +
+            // ellipsis: a long name shortens, it never wraps the card's header
+            // onto a second line (the card's height must stay stable, or the
+            // grid's rows stop lining up). Same style as the size/time line
+            // below — a name is not a heading here.
+            Text(
+              item.file.fileName,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style,
             ),
-            const SizedBox(width: kMetaLineGap),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: timeMaxWidth),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Text(
-                  dateTimeText(item.messageCreatedAt),
-                  maxLines: 1,
-                  softWrap: false,
-                  style: style,
+            const SizedBox(height: 2),
+            // Line 2 — 大小 (left) and 时间 (right). The `Expanded` keeps the
+            // time hard against the trailing edge even when there is no size:
+            // the empty `Text` still occupies its slot, so every card's time
+            // sits on the same vertical line.
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    size,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
                 ),
-              ),
+                const SizedBox(width: kMetaLineGap),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: timeMaxWidth),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      dateTimeText(item.messageCreatedAt),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: style,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         );

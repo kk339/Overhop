@@ -34,6 +34,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'dart:convert';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -1105,24 +1106,75 @@ class _ConversationThreadState extends State<ConversationThread>
   /// file count and total size, so the decision happens **before** release.
   Widget _dropOverlay(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final Color primary = theme.colorScheme.primary;
     return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.primary.withValues(alpha: 0.06),
-          border: Border.all(color: theme.colorScheme.primary, width: 2),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(Icons.download_outlined,
-                  size: 28, color: theme.colorScheme.primary),
-              const SizedBox(height: 8),
-              Text('松开，即发送给 ${widget.peer.alias}',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.primary)),
-            ],
+      child: FadeIn(
+        duration: kMotionBase,
+        offset: const Offset(0, 6),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: ClipPath(
+            clipper: ShapeBorderClipper(shape: oinkSquircleShape(20)),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: paneSurface(theme).withValues(alpha: 0.78),
+                  shape: oinkSquircleShape(
+                    20,
+                    side: BorderSide(color: primary, width: 1.8),
+                  ),
+                ),
+                child: Center(
+                  child: Material(
+                    color: cardSurface(theme),
+                    shape: oinkSquircleShape(
+                      18,
+                      side: BorderSide(color: dividerColor(theme), width: 1),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 28,
+                        vertical: 22,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: ShapeDecoration(
+                              color: primary.withValues(alpha: 0.12),
+                              shape: oinkSquircleShape(14),
+                            ),
+                            child: Icon(
+                              Icons.file_upload_outlined,
+                              size: 24,
+                              color: primary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '松开，即发送给 ${widget.peer.alias}',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: theme.colorScheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '支持单文件、多选聚合或整个文件夹',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -2579,64 +2631,62 @@ class _ConversationThreadState extends State<ConversationThread>
                     ?.copyWith(color: theme.colorScheme.error),
               ),
             ),
-          Row(
-            children: <Widget>[
-              // Still **one** attachment entry, not three icons: two of the old
-              // three doors (image / video / file) were the same room with a
-              // different filter (PRD §1.4 / user feedback). 0.2.33 adds a
-              // genuinely different action — 「发送文件夹」 — so the single button
-              // now opens a two-row menu instead of a second icon appearing on
-              // the composer. One extra tap on the common path is the price of
-              // not growing the composer again; the folder row only exists where
-              // the platform can actually do it (no dead entry on Web).
-              _attachMenu(canSend: canSend),
-              // 「照片」 (0.2.53) — the gallery picker, one tap, right next to
-              // the file door and **identical in size and shape** (both are plain
-              // `IconButton`s: same 48 dp box, same icon slot). It is a second
-              // button rather than a third row in the attachment menu because
-              // photos are the one thing a phone sends constantly and the file
-              // browser is the worst place to find them.
-              //
-              // **Built only where the platform has the bridge**
-              // (`supportsPickMedia` — Android only, the same rule as
-              // `supportsViewInDownloads`): the desktop entry point wires no
-              // gallery channel, so building the button there would put a tap
-              // that does nothing on the one screen this release must not touch.
-              if (context.deps.platform.supportsPickMedia)
-                _photoButton(canSend: canSend),
-              Expanded(
-                child: _composerKeys(
-                  isMobile: context.deps.platform.isMobile,
-                  child: TextField(
-                    controller: _composerController,
-                    enabled: canSend,
-                    // A long message grows instead of hiding on one line
-                    // (M5c §6). **A phone keeps `newline`**: its soft keyboard
-                    // Enter still breaks the line and the 发送 button sends —
-                    // 0.2.35 changes the desktop only.
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.newline,
-                    decoration: InputDecoration(
-                      hintText: '说点什么…',
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(kRadiusInput),
+          Container(
+            padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
+            decoration: ShapeDecoration(
+              color: theme.colorScheme.surfaceContainer,
+              shape: oinkSquircleShape(
+                20,
+                side: BorderSide(color: dividerColor(theme), width: 1),
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                _attachMenu(canSend: canSend),
+                if (context.deps.platform.supportsPickMedia)
+                  _photoButton(canSend: canSend),
+                Expanded(
+                  child: _composerKeys(
+                    isMobile: context.deps.platform.isMobile,
+                    child: TextField(
+                      controller: _composerController,
+                      enabled: canSend,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.newline,
+                      decoration: const InputDecoration(
+                        hintText: '说点什么…',
+                        isDense: true,
+                        filled: false,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
                     ),
                   ),
                 ),
-              ),
-              // Live now: enabled exactly when the peer accepts and there is
-              // text to send (blank / whitespace-only stays greyed out).
-              IconButton(
-                tooltip: '发送',
-                icon: const Icon(Icons.send),
-                onPressed: canSubmit ? () => unawaited(_sendText()) : null,
-              ),
-            ],
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: '发送',
+                  child: FilledButton(
+                    onPressed: canSubmit ? () => unawaited(_sendText()) : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(56, 34),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 0,
+                      ),
+                      shape: oinkSquircleShape(14),
+                    ),
+                    child: const Text('发送'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

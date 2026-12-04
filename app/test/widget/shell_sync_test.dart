@@ -19,6 +19,7 @@ import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/shell/nav_rail.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -143,8 +144,10 @@ void main() {
     // …and the settings switch shows the same value (one source of truth).
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
+    // ★ Oink（0.2.65）：设置页那个开关是 `OinkSwitch` 了；判据仍然是
+    //   "导轨和设置页读到同一个真源"，只是读的控件换了。
     expect(
-      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      tester.widget<OinkSwitch>(find.byType(OinkSwitch)).value,
       isFalse,
     );
   });

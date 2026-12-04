@@ -31,8 +31,22 @@ void main() {
       reason: '飞书几乎不用线；节与节靠留白（对照表第 3 行）',
     );
 
-    // ② 结构没被拆掉：身份块与接收开关都还在（改分隔方式不等于删内容）。
-    expect(find.byType(CircleAvatar), findsWidgets);
+    // ② 结构没被拆掉：顶部品牌行与接收开关都还在（改分隔方式不等于删内容）。
+    //
+    // ★ UI 拍板（品牌归品牌、身份归身份）：顶部那行从「设备身份头
+    // （CircleAvatar + 设备名 + 短指纹）」换成了**品牌行**（logo 方块 + lanlink），
+    // 所以这里原来数的 `CircleAvatar` 已经不在导轨里了 —— 断言的**判据**没变
+    // （「这一节还在」），只是这一节的**长相**变了：品牌名 + 那个 logo 图标。
+    expect(
+      find.descendant(of: rail, matching: find.text('lanlink')),
+      findsOneWidget,
+      reason: '导轨顶部是品牌行：lanlink',
+    );
+    expect(
+      find.descendant(of: rail, matching: find.byIcon(Icons.link_rounded)),
+      findsOneWidget,
+      reason: '品牌行左侧是 logo 方块（primary 底 + 白色 link 图标，UI 规格的兜底画法）',
+    );
     expect(find.textContaining('接收已'), findsWidgets);
   });
 }

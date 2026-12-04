@@ -34,10 +34,20 @@ void main() {
       // No RenderFlex overflow anywhere (captured as an exception).
       expect(tester.takeException(), isNull);
 
-      // The bottom bar has all three destinations.
-      final NavigationBar bar =
-          tester.widget<NavigationBar>(find.byType(NavigationBar));
-      expect(bar.destinations.length, 3);
+      // The bottom bar has all three destinations. (0.2.66: it is the app's own
+      // 60 dp bar, keyed `oink-bottom-bar` — each destination is named in the
+      // semantics tree instead of being a `NavigationDestination`.)
+      final Finder bar = find.byKey(const ValueKey<String>('oink-bottom-bar'));
+      expect(bar, findsOneWidget);
+      expect(
+        tester
+            .widgetList<Semantics>(
+              find.descendant(of: bar, matching: find.byType(Semantics)),
+            )
+            .where((Semantics n) => n.properties.label != null)
+            .length,
+        3,
+      );
 
       // The bottom row is gone (docs/18); the search is hidden.
       expect(find.byType(TextField), findsNothing);

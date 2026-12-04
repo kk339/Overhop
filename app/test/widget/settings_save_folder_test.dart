@@ -23,6 +23,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:lanlink_app/ui/panes/settings_body.dart';
+
 import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/downloads_folder.dart'
     show kLanlinkDownloadsLabel, kLanlinkDownloadsPath;
@@ -70,7 +72,7 @@ Future<FakeBackend> _pumpPhoneSettings(
   backend.platform.onOpenDownloadsFolder = () => _events.add('port:openFolder');
 
   await pumpShell(tester, backend: backend, settle: true);
-  await tester.tap(find.byIcon(Icons.settings));
+  await tester.tap(find.byIcon(Icons.settings_outlined));
   await tester.pumpAndSettle();
   return backend;
 }
@@ -219,6 +221,18 @@ void main() {
 
     // …and nothing was deleted on the way: the switch and the About row stay.
     expect(find.text('接收模式'), findsOneWidget);
+    // ★ Oink（0.2.65）：新加的「外观」卡把整页顶高了一屏，手机设置页是
+    //   `ListView` —— 折线以下的行**根本不 build**，`find.text('关于我们')` 于是
+    //   从"找得到"变成"找不到"。那一行**没有消失**，先滚过去再断言。
+    await tester.dragUntilVisible(
+      find.text('关于我们'),
+      find
+          .descendant(
+              of: find.byType(SettingsBody), matching: find.byType(Scrollable))
+          .first,
+      const Offset(0, -220),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('关于我们'), findsOneWidget);
   });
 

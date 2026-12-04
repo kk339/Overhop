@@ -46,11 +46,12 @@ import '../../controllers/settings_controller.dart';
 import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
 import '../format.dart';
-import '../notices.dart';
-import '../panes/device_profile.dart';
 import '../scope.dart';
+import '../theme.dart';
+import '../widgets/fast_menu.dart';
 import '../widgets/manual_peer_dialog.dart';
 import '../widgets/notice_banner.dart';
+import '../widgets/oink_widgets.dart';
 import 'phone_tabs.dart';
 import 'shell_controller.dart';
 import 'shell_module.dart';
@@ -127,7 +128,7 @@ class PhoneShell extends StatelessWidget {
           child: Scaffold(
             appBar: _appBar(context),
             body: showDetail ? detailPane : _listBody(),
-            bottomNavigationBar: _bottomBar(),
+            bottomNavigationBar: _bottomBar(context),
           ),
         );
       },
@@ -136,8 +137,20 @@ class PhoneShell extends StatelessWidget {
 
   /// The top bar: the current title, the conversation rescan and the receive
   /// toggle (PRD §3.1.1 / §3.3).
+  ///
+  /// **0.2.66 (spec §2-C):** flat — `elevation: 0` **and**
+  /// `scrolledUnderElevation: 0` (Material 3 otherwise tints the bar the moment
+  /// the list scrolls under it, which is the "grey sheet appears from nowhere"
+  /// effect), the app's own `surfaceList` fill, and a 1 px hairline as its
+  /// `bottom`. The bar is no longer a raised Material plate: it is a band of the
+  /// list, cut off by one rule.
   PreferredSizeWidget _appBar(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     return AppBar(
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      backgroundColor: surfaceList(theme),
+      surfaceTintColor: Colors.transparent,
       // The ← affordance is this bar's `leading`, shown only while a detail is
       // open (`detailVisible && _hasDetail`) — the same condition the body uses,
       // so the conversation and the file preview both get it.
@@ -154,172 +167,122 @@ class PhoneShell extends StatelessWidget {
             )
           : null,
       title: _barTitle(context),
+      // One hairline instead of a shadow — the same rule the middle and right
+      // pane headers close with on the desktop, so the phone is the same language.
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(1),
+        child: Container(height: 1, color: dividerColor(theme)),
+      ),
       actions: <Widget>[
+        // 0.2.68 — the reference's brand row carries **two** trailing glyphs: the
+        // sync arrows and the ⋮. The sync one is not decoration here: it is
+        // `home.rescan()`, the same call the ⋮'s 「重新扫描」 row makes — a
+        // one-tap version of it, which is the only use this icon could honestly
+        // have (we have no scan-to-pair, docs/18 §3.4, so an icon that opened a
+        // pairing sheet would be a picture of a feature we do not have).
+        //
+        // Hidden on the detail page for the same reason the ⋮ is: while a
+        // conversation is open the bar belongs to *that* conversation, and
+        // re-scanning the network is a list-page act.
+        if (shell.module == ShellModule.conversations && !shell.detailVisible)
+          IconButton(
+            tooltip: '重新扫描',
+            // `swap_vert_rounded`, the reference's two opposed arrows: hairline,
+            // 20 dp — one step under the ⋮'s 24 so the pair reads 图标 + 菜单
+            // rather than two equals.
+            icon: const Icon(Icons.swap_vert_rounded, size: 20),
+            onPressed: () => unawaited(home.rescan()),
+          ),
         // The conversations LIST's actions live in an overflow ⋮ (M5c §2/§3):
         // the search reveal and the rescan. Hidden on the detail page, where the
-        // conversation header has its own ⋮ (fingerprint / archive) — one ⋮ per
-        // page. The receive switch is NOT here any more — it moved to the
-        // always-visible bottom bar.
+        // conversation header has its own ⋮ (归档 / 多选) — one ⋮ per page. The
+        // receive switch is NOT here any more — it moved to the always-visible
+        // bottom bar.
         if (shell.module == ShellModule.conversations && !shell.detailVisible)
-          PopupMenuButton<_PhoneMenu>(
-            tooltip: '更多',
-            onSelected: (_PhoneMenu item) => _onMenu(context, item),
-            itemBuilder: (BuildContext context) => <PopupMenuEntry<_PhoneMenu>>[
-              const PopupMenuItem<_PhoneMenu>(
-                value: _PhoneMenu.search,
-                // 「筛选设备」, not 「搜索设备」 (0.2.56): this only reveals a field
-                // that filters the rows already in the list. It never looks for a
-                // device — that is what 重新扫描 does, one row below. Two adjacent
-                // items both saying "search" made the wrong one the obvious guess.
-                child: Text('筛选设备'),
-              ),
-              const PopupMenuItem<_PhoneMenu>(
-                value: _PhoneMenu.rescan,
-                child: Text('重新扫描'),
-              ),
-              // 0.2.56 — the third door to 手动填写 IP 连接. Without it the feature
-              // is reachable only from the *empty* list, which stops existing the
-              // first time a conversation is created: "再添一台设备，自动发现没扫到"
-              // then has no entry at all.
-              //
-              // 0.2.57 — and it goes **disabled** at the cap, the same way the
-              // 添加设备地址 row does: both would otherwise open a dialog whose
-              // only ending is 「最多保存 8 个」.
-              PopupMenuItem<_PhoneMenu>(
-                value: _PhoneMenu.manualPeer,
-                enabled:
-                    (settings.settings.valueOrNull?.manualPeers.length ?? 0) <
-                        kMaxManualPeers,
-                child: const Text(kManualPeerActionLabel),
-              ),
-            ],
+          // `showFastMenu` (not `PopupMenuButton`): the same menu the file
+          // bubble's long press opens — one look, one 160/100 ms animation, on
+          // both ends of the app (see `fast_menu.dart`).
+          Builder(
+            builder: (BuildContext buttonContext) => IconButton(
+              tooltip: '更多',
+              icon: const Icon(Icons.more_vert),
+              onPressed: () => unawaited(_openPhoneMenu(buttonContext)),
+            ),
           ),
         // While a conversation is open the bar carries **that conversation's** ⋮
-        // — 查看指纹 / 归档会话 — moved up from the header row that used to sit
-        // below this bar (docs/18 §2.4). The list page's ⋮ above is hidden while
-        // a detail is open, so there is still exactly one ⋮ per page.
-        // §3.1: the way into a peer's profile sits beside its name in the
-        // conversation bar. A phone-only affordance — the wide/compact panes are
-        // untouched (`PhoneShell` is mounted only for `ShellLayout.narrow`).
+        // — 归档会话 / 多选 — moved up from the header row that used to sit below
+        // this bar (docs/18 §2.4). The list page's ⋮ above is hidden while a
+        // detail is open, so there is still exactly one ⋮ per page.
         //
-        // 0.2.59: the entry is called 「媒体与文件」, not 「设备设置」. The page it
-        // opens is the 图片 / 视频 / 文件 wall; "设备设置" promised settings that
-        // this page deliberately does not have (docs/18 §3.1 has no per-device
-        // switches at all). The page's own `AppBar` keeps the **device name** —
-        // that is what it has always shown, and it is the right title.
+        // **0.2.72 — the 媒体与文件 icon is gone from this bar.** It pushed
+        // `DeviceProfilePage` as a route, duplicating what the detail pane's own
+        // 时间线 / 媒体与文件 segment now shows in place (`detail_pane.dart`,
+        // 「panes/device_profile.dart」). One conversation, one way in: the chips
+        // right under this bar.
         if (shell.module == ShellModule.conversations && shell.detailVisible)
-          IconButton(
-            tooltip: '媒体与文件',
-            icon: const Icon(Icons.tune),
-            onPressed: () => unawaited(_openDeviceProfile(context)),
-          ),
-        if (shell.module == ShellModule.conversations && shell.detailVisible)
-          PopupMenuButton<_ConversationAction>(
-            tooltip: '更多',
-            onSelected: (_ConversationAction item) =>
-                _onConversationAction(context, item),
-            itemBuilder: (BuildContext context) =>
-                const <PopupMenuEntry<_ConversationAction>>[
-              PopupMenuItem<_ConversationAction>(
-                value: _ConversationAction.viewFingerprint,
-                child: Text('查看指纹'),
-              ),
-              PopupMenuItem<_ConversationAction>(
-                value: _ConversationAction.archive,
-                child: Text('归档会话'),
-              ),
-              // 0.2.41 — 多选: the phone's way in (its bubbles have no
-              // right-click, and bumping a long press would fight text selection).
-              PopupMenuItem<_ConversationAction>(
-                value: _ConversationAction.multiSelect,
-                child: Text('多选'),
-              ),
-            ],
+          Builder(
+            builder: (BuildContext buttonContext) => IconButton(
+              tooltip: '更多',
+              icon: const Icon(Icons.more_vert),
+              onPressed: () =>
+                  unawaited(_openConversationActionMenu(buttonContext)),
+            ),
           ),
       ],
     );
   }
 
-  /// Opens the 媒体与文件 page for the peer of the open conversation (§3.1).
+  /// Opens the conversation page's top-bar ⋮ and runs the chosen row.
   ///
-  /// The peer comes from the merged card when it is online (so the page shows
-  /// the live name), else from a minimal stand-in built off the selected
-  /// fingerprint — the same two-step `detail_pane` uses for its header.
+  /// The two rows are the ones left after 0.2.72 removed 查看指纹 — the wording and
+  /// the order come straight from the `PopupMenuButton` this replaced, so the
+  /// phone's ⋮ and the file bubble's long press still open the identical menu.
   ///
-  /// **0.2.59: the page can now answer.** Its card menu's 「转到消息」 closes it
-  /// with the owning message's id as the route's result, and this method is what
-  /// hands that id to the conversation: `requestReveal` is the only way to say
-  /// "scroll to this message", and the controller is the only object that
-  /// survives a 消息 / 文件 tab switch (a request parked in the timeline's State
-  /// would be lost if the user was on 文件 at the time). Nothing else happens
-  /// here — no `context` is touched after the `await`, which is why the route is
-  /// typed `<String>` rather than `void`: a `void` route would silently drop it.
-  Future<void> _openDeviceProfile(BuildContext context) async {
-    final String? conversationId = shell.selectedConversationId;
-    final String? fingerprint = shell.selectedFingerprint;
-    if (conversationId == null || fingerprint == null) {
+  /// Row height follows the platform (`attachment_menu.dart`'s rule): 48 under a
+  /// finger, 36 under a mouse — a narrow *desktop* window is still a mouse.
+  Future<void> _openConversationActionMenu(BuildContext context) async {
+    final String? choice = await showFastMenu(
+      context,
+      position: fastMenuAnchorOf(context),
+      rowHeight: context.deps.platform.isMobile ? kMinInteractiveDimension : 36,
+      items: const <FastMenuItem>[
+        FastMenuItem(value: 'archive', label: '归档会话'),
+        // 0.2.41 — 多选: the phone's way in (its bubbles have no
+        // right-click, and bumping a long press would fight text selection).
+        FastMenuItem(value: 'multiSelect', label: '多选'),
+      ],
+    );
+    if (choice == null || !context.mounted) {
       return;
     }
-    PeerDevice? peer;
-    for (final PeerDevice card
-        in home.cards.valueOrNull ?? const <PeerDevice>[]) {
-      if (card.fingerprint == fingerprint) {
-        peer = card;
-        break;
-      }
-    }
-    peer ??= PeerDevice(
-      fingerprint: fingerprint,
-      alias: '',
-      kind: DeviceKind.desktop,
-      isOnline: false,
-      lastPort: 0,
-    );
-    final String? target = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        builder: (BuildContext context) => DeviceProfilePage(
-          peer: peer!,
-          conversationId: conversationId,
-        ),
-      ),
-    );
-    // `null` ⇒ the user came back with ← / Esc / the system back button: no
-    // request, and the thread's state is exactly as they left it.
-    if (target != null) {
-      shell.conversationController?.requestReveal(target);
-    }
+    _onConversationAction(context, choice);
   }
 
   /// Runs a conversation-page overflow action.
   ///
-  /// The same two actions the removed header offered. They are written out
-  /// **twice on purpose** — here and in `detail_pane.dart` (which now serves
-  /// only the wide / compact header): the alternative is editing the desktop
-  /// path, and "电脑版一个像素都不能变" forbids that. If a third caller ever
-  /// appears, extract a shared widget instead of copying a third time.
+  /// **0.2.72 — 查看指纹 is gone** (the desktop menu's twin, `detail_pane.dart`):
+  /// it showed a hex string next to a certificate pinning check that happens in
+  /// the core, automatically, and that nothing in the UI ever compared against.
+  ///
+  /// The rest are the same two actions the removed header offered. They are
+  /// written out **twice on purpose** — here and in `detail_pane.dart` (which now
+  /// serves only the wide / compact header): the alternative is editing the
+  /// desktop path, and "电脑版一个像素都不能变" forbids that. If a third caller
+  /// ever appears, extract a shared widget instead of copying a third time.
   ///
   /// **They are no longer identical in one respect (0.2.10):** archiving here
   /// also closes the detail, because on a phone "detail visible with nothing
   /// selected" is a dead end (see the note in the archive branch). The desktop
   /// copy keeps the old behaviour on purpose — there `detailVisible` is ignored
   /// and the right pane is supposed to fall back to its placeholder.
-  void _onConversationAction(BuildContext context, _ConversationAction item) {
-    if (item == _ConversationAction.multiSelect) {
+  void _onConversationAction(BuildContext context, String item) {
+    if (item == 'multiSelect') {
       // The state is per conversation; the shell only holds the handle (see
       // `ShellController.conversationController`).
       shell.conversationController?.startSelecting();
       return;
     }
-    if (item == _ConversationAction.viewFingerprint) {
-      final String fingerprint = shell.selectedFingerprint ?? '';
-      showTransientNotice(
-        context,
-        fingerprint.isEmpty ? '（未知指纹）' : fingerprint,
-        bottomInset: kComposerNoticeInset,
-      );
-      return;
-    }
-    // item == _ConversationAction.archive (Q8: hidden from the home list).
+    // item == 'archive' (Q8: hidden from the home list).
     final String? id = shell.selectedConversationId;
     if (id != null) {
       context.deps.repo.archiveConversation(id);
@@ -338,14 +301,55 @@ class PhoneShell extends StatelessWidget {
     }
   }
 
+  /// Opens the conversations LIST's top-bar ⋮ — 筛选设备 / 重新扫描 /
+  /// 手动填写 IP 连接 (M5c §2/§3).
+  ///
+  /// Same three rows as the `PopupMenuButton` it replaces: same wording, same
+  /// order, same enablement. Only the menu itself moved.
+  Future<void> _openPhoneMenu(BuildContext context) async {
+    // 0.2.56 — the third door to 手动填写 IP 连接. Without it the feature
+    // is reachable only from the *empty* list, which stops existing the
+    // first time a conversation is created: "再添一台设备，自动发现没扫到"
+    // then has no entry at all.
+    //
+    // 0.2.57 — and it goes **disabled** at the cap, the same way the
+    // 添加设备地址 row does: both would otherwise open a dialog whose
+    // only ending is 「最多保存 8 个」.
+    final bool roomForPeer =
+        (settings.settings.valueOrNull?.manualPeers.length ?? 0) <
+            kMaxManualPeers;
+    final String? choice = await showFastMenu(
+      context,
+      position: fastMenuAnchorOf(context),
+      rowHeight: context.deps.platform.isMobile ? kMinInteractiveDimension : 36,
+      items: <FastMenuItem>[
+        // 「筛选设备」, not 「搜索设备」 (0.2.56): this only reveals a field
+        // that filters the rows already in the list. It never looks for a
+        // device — that is what 重新扫描 does, one row below. Two adjacent
+        // items both saying "search" made the wrong one the obvious guess.
+        const FastMenuItem(value: 'search', label: '筛选设备'),
+        const FastMenuItem(value: 'rescan', label: '重新扫描'),
+        FastMenuItem(
+          value: 'manualPeer',
+          label: kManualPeerActionLabel,
+          enabled: roomForPeer,
+        ),
+      ],
+    );
+    if (choice == null || !context.mounted) {
+      return;
+    }
+    _onMenu(context, choice);
+  }
+
   /// The top-bar ⋮ actions (M5c §2/§3).
-  void _onMenu(BuildContext context, _PhoneMenu item) {
+  void _onMenu(BuildContext context, String item) {
     switch (item) {
-      case _PhoneMenu.search:
+      case 'search':
         shell.toggleConversationSearch();
-      case _PhoneMenu.rescan:
+      case 'rescan':
         home.rescan();
-      case _PhoneMenu.manualPeer:
+      case 'manualPeer':
         // The same path the empty list and the desktop ⋮ use — including the
         // settings reload that keeps 设置's count honest.
         //
@@ -379,7 +383,7 @@ class PhoneShell extends StatelessWidget {
   ///   label.
   ///
   /// The brand mark comes from `assets/brand/mark.png` — the user's own artwork
-  /// (source: the project's own vector artwork), rasterised without the
+  /// (source: `stick/极简三角方案2_多端流转环/icon.svg`), rasterised without the
   /// plate/shadow so it can sit on the bar. It is **not** a drawn placeholder:
   /// the earlier brand row faked the logo with a coloured square because no
   /// asset existed; that stand-in is gone with the row.
@@ -585,27 +589,85 @@ class PhoneShell extends StatelessWidget {
 
   /// The three-tab bottom bar — one bar, no row above it (docs/18, "照 Flix").
   ///
-  /// The receive-mode row that used to sit here was removed; the switch lives in
-  /// 设置 (`AcceptToggle`), the same place Flix keeps it.
-  Widget _bottomBar() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        NavigationBar(
-          // Icon-only (docs/18 §2.3): `alwaysHide` drops the *painted* text but
-          // keeps each `label` in the semantics tree, so screen readers still
-          // name the destinations — accessibility is not traded away for the
-          // look. Narrow-screen only: this widget is mounted solely for
-          // `ShellLayout.narrow` (shell_page.dart), so wide/compact are untouched.
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
-          selectedIndex: phoneTabOf(shell.module).index,
-          onDestinationSelected: _onTabSelected,
-          destinations: <Widget>[
-            for (final PhoneTab tab in PhoneTab.values)
-              NavigationDestination(icon: Icon(tab.icon), label: tab.label),
-          ],
+  /// **0.2.66 (spec §2-C) — the Material `NavigationBar` is gone.** Its default
+  /// M3 pill is the **secondary container** (`#E8DEF8`, a lilac) with a rounded
+  /// capsule behind the selected icon: at 700 px that single strip read as
+  /// stock Android and defeated every other Oink surface. It is replaced by the
+  /// app's own bar:
+  ///
+  /// * height `60`, fill `cardSurface(theme)`, closed at the top by a 1 px
+  ///   `dividerColor(theme)` hairline (no elevation, no shadow);
+  /// * the selected destination is a `primary@11 %` squircle capsule with the
+  ///   `primary` foreground — the same 11 % the cards and avatars already use;
+  /// * every destination keeps an `OinkPressScale` dip and its label in the
+  ///   semantics tree (`Semantics.selected` + `label`), so an icon-only bar is
+  ///   still readable by a screen reader.
+  ///
+  /// Narrow-screen only: this widget is mounted solely for `ShellLayout.narrow`
+  /// (`shell_page.dart`), so the wide / compact shells are untouched.
+  Widget _bottomBar(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final PhoneTab current = phoneTabOf(shell.module);
+    return Container(
+      // A stable name for the bar: the destinations are icon-only, so there is
+      // no text in the render tree to identify the slot with, and "the third
+      // `Container` under the body" is not a thing a reader (or a test) should
+      // have to count. The same reason `bubble-copy-text` carries its key.
+      key: const ValueKey<String>('oink-bottom-bar'),
+      decoration: BoxDecoration(
+        color: cardSurface(theme),
+        border: Border(top: BorderSide(color: dividerColor(theme), width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 60,
+          child: Row(
+            children: <Widget>[
+              for (final PhoneTab tab in PhoneTab.values)
+                Expanded(child: _tabItem(context, tab, tab == current)),
+            ],
+          ),
         ),
-      ],
+      ),
+    );
+  }
+
+  /// One bottom-bar destination.
+  ///
+  /// The capsule is a *paint*, so it sits inside the row's full 60 dp height: the
+  /// tap target is the whole slot (60 × 1/3 of the width, comfortably over the
+  /// 48 dp floor) while the pill itself stays 56 × 36.
+  Widget _tabItem(BuildContext context, PhoneTab tab, bool selected) {
+    final ThemeData theme = Theme.of(context);
+    final Color foreground =
+        selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant;
+    return OinkPressScale(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        label: tab.label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _onTabSelected(tab.index),
+          child: Center(
+            child: AnimatedContainer(
+              duration: kMotionBase,
+              curve: kCurveOutExpo,
+              width: 56,
+              height: 36,
+              decoration: ShapeDecoration(
+                color: selected
+                    ? theme.colorScheme.primary.withValues(alpha: 0.11)
+                    : Colors.transparent,
+                shape: oinkSquircleShape(12),
+              ),
+              // `size: 19` — the spec's single icon weight, shared with the rail.
+              child: Icon(tab.icon, size: 19, color: foreground),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -635,9 +697,7 @@ class PhoneShell extends StatelessWidget {
 const String kReceiveOffNote =
     '接收已关闭：别人现在发不进来，对方发文件会被直接拒绝。可在「设置」里开启。';
 
-/// The phone top-bar overflow menu (M5c §2/§3).
-enum _PhoneMenu { search, rescan, manualPeer }
-
-/// The conversation page's top-bar overflow menu (docs/18 §2.4) — the actions
-/// the removed conversation header used to own.
-enum _ConversationAction { viewFingerprint, archive, multiSelect }
+// The two top-bar ⋮ menus (M5c §2/§3 and docs/18 §2.4) name their rows by
+// string — `search` / `rescan` / `manualPeer` and `viewFingerprint` / `archive` /
+// `multiSelect` — because that is what `showFastMenu`'s `FastMenuItem`s carry.
+// The enums they used to be existed only to type `PopupMenuButton<T>`.

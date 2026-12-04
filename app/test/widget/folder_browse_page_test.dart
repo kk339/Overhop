@@ -31,7 +31,7 @@ import '../support/fakes.dart';
 import '../support/pump_app.dart';
 
 const String _folderName = '素材';
-const String _sender = '小甲';
+const String _sender = '小k';
 
 /// The saved path `a.dll` gets after publishing — deliberately **not** related to
 /// its `relativePath` (`data/a.dll`), which is exactly the bug criterion 4 hunts.
@@ -171,7 +171,7 @@ void main() {
 
     // The folder name is the AppBar title **and** the first breadcrumb — the
     // reference layout has both — while the sender lives in its own column, so
-    // `小甲` is never folded into a meta line on this width.
+    // `小k` is never folded into a meta line on this width.
     expect(find.text(_folderName), findsNWidgets(2));
     expect(find.text('9 B · $_sender · 10月23日'), findsNothing,
         reason: 'the wide layout has real columns; the folded line is the phone '
@@ -187,7 +187,7 @@ void main() {
     expect(find.text('发送人'), findsNothing);
     expect(find.text('发送时间'), findsNothing);
 
-    // `9 B · 小甲 · 10月23日` — size · sender · day, on the row's second line.
+    // `9 B · 小k · 10月23日` — size · sender · day, on the row's second line.
     final String day = dayText(fixedEpoch);
     expect(find.textContaining('$_sender · $day'), findsWidgets,
         reason: 'size · sender · day, folded onto the second line');

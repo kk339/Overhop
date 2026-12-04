@@ -1,13 +1,5 @@
-/// The persistent **informational** banner (P0-7 follow-up).
-///
-/// The sibling of [ErrorBanner], but in **neutral** colours on purpose: red is
-/// reserved for real failures (a service that actually broke), so it stays
-/// meaningful. "Someone tried to send and we refused by policy" is information,
-/// not an error — it is often the designed outcome (the receive switch is off),
-/// and a red strip would read as "the app is broken".
-///
-/// Like [ErrorBanner] it is a pure view: it stays pinned until the controller
-/// clears it (the caller owns [onDismiss]).
+/// The persistent informational banner (P0-7 follow-up), styled with Oink UI
+/// flat neutral surface, 1px hairline, and bounded entrance motion.
 ///
 /// Layering (M4 §8.1): `ui/**` imports only `package:flutter/**` and this
 /// package's `domain/**`; never `lanlink_core` / `lanlink_store` / `dart:io`.
@@ -15,12 +7,12 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+import 'fade_in.dart';
+
 /// A full-width neutral info strip with an optional dismiss action.
 class NoticeBanner extends StatelessWidget {
   /// Creates a notice banner.
-  ///
-  /// [onDismiss] = `null` hides the action; when given, a button labelled
-  /// [dismissLabel] is shown.
   const NoticeBanner({
     super.key,
     required this.message,
@@ -46,24 +38,36 @@ class NoticeBanner extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final VoidCallback? dismiss = onDismiss;
-    return Container(
-      width: double.infinity,
-      color: scheme.surfaceContainerHighest,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              message,
-              style:
-                  theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
+    return FadeIn(
+      duration: kMotionBase,
+      offset: const Offset(0, -4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Material(
+          color: cardSurface(theme),
+          shape: oinkSquircleShape(
+            12,
+            side: BorderSide(color: dividerColor(theme), width: 1),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurface),
+                  ),
+                ),
+                if (dismiss != null)
+                  TextButton(onPressed: dismiss, child: Text(dismissLabel)),
+              ],
             ),
           ),
-          if (dismiss != null)
-            TextButton(onPressed: dismiss, child: Text(dismissLabel)),
-        ],
+        ),
       ),
     );
   }

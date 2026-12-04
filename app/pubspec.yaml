@@ -1,9 +1,10 @@
 name: lanlink_app
 description: >-
-  Flutter desktop and Android front-end for lanlink: devices rendered as
-  long-lived conversations, files as messages. Depends on lanlink_core and
-  lanlink_store (path), never on lanlink_cli.
-version: 0.2.63+63
+  lanlink Flix-style session UI (M4): devices as long-lived conversations, files
+  as messages. A Flutter app sitting on the frozen M1 discovery layer, M2
+  transfer path and M3 session data layer. Depends on lanlink_core + lanlink_store
+  (path), never on lanlink_cli.
+version: 0.2.75+75
 publish_to: none
 
 environment:
@@ -82,7 +83,7 @@ flutter:
   #   so the mark is sharp on every density. If a real 2x variant is ever wanted,
   #   move the file to `assets/brand/2.0x/mark.png` — do not rename it.
   #
-  # Vector source: the project's own vector artwork (kept outside this
+  # Vector source: `stick/极简三角方案2_多端流转环/icon.svg` (kept outside this
   # repo, next to the delivered assets). Drawn by `PhoneShell._barTitle`;
   # `kBrandMarkAsset` in lib/app_info.dart is the single spelling of the path.
   assets:

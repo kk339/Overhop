@@ -124,7 +124,7 @@ class _CountingRepo extends FakeSessionRepository {
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: _fingerprint,
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,

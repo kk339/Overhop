@@ -17,10 +17,16 @@ import 'package:lanlink_app/data/fake/scenarios.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 
 import '../support/pump_app.dart';
 
-/// The leading icon's colour for the [index]-th [DeviceRow].
+/// The leading **glyph** colour for the [index]-th [DeviceRow].
+///
+/// ★ 0.2.66 — the glyph is now the **same neutral grey on both surfaces**; it no
+/// longer carries the 灰→彩 signal (a pale emerald tile at card scale read as a
+/// different app). This getter stays because the wide-screen test still asserts
+/// the glyph is *not* the brand emerald there.
 Color iconColorAt(WidgetTester tester, int index) => tester
     .widget<Icon>(
       find.descendant(
@@ -29,6 +35,27 @@ Color iconColorAt(WidgetTester tester, int index) => tester
       ),
     )
     .color!;
+
+/// The **status dot** colour for the [index]-th [DeviceRow].
+///
+/// This is where the 灰→彩 signal lives after 0.2.66: `OinkDeviceAvatar`'s
+/// bottom-right dot — emerald while the peer is online, the outline colour
+/// otherwise. The *fact* is unchanged; only the pixel that carries it moved.
+Color dotColorAt(WidgetTester tester, int index) {
+  final Finder avatar = find.descendant(
+    of: find.byType(DeviceRow).at(index),
+    matching: find.byType(OinkDeviceAvatar),
+  );
+  for (final Container box in tester.widgetList<Container>(
+    find.descendant(of: avatar, matching: find.byType(Container)),
+  )) {
+    final Decoration? decoration = box.decoration;
+    if (decoration is BoxDecoration && decoration.shape == BoxShape.circle) {
+      return decoration.color!;
+    }
+  }
+  fail('the row draws no status dot');
+}
 
 /// A stored-but-offline peer, so an offline row can be rendered at all.
 void seedOffline(FakeBackend backend, String fingerprint) {
@@ -57,7 +84,7 @@ void main() {
     // Network layer: its own line, in its failure state.
     expect(find.text('未连接'), findsOneWidget);
     // Device layer: untouched by the network's failure.
-    expect(iconColorAt(tester, 0), statusDeviceOn);
+    expect(dotColorAt(tester, 0), statusDeviceOn);
   });
 
   testWidgets('§7.4 连上→彩：在线行绿、离线行灰（同一 DeviceRow 类型）',
@@ -74,8 +101,8 @@ void main() {
     expect(rows, greaterThanOrEqualTo(2));
 
     // The scenario's peers are online; the seeded one is not.
-    final Color online = iconColorAt(tester, 0);
-    final Color offline = iconColorAt(tester, rows - 1);
+    final Color online = dotColorAt(tester, 0);
+    final Color offline = dotColorAt(tester, rows - 1);
     expect(online, statusDeviceOn);
     expect(offline, isNot(statusDeviceOn));
   });
@@ -104,7 +131,7 @@ void main() {
     expect(online, greaterThanOrEqualTo(1));
     // The fact S3 removed from the conversation page is visible here, on the
     // home page's device rows (and the network line sits under the title).
-    expect(iconColorAt(tester, 0), statusDeviceOn);
+    expect(dotColorAt(tester, 0), statusDeviceOn);
     expect(find.text('正在连接…'), findsNothing);
   });
 }

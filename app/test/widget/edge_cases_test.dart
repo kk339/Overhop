@@ -47,6 +47,7 @@ import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
 import 'package:lanlink_app/ui/widgets/file_tile.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
 import 'package:lanlink_app/ui/widgets/type_icon.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -99,6 +100,18 @@ void main() {
   // ── E2 ─────────────────────────────────────────────────────────────────
   testWidgets('E2 传输中关闭 App：启动僵尸清理把非终态转 failed，排队中的 pending 保留',
       (WidgetTester tester) async {
+    // ★ Oink（0.2.65）— **窗口开大，判据不动。**
+    //
+    // 这条用例要同时看见三条气泡（a.bin / b.bin 转 failed + c.bin 还在 pending），
+    // 而时间线是 `ListView(children:)`：SliverList **只给可见范围 + cacheExtent
+    // 内的行建 Element**，屏幕外的行在树里根本不存在，`find` 也就看不到它。
+    //
+    // 上一版三条在默认 800×600 里刚好都装得下；Oink 把气泡（kRadiusCard 12→16、
+    // 内边距、发丝线）和卡间距都撑高了，最上面那条 a.bin 现在落到了懒加载窗口
+    // 之外 —— 实测 800×600：bubbles=2 / 失败=1；1000×900：bubbles=3 / 失败=2。
+    // **这不是少渲染了一条**（数据层 3 行都在，滚上去就出现，见下），是视口不够。
+    // 所以这里把窗口开到 1000×900，让三条同框，"两条都显示为失败"这条数学不变。
+    useSurfaceSize(tester, const Size(1000, 900));
     final FakeBackend backend = Scenarios.e2InterruptedTransfer();
     addTearDown(backend.dispose);
 
@@ -309,7 +322,7 @@ void main() {
       expect(find.text(name), findsOneWidget, reason: name);
     }
     expect(find.text('传输中'), findsNothing);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(OinkTransferProgressBar), findsNothing);
 
     // A live in-flight message. Root cause C (E11), honestly: the miss was
     // **not** a lazy viewport. `repo.addMessage` is a *seeding* helper — it
@@ -354,7 +367,7 @@ void main() {
     expect(find.text('live-one.bin'), findsOneWidget);
     expect(find.text('live-two.bin'), findsOneWidget);
     expect(find.text('传输中'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(OinkTransferProgressBar), findsOneWidget);
   });
 
   // ── E12 ────────────────────────────────────────────────────────────────

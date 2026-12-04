@@ -77,6 +77,26 @@ final class MessageStatusUpdated extends RepoEvent {
   final MessageStatus to;
 }
 
+/// The **set** of conversations changed — one was archived, or restored.
+///
+/// The store only emits events for *message* traffic ([MessageAdded] /
+/// [MessageFilesAppended] / [MessageStatusUpdated]), but archiving and
+/// unarchiving are conversation-level writes: they decide which threads the
+/// conversations list shows at all. Without this event neither the middle list
+/// (which reads `conversations()` through `HomeController.cards`) nor the
+/// 已归档 page has any reason to re-read, so a restored thread stayed missing —
+/// and an archived one stayed visible — until some unrelated message happened to
+/// arrive. Both adapters emit it after either write, which is what makes
+/// 归档 / 恢复到列表 take effect in the frame the user asked for it.
+///
+/// It carries no payload on purpose: the only correct reaction is "re-read
+/// `conversations()`", and a copied row here would give a listener a second
+/// source for the same data.
+final class ConversationsChanged extends RepoEvent {
+  /// Creates the event.
+  const ConversationsChanged();
+}
+
 /// Read/write access to session history. The **only** entry point — the UI must
 /// never reach into `SessionStore` or the DAOs directly (spec §3.2).
 abstract interface class SessionRepository {
@@ -323,7 +343,22 @@ abstract interface class SessionRepository {
   Conversation openActive({required String? deviceFingerprint});
 
   /// Archives [conversationId] (hidden from the home list; Q8).
+  ///
+  /// Emits [ConversationsChanged] so every list that filters on `isArchived`
+  /// re-reads. Archiving is **reversible** (never a delete): the history stays,
+  /// and [unarchiveConversation] is the way back.
   void archiveConversation(String conversationId);
+
+  /// Restores an archived [conversationId] to the active list — the exact
+  /// inverse of [archiveConversation], and the reason archiving can be offered
+  /// without an "are you sure?" (a misfired 归档 must be undoable).
+  ///
+  /// Emits [ConversationsChanged], like [archiveConversation], so the row leaves
+  /// the 已归档 page and reappears in the conversations list in one step.
+  ///
+  /// Idempotent from the caller's point of view: naming a conversation that is
+  /// gone (or not archived) changes nothing and does not throw.
+  void unarchiveConversation(String conversationId);
 
   /// E2: on launch, flips every leftover `awaiting_confirm` / `transferring`
   /// message to **failed** (never back to `pending`). Returns how many changed.

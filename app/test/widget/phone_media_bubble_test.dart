@@ -107,7 +107,15 @@ Finder _cardAbove(Finder child) =>
 Color? _cardFill(WidgetTester tester, Finder card) {
   final Container box = tester.widget<Container>(card);
   final Decoration? decoration = box.decoration;
-  return decoration is BoxDecoration ? decoration.color : null;
+  // 0.2.66: a file card paints a `ShapeDecoration` (squircle + 1 px hairline); a
+  // text / media card still paints a `BoxDecoration`. Both answer "what colour".
+  if (decoration is BoxDecoration) {
+    return decoration.color;
+  }
+  if (decoration is ShapeDecoration) {
+    return decoration.color;
+  }
+  return null;
 }
 
 void main() {
@@ -137,6 +145,9 @@ void main() {
     expect(cardRect, thumbRect,
         reason: 'the card and the thumbnail must be the same rectangle, or a '
             'ring of bubble fill shows around the video');
+    // The bare card is the thumbnail's own 240 dp edge — no padding **and no
+    // hairline**: a 1 px frame around a photo is the "packed in a box" look this
+    // class exists to avoid.
     expect(cardRect.width, 240.0,
         reason: 'the phone card is the thumbnail edge, not the wider box it used '
             'to be ($cardRect vs 349.3 × 306.0 on 0.2.36)');
@@ -166,11 +177,16 @@ void main() {
     // 5. The whole row got 24 dp shorter (306 → 282 on a 600 dp phone): the 12 dp
     //    inset on each side of the old blue box is gone, and nothing new was
     //    added in its place.
-    expect(tester.getSize(find.byType(MessageBubble)), const Size(576.0, 282.0));
+    //
+    //    ★ Oink（0.2.65）：282 → **288**（+6），全部来自卡**下面**那一行 ——
+    //    `StatusChip` 从「8 dp 圆点 + 一行字」(16 dp) 变成带 3 dp 上下内边距的
+    //    软色药丸 (22 dp)。卡片本身仍是 `240 × 240`、名字仍在卡下 4 dp，
+    //    上面 1–4 条断言照旧全绿，就是证据。
+    expect(tester.getSize(find.byType(MessageBubble)), const Size(576.0, 288.0));
   });
 
   testWidgets(
-      '★ B: desktop — the same message, every number unchanged from 0.2.36',
+      '★ B: desktop — the same message, the same bare 240 × 240 card',
       (WidgetTester tester) async {
     await _pump(
       tester,
@@ -179,15 +195,24 @@ void main() {
       files: <FileAttachment>[_attachment('f-1', _videoName, 'video/mp4')],
     );
 
-    // Measured on 0.2.36 before this change, and again after: identical.
+    // ★ Oink（0.2.65）：卡**仍是 240 × 240、仍贴气泡左缘、仍在 y=189**，
+    //   整块只往左挪了 14 —— 因为下面那行的 `StatusChip` 变成了带内边距的药丸
+    //   （66 宽 vs 51.5），那行是气泡最宽的孩子，气泡右对齐，于是整块向左长。
+    //   名字的 top +3 是同一件事的另一半：名字 (16 dp) 与药丸 (22 dp) 在同一个
+    //   `Row` 里居中，矮的那个往下让 3 dp。**尺寸一个都没变**，变的只是位置。
+    //
+    //   ★ UI 复核（三栏顶栏 58 → 64）：整块**再往下 6 dp**（y 119 → 125），
+    //   x 与尺寸**一个都没动** —— 因为它是贴着右栏顶栏底边排的，顶栏高了 6。
+    //   「240 × 240、贴气泡左缘、名字在卡下」这三条判据本身没有变。
     expect(tester.getRect(_cardAbove(find.byType(FileThumbnail))),
-        const Rect.fromLTRB(542.0, 189.0, 782.0, 429.0),
+        const Rect.fromLTRB(528.0, 125.0, 768.0, 365.0),
         reason: 'the desktop media card (240 × 240 at the pane\'s left edge)');
     expect(tester.getRect(find.byType(FileThumbnail)),
-        const Rect.fromLTRB(542.0, 189.0, 782.0, 429.0));
+        const Rect.fromLTRB(528.0, 125.0, 768.0, 365.0));
     expect(tester.getRect(find.text(_videoName)),
-        const Rect.fromLTRB(542.0, 433.0, 762.0, 449.0),
-        reason: 'the name below the card, 4 dp under it, capped at 220 wide');
+        const Rect.fromLTRB(528.0, 372.0, 748.0, 388.0),
+        reason: 'the name below the card, still 220 wide (the 220 cap), '
+            'left-aligned with it');
     expect(find.byType(FileTile), findsNothing,
         reason: 'a single video is a hero card, not a file row — on both surfaces');
   });
@@ -204,7 +229,13 @@ void main() {
       textBody: '这是一段文字',
     );
     final Finder textCard = _cardAbove(find.text('这是一段文字'));
-    expect(tester.widget<Container>(textCard).padding, const EdgeInsets.all(12));
+    // v3.1: the phone text bubble is `horizontal: 14, vertical: 10` inside its
+    // 1 px hairline — not `all(12)`. What this case pins is that the *media*
+    // change did not leak into the text class; the exact inset is v3.1's.
+    expect(
+      tester.widget<Container>(textCard).padding,
+      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    );
     expect(_cardFill(tester, textCard), isNotNull,
         reason: 'the phone text bubble keeps its fill — only the media class '
             'lost the box (the user complained about the video, not the text)');
@@ -218,7 +249,9 @@ void main() {
       files: <FileAttachment>[_attachment('f-2', 'notes.txt', 'text/plain')],
     );
     final Finder rowCard = _cardAbove(find.byType(FileTile));
-    expect(tester.widget<Container>(rowCard).padding, const EdgeInsets.all(12),
+    expect(
+      tester.widget<Container>(rowCard).padding,
+      const EdgeInsets.fromLTRB(14, 13, 14, 13),
         reason: 'a file row is still a bubble with padding, not a bare card');
     expect(_cardFill(tester, rowCard), isNotNull);
   });

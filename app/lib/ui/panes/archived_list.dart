@@ -1,12 +1,17 @@
 /// The middle pane's `已归档` body (design §1.3 / §1.4; rewritten from
 /// `archived_page`).
 ///
-/// A **read-only** list of the threads the user archived — e.g. after a peer
-/// reinstalled and its certificate fingerprint changed (E5). Archiving hides a
-/// thread from the conversations list; it must never make history feel lost, so
-/// this is the visible entry point that keeps it findable (Q8 / U11). There is
-/// deliberately **no** restore / delete action and no navigation into the
-/// thread.
+/// The list of the threads the user archived — e.g. after a peer reinstalled and
+/// its certificate fingerprint changed (E5). Archiving hides a thread from the
+/// conversations list; it must never make history feel lost, so this is the
+/// visible entry point that keeps it findable (Q8 / U11).
+///
+/// **Each row can be restored** (`恢复到列表` → `unarchiveConversation`, 0.2.75).
+/// Archiving used to be one-way: a misfired 归档 could only be undone by editing
+/// the database, which is why this page now carries the reverse action. The row
+/// itself stays non-navigable — restoring is the only thing a row does — and a
+/// restore never selects the thread: it simply leaves this page and reappears in
+/// the conversations list, which is the honest answer to "where did it go?".
 ///
 /// It re-derives nothing — the archived slice is read straight from
 /// `SessionRepository.conversations(includeArchived: true)` filtered by
@@ -97,29 +102,50 @@ class _ArchivedListState extends State<ArchivedList> {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: <Widget>[
-        _readOnlyNote(),
+        _note(),
         for (final Conversation conversation in _archived) _row(conversation),
       ],
     );
   }
 
-  /// A one-line note making the read-only contract explicit (Q8 / U11).
-  Widget _readOnlyNote() {
+  /// A one-line note stating what this page does — and, since 0.2.75, that it
+  /// can put a thread back (the old copy claimed restoring was impossible).
+  Widget _note() {
     final ThemeData theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Text(
-        '以下会话已归档，仅作查看，历史不会被删除。',
+        '以下会话已归档，历史不会被删除。点「恢复到列表」可把它放回会话列表。',
         style: theme.textTheme.bodySmall
             ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
     );
   }
 
+  /// Restores [conversation] and leaves the page where it is.
+  ///
+  /// The repository emits [ConversationsChanged], which `_reload` already listens
+  /// for, so the row leaves this page and the thread returns to the conversations
+  /// list (`HomeController.cards` re-reads `conversations()`) in the same tick.
+  /// The local `setState` is what makes this page honest even before that event
+  /// is delivered; it does not replace the event, and it never selects the row.
+  void _restore(Conversation conversation) {
+    final SessionRepository? repo = _repo;
+    if (repo == null) {
+      return;
+    }
+    repo.unarchiveConversation(conversation.id);
+    if (!mounted) {
+      return;
+    }
+    setState(_reload);
+  }
+
   Widget _row(Conversation conversation) {
     final bool hovered = _hovered == conversation.id;
-    // The row is deliberately read-only (Q8) — it has no tap and no ink — but a
-    // subtle hover highlight keeps it from feeling dead on desktop (PRD §2.5).
+    // The row still has no onTap: this page is a list of restore actions, not a
+    // way into a thread (an archived thread's 详情 is one 恢复 away). The subtle
+    // hover highlight keeps it from feeling dead on desktop (PRD §2.5).
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = conversation.id),
       onExit: (_) => setState(() => _hovered = null),
@@ -138,9 +164,16 @@ class _ArchivedListState extends State<ArchivedList> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          // No onTap: the entry is read-only (Q8); the lock marks it as not
-          // actionable rather than opening a dead route.
-          trailing: const Icon(Icons.lock_outline),
+          // 0.2.75: the lock is gone — it marked the row "not actionable" while
+          // this page had no action at all. The trailing control is now the one
+          // action that belongs here.
+          trailing: Tooltip(
+            message: '恢复到列表',
+            child: TextButton(
+              onPressed: () => _restore(conversation),
+              child: const Text('恢复到列表'),
+            ),
+          ),
         ),
       ),
     );

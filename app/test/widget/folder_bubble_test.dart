@@ -31,7 +31,7 @@ const String _conversationId = 'c-folder';
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,
@@ -194,10 +194,18 @@ void main() {
       'no folder element at all', (WidgetTester tester) async {
     await _pumpThread(tester, arrived: 3, declared: 3, flatToo: true);
 
-    // The flat message: three rows, no folder card.
-    expect(find.byType(FileTile), findsNWidgets(3),
-        reason: 'a multi-select send is still one bubble with N rows');
-    expect(find.text('loose_0.pdf'), findsOneWidget);
+    // The flat message: three lines, no folder card.
+    //
+    // ★ 0.2.68 — a **finished** batch is summarised as a 逐行清单, so its rows are
+    // the checklist's 32 dp lines rather than `FileTile`s. What this case guards is
+    // unchanged: three files named on the one card, and **no** folder affordance.
+    expect(find.byType(FileTile), findsNothing,
+        reason: 'a finished batch is a summary now — three 48 dp rows would be '
+            'taller than the folder card beside it');
+    for (int i = 0; i < 3; i++) {
+      expect(find.text('loose_$i.pdf'), findsOneWidget,
+          reason: '★ every file of the batch is still named on the card');
+    }
     // Exactly one folder glyph in the whole timeline — the folder message's.
     expect(find.byIcon(Icons.folder), findsOneWidget,
         reason: 'the flat message must not grow a folder card');
@@ -226,7 +234,13 @@ void main() {
     final Finder card = find
         .ancestor(of: find.byIcon(Icons.folder), matching: find.byType(Container))
         .first;
-    expect(tester.widget<Container>(card).padding, const EdgeInsets.all(12));
+    // v3.1: the file card's padding is `fromLTRB(14, 13, 14, 13)` — it carries a
+    // 1 px hairline now, and 13 dp above/below keeps the optical air the old
+    // 12 dp had once the border is inside the box.
+    expect(
+      tester.widget<Container>(card).padding,
+      const EdgeInsets.fromLTRB(14, 13, 14, 13),
+    );
 
     // …and the status chip is on the meta row **below** it, not inside the card
     // (that is why `_folderCard` deliberately omits a chip).

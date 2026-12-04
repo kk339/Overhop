@@ -109,6 +109,25 @@ class ConversationsDao {
     }
   }
 
+  /// Restores [conversationId] by clearing `archived_at` — the inverse of
+  /// [archive], and the reason archive is "reversible, never a hard delete"
+  /// (spec §5.8) in more than name.
+  ///
+  /// Additive sibling of [archive] and deliberately **clock-free**: the write
+  /// *removes* a timestamp instead of stamping one, so there is no `now` to
+  /// thread through — and nothing reads the clock here (spec §5.10).
+  ///
+  /// Throws [RowNotFound] when no such conversation exists.
+  void unarchive(String conversationId) {
+    _db.execute(
+      'UPDATE conversations SET archived_at = NULL WHERE id = ?',
+      <Object?>[conversationId],
+    );
+    if (_db.updatedRows == 0) {
+      throw RowNotFound(conversationId);
+    }
+  }
+
   /// Archives every **active** conversation belonging to [deviceFingerprint]
   /// (used when a peer reinstalls and its fingerprint changes, spec §5.8).
   ///

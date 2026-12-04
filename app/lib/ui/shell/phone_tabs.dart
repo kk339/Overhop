@@ -40,9 +40,9 @@ extension PhoneTabUi on PhoneTab {
   /// The icon — a **single icon source**: reused from the mapped
   /// [ShellModule.icon], so the parallel rail and bottom bar stay identical.
   IconData get icon => switch (this) {
-        PhoneTab.devices => ShellModule.conversations.icon, // Icons.forum
-        PhoneTab.files => ShellModule.recentFiles.icon, // Icons.history
-        PhoneTab.settings => ShellModule.settings.icon, // Icons.settings
+        PhoneTab.devices => ShellModule.conversations.icon, // chat_bubble_outline
+        PhoneTab.files => ShellModule.recentFiles.icon, // schedule_rounded
+        PhoneTab.settings => ShellModule.settings.icon, // settings_outlined
       };
 
   /// The **primary** module a tap on this tab selects (the 文件 tab's secondary

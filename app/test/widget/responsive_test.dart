@@ -21,6 +21,7 @@ import 'package:lanlink_app/ui/shell/phone_shell.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -53,14 +54,25 @@ const double kWideBaselineListWidth = 320;
 /// or shrinks is a regression rather than "the new design".
 const double kWideBaselineDeviceRowHeight = 56;
 
-/// The `CircleAvatar` fill inside a device row: the scheme's light surface tone
-/// `#E6E0E9`. Pinned by value because the white-card rework is exactly the kind
+/// The avatar fill inside a device row: the scheme's neutral
+/// `surfaceContainerHighest` `#ECEEF3` (0.2.66 — the row's mark is the shared
+/// `OinkDeviceAvatar` squircle; a connected peer is told apart by the **emerald
+/// dot**, never by tinting the whole tile). Pinned by value because the
+/// white-card rework is exactly the kind
 /// of change that would tint it without anyone noticing.
-const Color kWideBaselineDeviceRowAvatar = Color(0xFFE6E0E9);
+const Color kWideBaselineDeviceRowAvatar = Color(0xFFECEEF3);
 
 /// Tappable entries inside `NavRail` at a wide window: the four module
-/// destinations (`ShellModule.values.length`) plus the device identity and the
-/// receive toggle.
+/// destinations (`ShellModule.values.length`), the receive toggle, and the
+/// **local-identity card** (0.2.66+ — it opens the same 本机信息 sheet the
+/// settings page does).
+///
+/// **7 → 6 (UI review).** The seventh `InkWell` was the rail's top **device
+/// identity head** (name + short fingerprint, tap → 设置). That row is now a
+/// **brand row** (`logo + lanlink`) with no tap target at all, and the device
+/// name moved to the bottom card — where it already was. So the count drops by
+/// exactly the one entry that was removed, and the four modules, the receive
+/// toggle and the local card are all still counted.
 const int kWideBaselineNavRailItems = 6;
 
 /// The vertical separators between the three columns (one after each of the
@@ -161,9 +173,21 @@ void main() {
     await pumpShell(tester, backend: backend, settle: true);
 
     // The phone form: a bottom bar with exactly three destinations.
-    final NavigationBar bar =
-        tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.destinations.length, 3);
+    //
+    // **0.2.66**: the bar is the app's own `Container` (key
+    // `oink-bottom-bar`), not Material's `NavigationBar` — the M3 pill is exactly
+    // what the parity pass removed. Three named destinations is the contract.
+    final Finder bar = find.byKey(const ValueKey<String>('oink-bottom-bar'));
+    expect(bar, findsOneWidget);
+    expect(
+      tester
+          .widgetList<Semantics>(
+            find.descendant(of: bar, matching: find.byType(Semantics)),
+          )
+          .where((Semantics n) => n.properties.label != null)
+          .length,
+      3,
+    );
 
     // The old left rail (64px) is gone on a phone — the bottom bar replaces it.
     expect(find.byType(NavRail), findsNothing);
@@ -182,7 +206,16 @@ void main() {
     final FakeBackend backend = Scenarios.e14NarrowFold();
     addTearDown(backend.dispose);
 
-    await pumpShell(tester, backend: backend, settle: true);
+    // The **app's own theme**, not `MaterialApp`'s default seed: this baseline is
+    // a contract about the real window, and 0.2.66 pins the avatar's fill to a
+    // token (`surfaceContainerHighest`) — under the harness default that token
+    // resolves to Material's lilac `#F3EDF7`, which is no app of ours.
+    await pumpShell(
+      tester,
+      backend: backend,
+      settle: true,
+      theme: buildLightTheme(),
+    );
 
     // 1. Exactly one rail, at the pinned width, with the pinned item count.
     expect(find.byType(NavRail), findsOneWidget);
@@ -222,13 +255,26 @@ void main() {
     expect(rowSize.height, kWideBaselineDeviceRowHeight);
 
     // 4. …and its avatar fill, the value the white-card rework would tint.
-    final CircleAvatar avatar = tester.widget<CircleAvatar>(
-      find.descendant(
-        of: find.byType(DeviceRow).first,
-        matching: find.byType(CircleAvatar),
-      ),
+    //
+    // **0.2.66**: the row's leading mark is `OinkDeviceAvatar` (an
+    // `AnimatedContainer` with a [ShapeDecoration]) — the same squircle every
+    // surface uses — not a `CircleAvatar`. The baseline pins the *neutral fill*
+    // it must paint, which is the property the old assertion was actually about.
+    final AnimatedContainer avatar = tester.widget<AnimatedContainer>(
+      find
+          .descendant(
+            of: find.descendant(
+              of: find.byType(DeviceRow).first,
+              matching: find.byType(OinkDeviceAvatar),
+            ),
+            matching: find.byType(AnimatedContainer),
+          )
+          .first,
     );
-    expect(avatar.backgroundColor, kWideBaselineDeviceRowAvatar);
+    expect(
+      (avatar.decoration! as ShapeDecoration).color,
+      kWideBaselineDeviceRowAvatar,
+    );
 
     // 5. The narrow-screen shell and the back-interceptor are NOT mounted here.
     expect(find.byType(PhoneShell), findsNothing);

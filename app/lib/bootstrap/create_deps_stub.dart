@@ -70,7 +70,7 @@ FakeBackend _webDemoBackend() {
         'Alice Laptop',
         DeviceKind.desktop,
         online: true,
-        lastPort: 53317,
+        lastPort: 49494,
         lastSeen: t0,
       ),
       _device(
@@ -78,7 +78,7 @@ FakeBackend _webDemoBackend() {
         'Bob Phone',
         DeviceKind.mobile,
         online: false,
-        lastPort: 53317,
+        lastPort: 49494,
         lastSeen: t0.subtract(const Duration(hours: 2)),
       ),
       _device(
@@ -100,7 +100,7 @@ FakeBackend _webDemoBackend() {
       phase: DiscoveryPhase.running,
       selfAlias: 'My Laptop',
       selfFingerprint: 'A1B2C3D4E5F60718',
-      selfPort: 53317,
+      selfPort: 49494,
     ),
     settings: const AppSettings(
       alias: 'My Laptop',
@@ -233,8 +233,8 @@ final Uint8List _widePngBytes = Uint8List.fromList(const <int>[
 /// from `%LOCALAPPDATA%` (spec §8.2); this branch only needs the shape. Ports /
 /// group mirror the native defaults so the preview matches production copy.
 const AppConfig _webConfig = AppConfig(
-  tcpPort: 53317,
-  udpPort: 53317,
+  tcpPort: 49494,
+  udpPort: 49494,
   // 0.2.34: the literal mirrors `core`'s `kMulticastGroup`. It has to stay a
   // literal — this is the Web branch, and `lanlink_core` reaches `dart:io`.
   multicastGroup: '224.0.0.168',
@@ -270,7 +270,7 @@ DiscoveredPeer _peer(
   String fingerprint,
   String alias,
   DeviceKind kind, {
-  int port = 53317,
+  int port = 49494,
   String address = '192.168.1.10',
   DateTime? seen,
 }) =>

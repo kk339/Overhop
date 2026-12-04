@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/widgets/error_banner.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';
@@ -111,20 +112,23 @@ void main() {
       // 0.2.25 — 「接收模式默认开着就行」. The assertion below used to be `isFalse`;
       // the new default is the product decision, so the expectation follows it
       // rather than the old behaviour being preserved for the test's sake.
+      // ★ Oink（0.2.65）：`SwitchListTile` 换成 `OinkSwitch` —— 判据不变
+      //   （开关真的反映那一个真源），读的位置从 `SwitchListTile.value`
+      //   挪到 `OinkSwitch.value`。
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        tester.widget<OinkSwitch>(find.byType(OinkSwitch)).value,
         isTrue,
       );
       expect(backend.transfer.accepting, isTrue);
 
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(OinkSwitch));
       await tester.pumpAndSettle();
 
       // The direction that now matters: this is the only place receiving can be
       // turned off, and the choice must reach the receiver…
       expect(backend.transfer.accepting, isFalse);
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        tester.widget<OinkSwitch>(find.byType(OinkSwitch)).value,
         isFalse,
       );
       // …and be remembered as the default (P0-7).

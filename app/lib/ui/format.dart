@@ -113,6 +113,13 @@ String dateTimeText(DateTime instant) =>
 IconData fileTypeIcon(String fileName, {String? mime}) {
   switch (categorizeFile(fileName, mime: mime)) {
     case FileCategory.image:
+      // 2026-12-02 排查记录（别再重走一遍）：
+      // `Icons.image` 与 `Icons.photo_outlined` 在 web 下**都会**渲染成一个「蓝 + 橙」
+      // 的胶囊块。曾判断是 icon tree-shake 裁掉了字形，实测：
+      //   ① `--no-tree-shake-icons` 重新构建后**依然存在**；
+      //   ② 产物里 MaterialIcons-Regular.otf 是完整的 1.6MB，不是子集；
+      // ⟹ **与图标字体无关**。那块东西至今没定位到具体 widget，只在 web 假数据下出现
+      // （photo.png 没有实体文件）。真机有真实缩略图，走的是另一条分支。
       return Icons.image;
     case FileCategory.video:
       return Icons.movie;
@@ -184,7 +191,7 @@ String rowTimeText(DateTime now, DateTime at) {
 /// Only used where the surface has no `发送时间` column — a phone has no room for
 /// one (`docs/22` §5.3), so the date rides on the size line instead. No year: a
 /// folder in this app is a transfer from the last few days, and `10月23日` short
-/// enough to sit beside `9.4 MB · 小甲` on a 360 dp row.
+/// enough to sit beside `9.4 MB · 小k` on a 360 dp row.
 String dayText(DateTime at) {
   final DateTime local = at.toLocal();
   return '${local.month}月${local.day}日';

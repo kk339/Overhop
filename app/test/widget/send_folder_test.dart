@@ -92,6 +92,18 @@ Future<void> _chooseFolder(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+
+/// The **dialog's** 「发送」 button.
+///
+/// v3.1 put a 「发送」 label on the composer's own send button, so a bare
+/// `find.text('发送')` now matches two widgets — the dialog's confirm and the
+/// composer underneath it. Scoping to the dialog is the honest fix: this is the
+/// button the test means.
+Finder _dialogSend() => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('发送'),
+    );
+
 void main() {
   testWidgets(
       '★ criterion 1: three files (one in a sub-folder) → the dialog says '
@@ -108,7 +120,7 @@ void main() {
     expect(find.text('发送「素材」？'), findsOneWidget);
     expect(find.text('将发送 3 个文件，共 3.0 MB'), findsOneWidget);
 
-    await tester.tap(find.text('发送'));
+    await tester.tap(_dialogSend());
     await tester.pumpAndSettle();
 
     final List<ChatMessage> messages = backend.repo.history(_conversationId);
@@ -143,7 +155,11 @@ void main() {
     expect(find.textContaining('300 个文件'), findsOneWidget);
     expect(find.textContaining('上限（$kFolderSendMaxFiles 个）'), findsOneWidget);
     // No confirmation dialog, because there is nothing to confirm.
-    expect(find.text('发送'), findsNothing);
+    //
+    // v3.1: asserted by **the dialog**, not by the word 「发送」 — the composer now
+    // carries that label too, so a bare `find.text('发送')` would be a false red.
+    expect(_dialogSend(), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(backend.repo.history(_conversationId), isEmpty);
   });
 

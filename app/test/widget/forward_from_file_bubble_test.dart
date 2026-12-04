@@ -44,7 +44,7 @@ const String _folderName = '素材';
 
 PeerDevice _source() => const PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: false,
       lastPort: 53317,

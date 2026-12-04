@@ -25,6 +25,7 @@ import '../../controllers/settings_controller.dart';
 import '../../domain/models.dart';
 import '../scope.dart';
 import '../notices.dart';
+import '../panes/settings_body.dart';
 import '../theme.dart';
 import '../widgets/forward_target_picker.dart';
 import 'detail_pane.dart';
@@ -439,13 +440,28 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       settings: settings,
     );
 
-    // Settings and the read-only archived list have no right-pane content:
-    // mounting a DetailPane for them would leave two thirds of the screen idle,
-    // so the list fills the whole middle + right area instead (user feedback).
-    // The conversations and recent-files modules keep all three panes — they
-    // have real detail (messages / file preview).
-    if (shell.module == ShellModule.settings ||
-        shell.module == ShellModule.archived) {
+    // Settings (desktop / compact) is a **two-column** module: the body owns a
+    // 288 dp entry column (偏好设置 + 外观与动效 / 传输与网络) and the detail
+    // that the selected card opens, so it takes the middle **and** right area
+    // here — `SettingsBody` draws the seam itself, exactly like a conversation's
+    // list | detail pair. On a phone the Flix single column stays inside
+    // `ListPane` (its own header, no split), which is why the mobile branch
+    // still mounts the list pane.
+    //
+    // The read-only archived list keeps the old rule: no right-pane content, so
+    // the list spans the full width (`detail_pane.dart` still has the matching
+    // `EmptyState` for it).
+    if (shell.module == ShellModule.settings) {
+      final bool mobile = context.deps.platform.isMobile;
+      return <Widget>[
+        Expanded(
+          child: mobile
+              ? listPane
+              : SettingsBody(controller: settings, home: home, twoColumn: true),
+        ),
+      ];
+    }
+    if (shell.module == ShellModule.archived) {
       // A single full-width pane on *every* layout: wide/compact reclaim the
       // right column, and narrow is already one pane, so this merge never fights
       // the two-level degradation (design §6.1).

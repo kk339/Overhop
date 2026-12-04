@@ -1,5 +1,7 @@
 /// The native [SessionRepository]: wraps the frozen `SessionStore` facade and
-/// maps its two `StoreEvent`s onto [RepoEvent] (M4 spec §2 / §3.2 / §4).
+/// maps its `StoreEvent`s onto [RepoEvent] (M4 spec §2 / §3.2 / §4), plus the
+/// one conversation-level event the store does not have — [ConversationsChanged]
+/// — emitted after `archiveConversation` / `unarchiveConversation`.
 ///
 /// **Layering (M4 §8.1):** this file lives in `data/real/**` and is the only
 /// kind of file allowed to import `package:lanlink_store` / `dart:io`; it is
@@ -8,6 +10,8 @@
 /// M3 §9.2); the adapter stamps every write with its injected [Clock] so the UI
 /// never touches time (M4 §8.3).
 library;
+
+import 'dart:async';
 
 import 'package:lanlink_core/lanlink_core.dart' show normalizeFingerprint;
 import 'package:lanlink_store/lanlink_store.dart' as store;
@@ -22,9 +26,10 @@ class SqliteSessionRepository implements SessionRepository {
   /// Creates the adapter over [sessionStore], sharing [db] and [ids] with the
   /// facade.
   ///
-  /// [db] and [ids] are needed because two port methods have no facade
-  /// counterpart in the frozen store — `archiveConversation` (per-id archive)
-  /// and the create-on-first-use half of `openActive`; both are served through
+  /// [db] and [ids] are needed because three port methods have no facade
+  /// counterpart in the frozen store — `archiveConversation` /
+  /// `unarchiveConversation` (per-id archive and its reverse) and the
+  /// create-on-first-use half of `openActive`; all three are served through
   /// the store's own `ConversationsDao`.
   ///
   /// **★ Ownership invariant (the sole basis for this being safe):** [db] and
@@ -45,7 +50,13 @@ class SqliteSessionRepository implements SessionRepository {
         _clock = clock,
         _ids = ids,
         // Built over the *same* [db] and [ids] as the facade above.
-        _conversations = store.ConversationsDao(db, ids);
+        _conversations = store.ConversationsDao(db, ids) {
+    // One relay for the port's single event stream: the store's message events
+    // on one side, this adapter's own conversation-level events
+    // ([ConversationsChanged], which the store has no counterpart for) on the
+    // other. Listeners see one ordered stream exactly as before.
+    _storeSub = _store.events.map(repoEventFromStoreEvent).listen(_emit);
+  }
 
   final store.LanlinkDatabase _db;
   final store.SessionStore _store;
@@ -53,12 +64,24 @@ class SqliteSessionRepository implements SessionRepository {
   final store.IdGenerator _ids;
   final store.ConversationsDao _conversations;
 
+  /// The stream every listener shares (broadcast, like the store's own).
+  final StreamController<RepoEvent> _events =
+      StreamController<RepoEvent>.broadcast();
+  late final StreamSubscription<RepoEvent> _storeSub;
+
   /// Provisional device-less / discovered-only conversations, keyed by
   /// normalised fingerprint (see [openActive]).
   final Map<String, Conversation> _provisional = <String, Conversation>{};
 
   @override
-  Stream<RepoEvent> get events => _store.events.map(repoEventFromStoreEvent);
+  Stream<RepoEvent> get events => _events.stream;
+
+  /// Adds [event] to the relay unless the adapter is shutting down.
+  void _emit(RepoEvent event) {
+    if (!_events.isClosed) {
+      _events.add(event);
+    }
+  }
 
   // ── reads (synchronous) ─────────────────────────────────────────────────
 
@@ -371,7 +394,22 @@ class SqliteSessionRepository implements SessionRepository {
       _conversations.archive(conversationId, now: _clock.nowUtc());
     } on store.RowNotFound {
       // Already gone: archiving is idempotent from the UI's point of view.
+      return;
     }
+    _emit(const ConversationsChanged());
+  }
+
+  @override
+  void unarchiveConversation(String conversationId) {
+    try {
+      // Clock-free on purpose: this clears `archived_at` instead of stamping
+      // it (see `ConversationsDao.unarchive`).
+      _conversations.unarchive(conversationId);
+    } on store.RowNotFound {
+      // Already gone: restoring is as idempotent as archiving.
+      return;
+    }
+    _emit(const ConversationsChanged());
   }
 
   @override
@@ -397,7 +435,13 @@ class SqliteSessionRepository implements SessionRepository {
   }
 
   @override
-  void close() => _store.close();
+  void close() {
+    unawaited(_storeSub.cancel());
+    if (!_events.isClosed) {
+      unawaited(_events.close());
+    }
+    _store.close();
+  }
 
   /// The message with [messageId], scanned across conversations, or `null`.
   ///

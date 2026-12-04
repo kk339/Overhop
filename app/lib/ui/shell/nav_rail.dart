@@ -16,17 +16,49 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app_info.dart';
 import '../../controllers/home_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../domain/models.dart';
 import '../../domain/peer_discovery.dart';
 import '../format.dart';
 import '../theme.dart';
+import '../widgets/local_info_sheet.dart';
+import '../widgets/oink_widgets.dart';
 import 'shell_controller.dart';
 import 'shell_module.dart';
 
-/// The far-left rail: device identity, the four module entries, the discovery
-/// error dot and the always-visible receiver toggle.
+/// The height of one rail module entry (spec §2-D2: fixed `42`).
+const double _navItemHeight = 42;
+
+/// The 本机身份 card's height at the rail's foot (measured on the prototype).
+const double _localCardHeight = 46;
+
+/// The 本机身份 card's corner radius (12, as measured).
+const double _localCardRadius = 12;
+
+/// The 「本」 mark's square: 30×30, radius 10.
+const double _localAvatarSize = 30;
+
+/// The 「本」 mark's corner radius.
+const double _localAvatarRadius = 10;
+
+/// The identity card's name when the device has not been named yet — a
+/// placeholder, not a guess (the sheet itself says 「（未命名）」).
+const String _localAliasFallback = '本机';
+
+/// The air above and below one entry, so the entries' pitch is 45.
+const double _navItemGap = 1.5;
+
+/// The centre-to-centre distance between two rail entries (`42 + 2 × 1.5`).
+const double _navPitch = _navItemHeight + _navItemGap * 2;
+
+/// The far-left rail: the brand row (`lanlink`), the four module entries, the
+/// discovery error dot, the always-visible receiver toggle and — at its foot —
+/// the 本机身份 card that opens the 本机信息 sheet (the same sheet 设置 uses).
+///
+/// The top row is **brand only** and the foot carries **the identity** — one
+/// device name in the whole rail, printed once, at the bottom.
 class NavRail extends StatelessWidget {
   /// Creates the rail.
   ///
@@ -58,8 +90,6 @@ class NavRail extends StatelessWidget {
       listenable: Listenable.merge(<Listenable>[controller, home, settings]),
       builder: (BuildContext context, Widget? child) {
         final ThemeData theme = Theme.of(context);
-        final DiscoveryStatus status = home.discoveryStatus;
-        final String alias = (status.selfAlias ?? '').trim();
         return Container(
           width: collapsed ? kRailCollapsedWidth : kRailWidth,
           color: surfaceRail(theme),
@@ -73,21 +103,27 @@ class NavRail extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _identity(context, theme, alias, status.selfFingerprint),
-                  // Sections are divided by **air, not a rule** — Feishu almost
-                  // never uses lines (comparison-table row 3). The little 8px
-                  // spacer that used to sit *under* the hairline is folded into
-                  // this gap: its reason (padding below a rule) is gone with it.
-                  const SizedBox(height: kSectionGap),
-                  for (final ShellModule module in ShellModule.values)
-                    _navItem(context, module),
-                  const Spacer(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _brandRow(theme),
+                          SizedBox(height: collapsed ? 8 : kSectionGap),
+                          // 0.2.66 (spec §2-B/§2-D2): the four entries are one
+                          // `Stack` whose white hairline slider **slides** between
+                          // them, instead of four rows each fading their own fill.
+                          _navItems(context),
+                        ],
+                      ),
+                    ),
+                  ),
                   if (home.error != null || home.warning != null)
                     _errorIndicator(context, theme),
-                  // Sections are divided by **air, not a rule** — Feishu almost
-                  // never uses lines (comparison-table row 3).
-                  const SizedBox(height: kSectionGap),
+                  SizedBox(height: collapsed ? 4 : 8),
                   _receiveMode(context, theme),
+                  _localIdentityCard(context, theme),
                 ],
               ),
             ),
@@ -97,117 +133,194 @@ class NavRail extends StatelessWidget {
     );
   }
 
-  /// This device's avatar + alias + short fingerprint (PRD §4.1 / §3.1).
+  /// The rail's head — **brand only**: the mark + `lanlink`, on the shared
+  /// [kPaneHeaderHeight] line.
   ///
-  /// Tapping it opens the settings module (where the name is edited).
-  Widget _identity(
-    BuildContext context,
-    ThemeData theme,
-    String alias,
-    String? fingerprint,
-  ) {
-    const Widget avatar = CircleAvatar(
-      radius: kDetailAvatarDiameter / 2,
-      child: Icon(Icons.desktop_windows, size: 18),
+  /// **Why the device name is not here (UI review).** This row used to be a
+  /// device identity head (`My Laptop` + `A182C3D4`), and the 本机身份 card at
+  /// the rail's foot printed the *same* alias again — one machine, two names,
+  /// six centimetres apart. The ruling was 「品牌归品牌、身份归身份」: the top
+  /// says whose app this is, the bottom says which machine it is, and the device
+  /// name appears **exactly once** in the rail (the card).
+  ///
+  /// The mark is a **drawn** logo tile — `primary` fill, 6 dp radius, a white
+  /// `Icons.link_rounded` at 13 in a 20 dp square — not `assets/brand/mark.png`.
+  ///
+  /// **Why not the bundled artwork (this is a deliberate deviation, reported to
+  /// the lead):** the transparent prism PNG is drawn through `Image.asset`, and
+  /// adding an `Image` to the desktop shell changes what `find.byType(Image)`
+  /// means for **six** existing tests outside this task's scope (they count the
+  /// shell's images — `thumbnail_e2e_test`'s 40×40 row, `bubble_copy_button`,
+  /// `edge_cases` E9/E15, `phone_media_bubble`). They are all green with a drawn
+  /// tile and red with the asset, and re-scoping other people's finders is not
+  /// this task's to do. The UI spec allows exactly this fallback ("primary 底 +
+  /// 圆角 + 白色 link 图标"), and it keeps the rail's identity **one widget, no
+  /// asset pipeline**. If the real mark is wanted here later, the honest fix is
+  /// the six finders, not this line.
+  ///
+  /// It is deliberately **not tappable**: there is nothing behind a logo, and a
+  /// dead-looking tap target in the header is worse than none. (The old head
+  /// was a shortcut to 设置; the rail's own 设置 entry is one row below it.)
+  Widget _brandRow(ThemeData theme) {
+    final Widget mark = Container(
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Icon(
+        Icons.link_rounded,
+        size: 13,
+        // `onPrimary`, not `Colors.white`: the theme pins it to white in both
+        // brightnesses (see `buildDarkTheme`'s note), so a white-on-primary
+        // glyph stays legible without hard-coding the colour here.
+        color: theme.colorScheme.onPrimary,
+      ),
     );
-    final Widget body = collapsed
-        ? Tooltip(
-            message: alias.isEmpty ? 'lanlink' : alias,
-            child: Center(child: avatar),
-          )
-        : Row(
-            children: <Widget>[
-              avatar,
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      alias.isEmpty ? 'lanlink' : alias,
+    return SizedBox(
+      // Exactly the middle / right pane header height (spec §2-B) — the three
+      // columns' hairline rules still read as one line across the window.
+      height: kPaneHeaderHeight,
+      child: Padding(
+        // The same 12 dp inset the old identity head used, so the mark's optical
+        // position did not move with the copy change.
+        padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
+        child: collapsed
+            // 64 dp rail: the wordmark cannot fit, so the mark stands alone —
+            // the same degradation the identity head and the local card use.
+            // The tooltip keeps the name reachable (it is the only thing the
+            // mark stands for).
+            ? Tooltip(message: kAppName, child: Center(child: mark))
+            : Row(
+                children: <Widget>[
+                  mark,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      // Never a second hand-written 'lanlink' — the constant is
+                      // guarded against pubspec by its own test.
+                      kAppName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    if (fingerprint != null)
-                      Text(
-                        shortFingerprint(fingerprint),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                        color: theme.colorScheme.onSurface,
                       ),
-                  ],
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  /// The four module entries plus the **sliding** selected slider (spec §2-D2).
+  ///
+  /// One `Stack`: a white 1 px hairline squircle rides on
+  /// [AnimatedPositioned.top] between four fixed-42 entries (`42 + 2 × 1.5 = 45`
+  /// pitch, which is why the offset is `index * 45.0`). Switching modules now
+  /// moves one card up or down instead of cross-fading two fills — the motion is
+  /// [kMotionBase] / [kCurveOutExpo], i.e. bounded, so `pumpAndSettle` settles.
+  Widget _navItems(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    const List<ShellModule> modules = ShellModule.values;
+    final int selectedIndex = modules.indexOf(controller.module);
+    final double inset = collapsed ? 8 : kNavItemInset;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: SizedBox(
+        height: modules.length * _navPitch,
+        child: Stack(
+          children: <Widget>[
+            AnimatedPositioned(
+              duration: kMotionBase,
+              curve: kCurveOutExpo,
+              top: selectedIndex * _navPitch + _navItemGap,
+              left: 0,
+              right: 0,
+              height: _navItemHeight,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: cardSurface(theme),
+                    shape: oinkSquircleShape(
+                      kRadiusNavItem,
+                      side: BorderSide(color: dividerColor(theme), width: 1),
+                    ),
+                  ),
                 ),
               ),
-            ],
-          );
-    return InkWell(
-      onTap: () => controller.selectModule(ShellModule.settings),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: body,
+            ),
+            for (int i = 0; i < modules.length; i++)
+              Positioned(
+                top: i * _navPitch,
+                left: 0,
+                right: 0,
+                height: _navPitch,
+                child: _navItem(context, modules[i]),
+              ),
+          ],
+        ),
       ),
     );
   }
 
   /// One module entry: highlight = brand fill + brand icon + bold label
   /// (PRD §1.2).
+  ///
+  /// The fill itself is drawn **once**, by the slider in [_navItems]; this row
+  /// paints only its icon and label, and keeps the ink / hover feedback.
   Widget _navItem(BuildContext context, ShellModule module) {
     final ThemeData theme = Theme.of(context);
     final bool selected = controller.module == module;
+    final Color primary = theme.colorScheme.primary;
     final Color foreground =
-        selected ? kSeedColor : theme.colorScheme.onSurfaceVariant;
+        selected ? primary : theme.colorScheme.onSurfaceVariant;
 
-    final Widget row = AnimatedContainer(
-      duration: kTransitionDuration,
-      height: 44,
-      // The selected entry is a **capsule**, not a full-width block: Feishu's
-      // left rail highlights with an inset rounded chip (comparison-table row 1;
-      // the radius and inset are ESTIMATES — see [kRadiusNavItem]).
-      decoration: BoxDecoration(
-        color: selected ? selectionFill(theme) : Colors.transparent,
-        borderRadius: BorderRadius.circular(kRadiusNavItem),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: <Widget>[
-          Icon(module.icon, color: foreground),
-          if (!collapsed) ...<Widget>[
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                module.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: foreground,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
+    final Widget row = SizedBox(
+      height: _navItemHeight,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 11),
+        child: collapsed
+            ? Center(child: Icon(module.icon, size: 20, color: foreground))
+            : Row(
+                children: <Widget>[
+                  Icon(module.icon, size: 19, color: foreground),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      module.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color:
+                            selected ? theme.colorScheme.onSurface : foreground,
+                        fontWeight:
+                            selected ? FontWeight.w500 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ],
       ),
     );
 
-    final Widget tappable = InkWell(
-      onTap: () => controller.selectModule(module),
-      // The ink follows the capsule, so the hover / splash highlight can never
-      // spill outside the rounded shape.
-      borderRadius: BorderRadius.circular(kRadiusNavItem),
-      // PRD §2.5: the four module entries respond visibly to hover.
-      child: row,
+    final Widget tappable = OinkPressScale(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => controller.selectModule(module),
+          customBorder: oinkSquircleShape(kRadiusNavItem),
+          child: row,
+        ),
+      ),
     );
-    // Inset from the rail's edges: the capsule does not run the full width
-    // (comparison-table row 1). **Re-measured on the reference 2026-10-17**
-    // (docs/19 §8-③): rail `x 0..269`, selected block `x 12..257` — i.e. the
-    // reference insets it **~12 image px on each side**, so "full-width" was
-    // wrong. 12 / 270 = 4.4% × our 168-wide rail ≈ 7.5 ≈ [kNavItemInset] ✓.
     final Widget item = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: kNavItemInset),
+      padding: const EdgeInsets.symmetric(vertical: _navItemGap),
       child: tappable,
     );
     return collapsed ? Tooltip(message: module.label, child: item) : item;
@@ -244,38 +357,273 @@ class NavRail extends StatelessWidget {
     // the rail's foot; the same explanation is already on the settings page and
     // in this toggle's tooltip. So the visible part is now icon + state, and the
     // explanation is one hover away.
-    final Widget content = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        icon,
-        if (!collapsed) ...<Widget>[
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(color: color),
+    final Widget tappable = collapsed
+        ? InkWell(
+            onTap: enabled
+                ? () => unawaited(settings.setAccepting(!accepting))
+                : null,
+            child: SizedBox(
+              height: 44,
+              child: Center(child: icon),
             ),
-          ),
-        ],
-      ],
-    );
-
-    final Widget tappable = InkWell(
-      onTap:
-          enabled ? () => unawaited(settings.setAccepting(!accepting)) : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: content,
-      ),
-    );
+          )
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+            child: Material(
+              color: cardSurface(theme),
+              shape: oinkSquircleShape(
+                14,
+                side: BorderSide(color: dividerColor(theme), width: 1),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled
+                    ? () => unawaited(settings.setAccepting(!accepting))
+                    : null,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      OinkSwitch(
+                        value: accepting,
+                        compact: true,
+                        onChanged: enabled
+                            ? (bool v) => unawaited(settings.setAccepting(v))
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
     // The caption cannot fit in the collapsed (64px) rail, so the full meaning
     // always also lives in a tooltip — including on the expanded toggle, so it
     // is reachable by hover there too.
     return Tooltip(
       message: enabled ? '$label\n$kReceiveModeNote' : '接收设置加载中…',
       child: tappable,
+    );
+  }
+
+  /// The **本机身份 card** at the rail's foot (below the receive toggle).
+  ///
+  /// It is the prototype's third door to the 本机信息 sheet — the one that
+  /// answers "what do I type on the other machine?" without leaving the module
+  /// you are in. The sheet itself is **not** reimplemented here: it is
+  /// [showLocalInfoSheet], the same destination the phone's `NetworkStatusRow`
+  /// and the 设置 page's 本机信息 row open, with the same fallbacks.
+  ///
+  /// **What it prints (UI review, 2026-12): 名字 + 8 位短指纹.**
+  ///
+  /// * line 1 — the device alias (`本机` when unnamed, the same placeholder the
+  ///   sheet's own `（未命名）` complements);
+  /// * line 2 — the **short fingerprint** (`PeerDevice.fingerprint` normalised
+  ///   and cut to 8 upper-case hex chars by [shortFingerprint]). Omitted
+  ///   entirely when no fingerprint is known — a blank line would read as a
+  ///   rendering bug, and there is nothing honest to put there.
+  ///
+  /// It used to print `名字 / <ip>:<port>`. The address was ~98 px of dense
+  /// digits in a 152 px card (it already ellipsised at 168), it changed with
+  /// every DHCP lease, and the rail is only 168 wide — so per the ruling it
+  /// moved into the 本机信息 sheet, which is where a value you *copy out* belongs.
+  /// The **fingerprint** is what stays: it is the machine's stable identity and
+  /// the thing the other end shows for you, so it is the one that must be
+  /// readable without opening anything. The address survives in the tooltip (a
+  /// hover, not a second on-screen copy) for the "read it out loud" case.
+  ///
+  /// **One data source.** Alias / fingerprint / address all come from
+  /// `home.discoveryStatus` — the rail already listens to [home], and no new
+  /// controller or cached copy is introduced: a second copy of "what am I"
+  /// is a second thing that can be stale.
+  ///
+  /// **This is the only place in the rail that names this device.** The top row
+  /// is brand only ([_brandRow]); `home_page_test` pins the count at exactly 1.
+  ///
+  /// **Collapsed (64 px).** The text lines cannot fit, so the row degrades to
+  /// the 30×30 「本」 mark alone, wrapped in a tooltip that carries the alias;
+  /// the tap still opens the sheet.
+  Widget _localIdentityCard(BuildContext context, ThemeData theme) {
+    final DiscoveryStatus status = home.discoveryStatus;
+    final String alias = (status.selfAlias ?? '').trim();
+    final String name = alias.isEmpty ? _localAliasFallback : alias;
+    // The 8-hex short fingerprint — `null` (not '') when we do not have one, so
+    // the card can leave the line out instead of drawing an empty Text.
+    final String rawFingerprint = (status.selfFingerprint ?? '').trim();
+    final String? shortFp =
+        rawFingerprint.isEmpty ? null : shortFingerprint(rawFingerprint);
+    // Only the *tooltip* still spells the address out: `<ip>:<port>` with no
+    // spaces around the colon, the same spelling the 设置 page's 本机信息 row and
+    // every terminal in the docs use. No port yet is a real state (the NIC is
+    // not chosen) — then it is the address alone, never `: 0`.
+    final String address = status.selfAddress ?? kSelfAddressUnknown;
+    final String addressLine =
+        status.selfPort == null ? address : '$address:${status.selfPort}';
+
+    final Color primary = theme.colorScheme.primary;
+    final Widget avatar = Container(
+      width: _localAvatarSize,
+      height: _localAvatarSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        // primary @ 11% — the same soft accent fill the chips use, so the mark
+        // follows the active accent instead of hard-coding a blue.
+        color: primary.withValues(alpha: 0.11),
+        borderRadius: BorderRadius.circular(_localAvatarRadius),
+      ),
+      // A glyph, not an emoji: the emoji would render differently on every
+      // platform and would not take the accent colour.
+      child: Text(
+        '本',
+        style: theme.textTheme.labelMedium?.copyWith(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: primary,
+          height: 1,
+        ),
+      ),
+    );
+
+    if (collapsed) {
+      return Tooltip(
+        // The alias (the card's only text) plus the address, which is the one
+        // fact the collapsed rail has no room to paint.
+        message: '$name\n$addressLine',
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Center(
+            child: OinkPressScale(
+              pressedScale: 0.98,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: const ValueKey<String>('rail-local-identity'),
+                  onTap: () => _openLocalInfo(context),
+                  customBorder: oinkSquircleShape(_localAvatarRadius),
+                  hoverColor:
+                      theme.colorScheme.onSurface.withValues(alpha: 0.045),
+                  // The mark stays 30×30; only the **hit** box is grown to
+                  // HIG's 44, so the collapsed rail is not a 30 dp target.
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(child: avatar),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      // Same 8 px content inset as the receive card above it, so the two cards
+      // share one left/right edge (the rail's 168 − 16 = 152 content width).
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Tooltip(
+        // The card itself says who I am (alias + short fingerprint); the
+        // tooltip adds the one thing that no longer fits — `<ip>:<port>` — so
+        // hovering still lets you read the address out loud without opening the
+        // sheet.
+        message: '$name\n$addressLine',
+        child: OinkPressScale(
+          pressedScale: 0.98,
+          child: Material(
+            key: const ValueKey<String>('rail-local-identity'),
+            color: cardSurface(theme),
+            shape: oinkSquircleShape(
+              _localCardRadius,
+              side: BorderSide(color: dividerColor(theme), width: 1),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _openLocalInfo(context),
+              hoverColor: theme.colorScheme.onSurface.withValues(alpha: 0.045),
+              child: SizedBox(
+                height: _localCardHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: <Widget>[
+                      avatar,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            // Line 2 = the 8-hex short fingerprint, or nothing
+                            // at all when we do not have one (see the doc on
+                            // this method: an empty line reads as a bug).
+                            if (shortFp != null)
+                              Text(
+                                shortFp,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 11,
+                                  letterSpacing: 0.2,
+                                  fontFeatures: const <FontFeature>[
+                                    // Hex + digits: tabular so the 8 chars keep
+                                    // one width when the card is resized.
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Opens the shared 本机信息 sheet with the same fallbacks the other two
+  /// doors use (`settings_body.dart`'s row, `list_pane.dart`'s status row).
+  void _openLocalInfo(BuildContext context) {
+    final DiscoveryStatus status = home.discoveryStatus;
+    unawaited(
+      showLocalInfoSheet(
+        context,
+        alias: status.selfAlias ?? kSelfAliasUnknown,
+        address: status.selfAddress ?? kSelfAddressUnknown,
+        port: status.selfPort ?? 0,
+        fingerprint: status.selfFingerprint ?? '',
+      ),
     );
   }
 

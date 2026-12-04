@@ -25,22 +25,32 @@ import 'package:lanlink_app/ui/widgets/device_row.dart';
 
 import '../support/pump_app.dart';
 
-/// The rounded surface a card paints inside [row], or `null`.
+/// The squircle surface a card paints inside [row], or `null`.
 ///
-/// The card is the row's only `Container` carrying a `BoxDecoration` with a
-/// corner radius, so this finds it without hard-coding a colour — which lets the
-/// same helper read the light *and* the dark fill.
-BoxDecoration? cardDecoration(WidgetTester tester, Finder row) {
+/// ★ 0.2.66（施工单 §2-C）：手机卡从 `BoxDecoration` + `BorderRadius.circular(16)`
+/// 换成 `ShapeDecoration` + `oinkSquircleShape(16, side: 1px)`。所以判据读的是
+/// **颜色 + 形状**两件事，而不是某个具体装饰类名 —— 前者是品牌语言的一部分，
+/// 后者是实现细节。
+({Color? color, ShapeBorder shape})? cardDecoration(
+  WidgetTester tester,
+  Finder row,
+) {
   for (final Element element in find
       .descendant(of: row, matching: find.byType(Container))
       .evaluate()) {
     final Decoration? decoration = (element.widget as Container).decoration;
-    if (decoration is BoxDecoration && decoration.borderRadius != null) {
-      return decoration;
+    if (decoration is ShapeDecoration &&
+        decoration.shape is ContinuousRectangleBorder) {
+      return (color: decoration.color, shape: decoration.shape);
     }
   }
   return null;
 }
+
+/// The design radius carried by a [ContinuousRectangleBorder] squircle.
+double? squircleRadius(ShapeBorder shape) => shape is ContinuousRectangleBorder
+    ? shape.borderRadius.resolve(TextDirection.ltr).topLeft.x / kSquircleFactor
+    : null;
 
 /// The list viewport's rectangle — the box the cards scroll inside.
 Rect listViewport(WidgetTester tester) => tester.getRect(
@@ -61,15 +71,21 @@ void main() {
     final Finder rows = find.byType(DeviceRow);
     expect(rows, findsWidgets);
 
-    // ① The card: a rounded container filled with the card surface.
-    final BoxDecoration? maybeCard = cardDecoration(tester, rows.first);
+    // ① The card: a squircle filled with the card surface, cut by a 1px hairline.
+    final ({Color? color, ShapeBorder shape})? maybeCard =
+        cardDecoration(tester, rows.first);
     expect(maybeCard, isNotNull, reason: 'a phone device row must be a card');
-    final BoxDecoration card = maybeCard!;
+    final ({Color? color, ShapeBorder shape}) card = maybeCard!;
     expect(card.color, kCardSurface);
     expect(
-      card.borderRadius,
-      BorderRadius.circular(kRadiusCard),
-      reason: 'the card radius reuses kRadiusCard (12) — no separate slot',
+      squircleRadius(card.shape),
+      closeTo(kRadiusCard, 0.01),
+      reason: 'the card radius reuses kRadiusCard (16) — no separate slot',
+    );
+    expect(
+      (card.shape as ContinuousRectangleBorder).side.width,
+      1,
+      reason: '施工单 §2-C：外层 1px dividerColor 描边，卡片不再溶进页面',
     );
 
     // …at the pinned grade, not the wide row's 56.
@@ -123,7 +139,7 @@ void main() {
       settle: true,
     );
 
-    final BoxDecoration? card =
+    final ({Color? color, ShapeBorder shape})? card =
         cardDecoration(tester, find.byType(DeviceRow).first);
     expect(card, isNotNull);
     expect(
@@ -131,7 +147,9 @@ void main() {
       isNot(kCardSurface),
       reason: 'a pure-white card glares over the dark list surface',
     );
-    expect(card.color, const Color(0xFF2A2B2F));
+    // ★ Oink（0.2.65）：深色卡底从 #2A2B2F 换成 `cardSurface(dark)` = **#262B36**
+    //   （`ui/theme.dart`），仍是"比列表面(#15181E)亮一档、不是纯白"的那一档。
+    expect(card.color, const Color(0xFF262B36));
     // The geometry is theme-independent: the dark card is the same card.
     expect(tester.getRect(find.byType(DeviceRow).first).height, kCardHeight);
   });

@@ -1,8 +1,8 @@
 name: lanlink_cli
 description: >-
-  Pure-Dart command line front-end for lanlink: peer discovery, announcing this
-  device, sending files over `lanlink/v1` and reading session history. Provides
-  the `discover`, `announce`, `send` and `history` subcommands.
+  Command line front-end for the lanlink discovery layer (M1), the single-file
+  transfer path (M2) and the session history data layer (M3). Provides the
+  `discover`, `announce`, `send` and `history` subcommands.
 version: 0.1.0
 publish_to: none
 

@@ -198,6 +198,7 @@ String _conversationFor(FakeBackend backend, String fingerprint) {
   fail('no conversation for $fingerprint');
 }
 
+
 void main() {
   // ── The unit contract of ShareIntake.retarget ────────────────────────────
 
@@ -376,7 +377,9 @@ void main() {
     final Completer<void> gate = Completer<void>();
     backend.transfer.holdNextPrepare(gate);
 
-    await tester.tap(find.text('发送'));
+    // The **待发送 row's** 发送 (a `TextButton`), not the composer's (v3.1 made
+    // that a labelled `FilledButton`) and not a dialog's.
+    await tester.tap(find.widgetWithText(TextButton, '发送'));
     await tester.pump();
 
     final OutlinedButton held = tester.widget<OutlinedButton>(_retargetButton);

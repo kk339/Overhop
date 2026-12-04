@@ -141,6 +141,29 @@ void main() {
       );
     });
 
+    test('unarchive clears archived_at and returns the row to the active list',
+        () {
+      final conversation = dao.openActive(deviceFingerprint: 'FP1', now: t0);
+      dao.archive(conversation.id, now: at(5));
+
+      dao.unarchive(conversation.id);
+
+      expect(dao.all().map((c) => c.id).toList(), <String>[conversation.id],
+          reason: 'the default read excludes archived rows');
+      final restored = dao.all(includeArchived: true).single;
+      expect(restored.isArchived, isFalse);
+      expect(restored.archivedAt, isNull, reason: 'the stamp is cleared');
+      expect(dao.activeForDevice('FP1')!.id, conversation.id,
+          reason: 'the same row is active again, no new one is created');
+    });
+
+    test('unarchive throws RowNotFound for a missing conversation', () {
+      expect(
+        () => dao.unarchive('nope'),
+        throwsA(isA<RowNotFound>()),
+      );
+    });
+
     test('archiveAllForDevice archives the active row and returns the count',
         () {
       final conversation = dao.openActive(deviceFingerprint: 'FP1', now: t0);

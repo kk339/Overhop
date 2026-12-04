@@ -1,33 +1,37 @@
-/// 0.2.27 — the **desktop / compact** way into 设备资料 (the 图片 / 视频 / 文件
-/// media wall).
+/// The right pane's **媒体与文件** segment — the 图片 / 视频 / 文件 wall, in the
+/// pane (0.2.72; it was a pushed `DeviceProfilePage` behind an `Icons.tune`
+/// button before that).
 ///
-/// The user's report: *"电脑端的会话里，能做成手机那样的文件分类吗，手机分了图片
-/// 视频文件来着，电脑这只有一个文件"*. The wall already existed
-/// (`DeviceProfilePage`), but its only door was the phone bar's
-/// (`phone_shell.dart`), so on a desktop the capability was **unreachable** and
-/// the `文件` tab read as the end of the story.
+/// The user's original report: *"电脑端的会话里，能做成手机那样的文件分类吗，手机
+/// 分了图片视频文件来着，电脑这只有一个文件"*. 0.2.27 answered it by adding a
+/// second door (a tune button) that pushed the wall as a whole page — which left
+/// three views of one conversation's files (文件 tab, tune page, phone copy) and
+/// a pane header that only ever said 「消息 / 文件」. 0.2.72 folds the wall into the
+/// segmented control itself: 时间线 / 媒体与文件, one door, no tune icon.
 ///
-/// These tests pin the four things that could go wrong with adding the second
-/// door:
+/// These tests pin what could go wrong with that merge:
 ///
-///  1. the entry exists on a desktop conversation header, opens the **same** page
-///     with the three filters;
-///  2. it is **not** there when no conversation is selected (the ⋮'s own
-///     condition — a button with nothing to open must not be painted);
-///  3. the three filters show the **seeded** contents, counted — not just "the
-///     labels are drawn" — and those counts are the phone's counts, because both
-///     doors lead to one implementation;
-///  4. a phone still has exactly **one** 媒体与文件, and a long peer name still
-///     reads in the desktop header instead of being squeezed out.
+///  1. the header carries **one** segmented control with those two labels, the
+///     tune button is gone, and the second segment draws the three filters
+///     **in the pane** (no route, no ← on a desktop);
+///  2. a blank right pane (nothing selected) carries neither the segment nor the
+///     ⋮;
+///  3. the filters show the **seeded** contents, counted;
+///  4. a filter with nothing in it says so;
+///  5. a phone has exactly **one** 媒体与文件 (the chips under its bar), and it
+///     leads to the same wall;
+///  6. a 40-character peer name still reads in the desktop header instead of
+///     being squeezed out by the segment;
+///  7. the round trip 时间线 ⇄ 媒体与文件 works — the thread comes back.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lanlink_app/data/fake/scenarios.dart';
 import 'package:lanlink_app/domain/models.dart';
+import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/panes/device_profile.dart';
 import 'package:lanlink_app/ui/shell/detail_pane.dart';
 import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
@@ -39,7 +43,7 @@ import '../support/pump_app.dart';
 const Size _desktop = Size(1400, 1000);
 
 /// A dialable peer for `initialPeer` — without one no conversation opens, and
-/// the header (where the entry lives) is never built.
+/// the header (where the segment lives) is never built.
 PeerDevice _peer(String fingerprint,
         {required String alias, bool online = false}) =>
     PeerDevice(
@@ -50,15 +54,28 @@ PeerDevice _peer(String fingerprint,
       lastPort: 53317,
     );
 
+/// The 媒体与文件 **segment**, scoped to the right pane (the phone's chips are
+/// drawn by the same widget, but a desktop never mounts them).
+Finder _mediaSegment() => find.descendant(
+      of: find.byType(DetailPane),
+      matching: find.text('媒体与文件'),
+    );
+
+/// The 时间线 **segment**, scoped the same way.
+Finder _timelineSegment() => find.descendant(
+      of: find.byType(DetailPane),
+      matching: find.text('时间线'),
+    );
+
 /// The wall's **card count** for the filter currently selected.
 ///
-/// Scoped to [DeviceProfilePage] on purpose: the conversation thread below the
-/// pushed route is still in the tree and has thumbnails of its own, so an
-/// unscoped `find.byType(FileThumbnail)` would count the thread's cards too.
+/// Scoped to [DeviceMediaWall] on purpose: the conversation thread beside it has
+/// thumbnails of its own (and a `.file` bubble draws `FileTile`, not this), so an
+/// unscoped `find.byType(FileThumbnail)` could count someone else's cards.
 int _wallCards(WidgetTester tester) => tester
     .widgetList<FileThumbnail>(
       find.descendant(
-        of: find.byType(DeviceProfilePage),
+        of: find.byType(DeviceMediaWall),
         matching: find.byType(FileThumbnail),
       ),
     )
@@ -68,7 +85,7 @@ int _wallCards(WidgetTester tester) => tester
 Future<void> _tapFilter(WidgetTester tester, String label) async {
   await tester.tap(
     find.descendant(
-      of: find.byType(DeviceProfilePage),
+      of: find.byType(DeviceMediaWall),
       matching: find.text(label),
     ),
   );
@@ -76,11 +93,12 @@ Future<void> _tapFilter(WidgetTester tester, String label) async {
 }
 
 void main() {
-  // ── 1. the entry, and what it opens ──────────────────────────────────────
+  // ── 1. one segmented control, and what its second segment shows ──────────
 
   testWidgets(
-      '1400×1000 desktop: the conversation header carries 媒体与文件, and it opens '
-      'the three-filter wall', (WidgetTester tester) async {
+      '1400×1000 desktop: ONE segment — 时间线 / 媒体与文件 — and its second '
+      'segment shows the three-filter wall in the pane (no tune icon, no route)',
+      (WidgetTester tester) async {
     useSurfaceSize(tester, _desktop);
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
@@ -91,32 +109,38 @@ void main() {
       initialPeer: _peer('AAAA1111', alias: 'Alice Laptop', online: true),
     );
 
-    // RED before 0.2.27: a desktop conversation had no way into the wall at all.
-    final Finder entry = find.byTooltip('媒体与文件');
-    expect(entry, findsOneWidget,
-        reason: 'the desktop conversation needs the same door the phone has');
+    // The two labels of the one control the merge produces.
+    expect(_timelineSegment(), findsOneWidget);
+    expect(_mediaSegment(), findsOneWidget);
+    // …and the two «消息 / 文件» labels it replaced are gone from the header.
+    // (文件 is still a *filter* inside the wall, but only once the wall is shown.)
+    expect(
+      find.descendant(of: find.byType(DetailPane), matching: find.text('消息')),
+      findsNothing,
+      reason: 'the segment is 时间线 now, not 消息',
+    );
+    // RED before 0.2.72: this button pushed `DeviceProfilePage` as a route.
+    expect(find.byIcon(Icons.tune), findsNothing,
+        reason: 'the media wall is the second segment now — one door, not two');
+    // The thread is what 时间线 shows, i.e. the pane opens on the conversation.
+    expect(find.byType(ConversationThread), findsOneWidget);
+    expect(find.byType(DeviceMediaWall), findsNothing);
 
-    // The claim the user made — "电脑这只有一个文件" — is about the `消息 / 文件`
-    // tab bar. It is still there; the point is that it is no longer the *only*
-    // view of this device's files.
-    expect(find.text('消息'), findsOneWidget);
-    expect(find.text('文件'), findsOneWidget);
-
-    await tester.tap(entry);
+    await tester.tap(_mediaSegment());
     await tester.pumpAndSettle();
 
-    expect(find.byType(DeviceProfilePage), findsOneWidget);
-    // The page's title is the header's own name — one peer, one resolution rule.
-    expect(
-      find.descendant(
-          of: find.byType(AppBar), matching: find.text('Alice Laptop')),
-      findsOneWidget,
-    );
-    // Exactly the three filters, reused from the phone page (no 文字).
+    expect(find.byType(DeviceMediaWall), findsOneWidget);
+    // **In the pane**, not on a route: a pushed page would draw a ← and would
+    // sit above the shell. Neither is true of a segment.
+    expect(find.byType(BackButton), findsNothing,
+        reason: 'nothing was pushed, so there is nothing to go back from');
+    expect(find.byType(ConversationThread), findsNothing,
+        reason: 'the segment replaces the thread instead of covering it');
+    // Exactly the three filters, reused from the phone presentation (no 文字).
     for (final String label in <String>['图片', '视频', '文件']) {
       expect(
         find.descendant(
-            of: find.byType(DeviceProfilePage), matching: find.text(label)),
+            of: find.byType(DeviceMediaWall), matching: find.text(label)),
         findsOneWidget,
         reason: '$label filter missing on the desktop wall',
       );
@@ -124,7 +148,7 @@ void main() {
     expect(find.text('文字'), findsNothing);
   });
 
-  testWidgets('no conversation selected ⇒ no 媒体与文件 (the ⋮\'s own condition)',
+  testWidgets('no conversation selected ⇒ no segment and no ⋮',
       (WidgetTester tester) async {
     useSurfaceSize(tester, _desktop);
     final FakeBackend backend = Scenarios.e16SelectionSync();
@@ -133,19 +157,18 @@ void main() {
     // user has just launched the app or archived the open conversation.
     await pumpShell(tester, backend: backend, settle: true);
 
-    expect(find.byTooltip('媒体与文件'), findsNothing,
+    expect(_mediaSegment(), findsNothing,
         reason: 'nothing is selected, so there is no peer to show a wall for');
-    // …and neither is the ⋮, which is the company the entry keeps.
+    expect(find.byType(DeviceMediaWall), findsNothing);
+    // …and neither is the ⋮, which is the company the segment keeps.
     //
     // **Scoped to the detail pane (0.2.56).** The middle pane's module header now
     // carries a ⋮ of its own (重新扫描 / 手动填写 IP 连接), with the same tooltip —
-    // an unscoped `byTooltip('更多')` would match the wrong one and this assertion
-    // would flip to "there are two" for a reason that has nothing to do with the
-    // entry it is guarding.
+    // an unscoped `byTooltip('更多')` would match the wrong one.
     expect(_detailMenu(), findsNothing);
   });
 
-  // ── 2. the three filters, by their seeded contents ───────────────────────
+  // ── 2. the three filters, by their seeded contents ──────────────────────
 
   testWidgets(
       'the three filters carry the seeded files — 1 图片 / 1 视频 / 1 文件 — not '
@@ -162,7 +185,7 @@ void main() {
       settle: true,
       initialPeer: _peer('E2000020', alias: 'Eve Laptop', online: true),
     );
-    await tester.tap(find.byTooltip('媒体与文件'));
+    await tester.tap(_mediaSegment());
     await tester.pumpAndSettle();
 
     // The wall opens on 图片.
@@ -192,7 +215,7 @@ void main() {
       settle: true,
       initialPeer: _peer('AAAA1111', alias: 'Alice Laptop', online: true),
     );
-    await tester.tap(find.byTooltip('媒体与文件'));
+    await tester.tap(_mediaSegment());
     await tester.pumpAndSettle();
 
     expect(_wallCards(tester), 1, reason: 'photo.png');
@@ -202,14 +225,16 @@ void main() {
 
     await _tapFilter(tester, '文件');
     expect(_wallCards(tester), 0, reason: 'E16 carries no document');
-    expect(find.text('这里还没有文件'), findsOneWidget);
+    // The pane's own "nothing here" copy (the empty state the removed 文件 tab
+    // carried — one sentence, kept in `EmptyState.conversationFiles`).
+    expect(find.text('本会话还没有文件'), findsOneWidget);
   });
 
-  // ── 3. the phone is untouched ────────────────────────────────────────────
+  // ── 3. the phone is the same one control ────────────────────────────────
 
   testWidgets(
-      '600×1200 phone: still exactly ONE 媒体与文件 — the desktop entry must not '
-      'add a second', (WidgetTester tester) async {
+      '600×1200 phone: still exactly ONE 媒体与文件 — the chips under the bar — '
+      'and it leads to the same wall', (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 1200));
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
@@ -220,28 +245,29 @@ void main() {
       initialPeer: _peer('AAAA1111', alias: 'Alice Laptop', online: true),
     );
 
-    // The narrow shell draws no header row (`DetailPane.showBack`), so the bar's
-    // entry is the only one. `findsOneWidget` here is the regression guard for
-    // "two identical buttons appeared".
-    expect(find.byTooltip('媒体与文件'), findsOneWidget);
+    // The narrow shell draws no header row (`DetailPane.showBack`), so the chips
+    // are the only 媒体与文件 on the page. `findsOneWidget` is the regression
+    // guard for "two identical doors appeared" — which is exactly what the
+    // 0.2.27 tune button did while the 消息 / 文件 chips were also there.
+    expect(find.text('媒体与文件'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('媒体与文件'));
+    await tester.tap(find.text('媒体与文件'));
     await tester.pumpAndSettle();
-    expect(find.byType(DeviceProfilePage), findsOneWidget);
-    // Same page, same counts as the desktop: one implementation, two doors.
+    expect(find.byType(DeviceMediaWall), findsOneWidget);
+    // Same wall, same counts as the desktop: one implementation, one segment.
     expect(_wallCards(tester), 1);
     await _tapFilter(tester, '视频');
     expect(_wallCards(tester), 1);
     await _tapFilter(tester, '文件');
     expect(_wallCards(tester), 0);
-    expect(find.text('这里还没有文件'), findsOneWidget);
+    expect(find.text('本会话还没有文件'), findsOneWidget);
   });
 
   // ── 4. a long peer name must not be squeezed out ─────────────────────────
 
   testWidgets(
       '40-character peer name on 1400: the header neither overflows nor hides the '
-      'name behind the two buttons', (WidgetTester tester) async {
+      'name behind the segment and the ⋮', (WidgetTester tester) async {
     useSurfaceSize(tester, _desktop);
     // Exactly 40 characters, all CJK — the widest plausible alias at one em each.
     final String longAlias = '超长对端设备名称' * 5;
@@ -306,48 +332,35 @@ void main() {
     final RenderParagraph paragraph =
         tester.renderObject<RenderParagraph>(name);
     final Size nameSize = tester.getSize(name);
-    // Reported in the test log so the numbers are on record (see the round's
-    // report): the name column, and the two 48dp tap targets right of it.
-    debugPrint('[0.2.27] 40-char alias @1400×1000: name box '
+    debugPrint('[0.2.72] 40-char alias @1400×1000: name box '
         '${nameSize.width.toStringAsFixed(1)}×'
         '${nameSize.height.toStringAsFixed(1)}, '
         'ellipsised=${paragraph.didExceedMaxLines}');
     expect(paragraph.didExceedMaxLines, isFalse,
-        reason: '40 chars fit the 896-wide right pane; the entry must not eat '
+        reason: '40 chars fit the 896-wide right pane; the segment must not eat '
             'the name');
     expect(nameSize.width, greaterThan(300),
         reason: 'the name keeps a real column, not a sliver');
 
-    // The entry sits immediately left of the ⋮ and measures **exactly what the
-    // ⋮ does**: M3's `IconButton` box is 40×40 painted inside the framework's
-    // 48dp padded tap target, which is why the pair reads as one cluster and why
-    // the header's height does not change. (Asserting "≥48" here would be
-    // asserting against M3, not against this change — the existing ⋮ is 40 too.)
-    final Size entrySize = tester.getSize(find.byTooltip('媒体与文件'));
-    final Size menuSize = tester.getSize(_detailMenu());
-    debugPrint('[0.2.27] 媒体与文件 ${entrySize.width}×${entrySize.height}, '
-        '更多 ${menuSize.width}×${menuSize.height}');
-    expect(entrySize, menuSize,
-        reason: 'the new entry must not be a differently-sized button than the ⋮');
-    expect(entrySize.width, greaterThanOrEqualTo(40));
+    // The ⋮ owns the pane's trailing edge, the segment sits left of it, and the
+    // name keeps its own column left of both.
     expect(
-      tester.getCenter(find.byTooltip('媒体与文件')).dx,
+      tester.getCenter(_mediaSegment()).dx,
       lessThan(tester.getCenter(_detailMenu()).dx),
-      reason: 'the entry is to the LEFT of the ⋮, as on the phone bar',
+      reason: 'the segment is left of the ⋮',
     );
-    // Both are right-aligned: the ⋮ owns the pane's trailing edge.
     expect(tester.getCenter(_detailMenu()).dx,
         greaterThan(tester.getCenter(name).dx));
 
-    // And the long name does not stop the entry from working.
-    await tester.tap(find.byTooltip('媒体与文件'));
+    // And the long name does not stop the segment from working.
+    await tester.tap(_mediaSegment());
     await tester.pumpAndSettle();
-    expect(find.byType(DeviceProfilePage), findsOneWidget);
+    expect(find.byType(DeviceMediaWall), findsOneWidget);
   });
 
-  // ── 5. both ways back ────────────────────────────────────────────────────
+  // ── 5. the round trip ────────────────────────────────────────────────────
 
-  testWidgets('the ← button and Esc both return to the conversation',
+  testWidgets('时间线 ⇄ 媒体与文件: the thread comes back',
       (WidgetTester tester) async {
     useSurfaceSize(tester, _desktop);
     final FakeBackend backend = Scenarios.e16SelectionSync();
@@ -359,28 +372,19 @@ void main() {
       initialPeer: _peer('AAAA1111', alias: 'Alice Laptop', online: true),
     );
 
-    await tester.tap(find.byTooltip('媒体与文件'));
+    await tester.tap(_mediaSegment());
     await tester.pumpAndSettle();
-    expect(find.byType(DeviceProfilePage), findsOneWidget);
-    // A pushed route ⇒ the AppBar draws its own ← (the desktop's mouse route back).
-    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.byType(DeviceMediaWall), findsOneWidget);
+    expect(find.byType(ConversationThread), findsNothing);
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(_timelineSegment());
     await tester.pumpAndSettle();
-    expect(find.byType(DeviceProfilePage), findsNothing);
-    expect(find.byTooltip('媒体与文件'), findsOneWidget,
-        reason: 'we are back on the conversation, entry and all');
-
-    // …and again, this time with the keyboard: Esc is the desktop's "←".
-    await tester.tap(find.byTooltip('媒体与文件'));
-    await tester.pumpAndSettle();
-    expect(find.byType(DeviceProfilePage), findsOneWidget);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byType(DeviceProfilePage), findsNothing,
-        reason: 'Esc pops the page (no system back button on a desktop)');
-    expect(find.byTooltip('媒体与文件'), findsOneWidget);
+    expect(find.byType(DeviceMediaWall), findsNothing);
+    expect(find.byType(ConversationThread), findsOneWidget,
+        reason: 'the timeline is one tap back — the segment keeps its state, '
+            'and both directions work');
+    // Nothing was navigated, so the segment is still where it always was.
+    expect(_mediaSegment(), findsOneWidget);
   });
 }
 

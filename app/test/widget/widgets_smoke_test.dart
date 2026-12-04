@@ -7,6 +7,8 @@
 /// without error.
 library;
 
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanlink_app/domain/models.dart';
@@ -16,6 +18,7 @@ import 'package:lanlink_app/ui/widgets/empty_state.dart';
 import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
 import 'package:lanlink_app/ui/widgets/file_tile.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 import 'package:lanlink_app/ui/widgets/type_icon.dart';
 
 import '../support/pump_app.dart';
@@ -140,10 +143,12 @@ void main() {
 
   testWidgets('AcceptToggle renders the labelled switch',
       (WidgetTester tester) async {
-    // `SwitchListTile` reaches an `InkWell` (it has an `onTap`), which asserts a
-    // `Material` ancestor; pumped bare under `MaterialApp.home` there is none, so
-    // mount it the way the app does — inside a `Scaffold` (which provides the
-    // `Material`). This is a harness concern, not a component defect.
+    // ★ Oink（0.2.65）：`SwitchListTile` 换成了 `OinkSwitch`
+    //   (`ui/widgets/oink_widgets.dart`)，它自己也自带 `InkWell`（外壳
+    //   `InkWell` + `OinkSwitch` 的 `GestureDetector`），所以仍然要一个
+    //   `Material` 祖先 —— 挂在 `Scaffold` 里的理由与以前一样，是接线问题，
+    //   不是组件缺陷。判据本身没变：一个**带标签的开关**，标签在、开关在、
+    //   开关真的反映 `accepting`。
     await pumpApp(
       tester,
       Scaffold(
@@ -152,6 +157,31 @@ void main() {
       settle: true,
     );
     expect(find.text('接收模式'), findsOneWidget);
-    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.byType(OinkSwitch), findsOneWidget);
+    // The switch must **track `accepting`**, not merely be present:
+    // `Semantics(toggled:)` is the accessibility truth `OinkSwitch` publishes,
+    // so it is read in both states (off and on) — one state alone would not
+    // prove the flag is wired through.
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    Tristate toggled() => tester
+        .getSemantics(find.byType(OinkSwitch))
+        .getSemanticsData()
+        .flagsCollection
+        .isToggled;
+    expect(toggled(), Tristate.isFalse,
+        reason: 'accepting: false ⟹ 开关读"未开"');
+
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: AcceptToggle(accepting: true, onChanged: (bool value) {}),
+      ),
+      settle: true,
+    );
+    expect(toggled(), Tristate.isTrue,
+        reason: 'accepting: true ⟹ 开关读"已开"');
+    // `addTearDown` runs *after* `_endOfTestVerifications`, which is exactly
+    // where Flutter checks this — so the handle is disposed inline.
+    semantics.dispose();
   });
 }

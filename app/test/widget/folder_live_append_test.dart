@@ -56,7 +56,7 @@ const int _declared = 3;
 /// The peer every arrival comes from (`openActive` reuses `_conversationId`).
 const PeerDevice _sender = PeerDevice(
   fingerprint: 'CC01',
-  alias: '小甲',
+  alias: '小k',
   kind: DeviceKind.desktop,
   isOnline: true,
   lastPort: 53317,

@@ -162,9 +162,9 @@ class PeerServer {
 
   /// Whether this device accepts incoming files and text.
   ///
-  /// Defaults to `false` (an earlier revision accepted unconditionally) so
-  /// merely running discovery never opens a write path. When `false`,
-  /// `prepare` and `text` are answered `403 Forbidden`.
+  /// Defaults to `false` (deliberately stricter than the spike, which accepted
+  /// unconditionally) so merely running discovery never opens a write path. When
+  /// `false`, `prepare` and `text` are answered `403 Forbidden`.
   final bool acceptUploads;
 
   /// Maximum accepted file size in bytes; a larger declared file is answered
@@ -1052,9 +1052,9 @@ class PeerServer {
         return;
       }
 
-      // ★ Deliberate design choice (see transfer.dart): a declared SHA-256 that
-      // does not match the bytes we received is a hard failure. An earlier
-      // revision kept the file and merely flagged `sha256Matched: false`; keeping
+      // ★ Deliberate divergence from the spike (see transfer.dart): a declared
+      // SHA-256 that does not match the bytes we received is a hard failure. The
+      // spike kept the file and merely flagged `sha256Matched: false`; keeping
       // corrupt bytes would silently deliver data the sender never vouched for, so
       // we delete the file and answer 400 instead.
       final declaredSha = meta.sha256;

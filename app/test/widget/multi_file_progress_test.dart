@@ -41,6 +41,7 @@ import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/domain/selectors.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -162,12 +163,12 @@ Future<_Thread> _mount(
 /// The bar's fraction — the number the user is watching — or `null` when no bar
 /// is drawn at all.
 double? _barValue(WidgetTester tester) {
-  final Finder finder = find.byType(LinearProgressIndicator);
+  final Finder finder = find.byType(OinkTransferProgressBar);
   if (finder.evaluate().isEmpty) {
     return null;
   }
   expect(finder, findsOneWidget, reason: 'one bubble → at most one bar');
-  return tester.widget<LinearProgressIndicator>(finder).value;
+  return tester.widget<OinkTransferProgressBar>(finder).value;
 }
 
 void main() {
@@ -219,8 +220,8 @@ void main() {
   });
 
   testWidgets(
-      '判据 3（回归）: 单附件消息与改动前**完全一致** — 精确的分子/分母/百分比，'
-      '且没有「第 k/N 个」', (WidgetTester tester) async {
+      '判据 3（回归）: 单附件消息走单文件三段行 —— 精确百分比、无「第 k/N 个」、'
+      '无聚合的「已传 / 总量」', (WidgetTester tester) async {
     final _Thread thread = await _mount(
       tester,
       fileCount: 1,
@@ -228,9 +229,17 @@ void main() {
     );
 
     expect(_barValue(tester), closeTo(0.5, 1e-9));
-    // Exact string, not a `textContaining`: a single attachment has no batch to
-    // aggregate, so the label must be byte-identical to what it always was.
-    expect(find.text('500 B / 1000 B · 50%'), findsOneWidget);
+    // ★ 0.2.70：单附件（非媒体）卡片的读数行是原型的
+    //   `传输中 · 速度 · 剩余 N 秒 · 50% ●●●`，所以旧的
+    //   `500 B / 1000 B · 50%` 不再存在。判据没变：分子/分母算出来的**百分比
+    //   必须精确**（500/1000 → 50%，不是聚合前的某个中间值），而且单文件没有
+    //   「第 1/1 个」。这里仍然用精确字符串 `50%`，不用 textContaining。
+    expect(find.text('50%'), findsOneWidget);
+    expect(
+      find.textContaining('B / '),
+      findsNothing,
+      reason: 'a one-file card has no aggregate "已传 / 总量" label any more',
+    );
     expect(
       find.textContaining('第 '),
       findsNothing,

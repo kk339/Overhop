@@ -30,7 +30,7 @@ void main() {
     addTearDown(backend.dispose);
     await pumpShell(tester, backend: backend, settle: true);
 
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
 
     final Rect row = tester.getRect(find.byType(FileTile).first);

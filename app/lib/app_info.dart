@@ -17,7 +17,7 @@ const String kAppName = 'lanlink';
 /// The in-app brand mark (transparent PNG, the three prisms + the centre dot).
 ///
 /// **Where it comes from:** the user drew the app icon themselves; the vector
-/// source is the project's own vector artwork (kept outside this repo,
+/// source is `stick/极简三角方案2_多端流转环/icon.svg` (kept outside this repo,
 /// next to the delivered APK assets). `assets/brand/mark.png` is that artwork
 /// **alone** — no plate, no shadow, no stroke — rasterised at 96px, i.e. 4x the
 /// 24dp slot the bar draws it at, so it is sharp on every screen density.
@@ -52,4 +52,4 @@ const String kBrandMarkAssetHiRes = 'assets/brand/mark@2x.png';
 /// Kept in step with `pubspec.yaml`'s `version:` by the guard test; overridable
 /// at build time with `--dart-define=APP_VERSION=<value>`.
 const String kAppVersion =
-    String.fromEnvironment('APP_VERSION', defaultValue: '0.2.63');
+    String.fromEnvironment('APP_VERSION', defaultValue: '0.2.75');

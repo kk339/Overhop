@@ -16,7 +16,7 @@
 /// | width | shape |
 /// |---|---|
 /// | `>= 720` | `发送人` + `发送时间` columns and their header, 56 dp rows |
-/// | `< 720` | no columns, no header; `9.4 MB · 小甲 · 10月23日` on the second line |
+/// | `< 720` | no columns, no header; `9.4 MB · 小k · 10月23日` on the second line |
 ///
 /// **What is deliberately absent** (`docs/22` §8, and the round's own list):
 /// a search box, a grid/list toggle, multi-select / batch download, and a
@@ -285,7 +285,7 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
     final String time = timeText(widget.message.createdAt);
     final String day = dayText(widget.message.createdAt);
     // Phone shape (no columns): everything the wide row splits into three cells
-    // is folded onto one `·`-separated line — `9.4 MB · 小甲 · 10月23日`.
+    // is folded onto one `·`-separated line — `9.4 MB · 小k · 10月23日`.
     final String inlineMeta = '$size · ${widget.subtitle} · $day';
 
     return InkWell(

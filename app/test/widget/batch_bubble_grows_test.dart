@@ -44,7 +44,7 @@ const String _sessionId = 'sess-multi-select';
 
 const PeerDevice _peer = PeerDevice(
   fingerprint: 'CC01',
-  alias: '小甲',
+  alias: '小k',
   kind: DeviceKind.desktop,
   isOnline: true,
   lastPort: 53317,
@@ -65,7 +65,7 @@ const String _kTapNotice = '文件已不在原位置，无法打开';
 
 DiscoveredPeer _sender() => DiscoveredPeer(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       address: '192.168.1.10',
       port: 53317,
@@ -184,18 +184,27 @@ void main() {
     await harness.deliver(tester, 1);
     expect(harness.messages, hasLength(1),
         reason: 'still one message — the aggregation must not break on append');
-    expect(find.byType(FileTile), findsNWidgets(2),
+    // ★ 0.2.68 — from the second file on, a **finished** batch draws the 逐行清单
+    // (one 32 dp line per file, no `FileTile`), so growth is counted by **names on
+    // the card**, which is what this case has always been about. Counting the
+    // widget type instead would pin the *shape* of the card, not its contents.
+    expect(find.byType(FileTile), findsNothing,
+        reason: 'two finished files are a summary, not two 48 dp rows');
+    expect(find.text('clip_0.bin'), findsOneWidget);
+    expect(find.text('clip_1.bin'), findsOneWidget,
         reason: '★ the bubble must show the file that just landed; a static '
             'bubble here is "1 条但只显示 1 个文件"');
-    expect(find.text('clip_1.bin'), findsOneWidget);
     expect(harness.controller.filesOf(harness.messages.single.id), hasLength(2),
         reason: 'two attachment rows on the one message — not two messages');
 
     // ── file 3: same again.
     await harness.deliver(tester, 2);
     expect(harness.messages, hasLength(1));
-    expect(find.byType(FileTile), findsNWidgets(3));
-    expect(find.text('clip_2.bin'), findsOneWidget);
+    expect(find.byType(FileTile), findsNothing);
+    for (int i = 0; i < 3; i++) {
+      expect(find.text('clip_$i.bin'), findsOneWidget,
+          reason: 'three files of the batch, three lines on the one card');
+    }
 
     // The message itself is a plain file message, not a folder one.
     final ChatMessage message = harness.messages.single;
@@ -254,7 +263,12 @@ void main() {
     await tester.pump();
 
     // The row is there (the count did move) …
-    expect(find.byType(FileTile), findsNWidgets(2));
+    // ★ 0.2.68 — two finished files are a 逐行清单, so the "row" is a checklist
+    // line. It must carry the **same verdict** the `FileTile` carried: the size
+    // slot reads 「源文件不可用」 (asserted just below), which is the whole point
+    // of this case.
+    expect(find.byType(FileTile), findsNothing);
+    expect(find.text('clip_1.bin'), findsOneWidget);
     // … and it carries the real verdict, not the "unknown ⇒ available" default.
     //
     // `findsWidgets`, not `findsOneWidget`, because the bubble's verdict is

@@ -4,8 +4,18 @@
 /// the per-conversation `ConversationController` (design §2.5): when the
 /// selected conversation changes, the old controller is disposed and a new one
 /// is built and loaded. It also renders the conversation header (peer avatar +
-/// alias + online marker + 媒体与文件 entry + menu) and the `消息 / 文件` tab bar,
-/// and the narrow window's back affordance.
+/// alias + online marker + the 时间线 / 媒体与文件 segment + menu) and the
+/// narrow window's back affordance.
+///
+/// **0.2.72 — one segmented control, two views.** The header's segment used to
+/// be 「消息 / 文件」 with a separate `Icons.tune` button beside it that pushed
+/// `DeviceProfilePage` (the 图片 / 视频 / 文件 wall) as a whole page; the phone
+/// bar carried the same pair. That is now **one** segment: 时间线 (the thread)
+/// and 媒体与文件 (the wall, embedded — `panes/device_profile.dart`). The tune
+/// button, its constructor, the `_openDeviceProfile` push and the flat
+/// `ConversationFiles` list are gone with it: the wall already shows every
+/// attachment of this conversation, split by kind, and the flat list was the
+/// thing the user read as 「电脑这只有一个文件」.
 ///
 /// The selected recent file (recent-files module) is read from the **same**
 /// `RecentFilesController` the middle pane uses (design §2.4): the shell carries
@@ -31,15 +41,16 @@ import '../../domain/models.dart';
 import '../../domain/platform_ports.dart';
 import '../../domain/selectors.dart';
 import '../format.dart';
-import '../panes/conversation_files.dart';
 import '../panes/conversation_thread.dart';
 import '../panes/device_profile.dart';
 import '../panes/file_detail.dart';
 import '../scope.dart';
 import '../notices.dart';
 import '../theme.dart';
+import '../widgets/oink_widgets.dart';
 import '../widgets/device_row.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/fast_menu.dart';
 import '../widgets/loading_state.dart';
 import 'shell_controller.dart';
 import 'shell_module.dart';
@@ -181,12 +192,12 @@ class _DetailPaneState extends State<DetailPane> {
       ShellModule.recentFiles => _fileModule(context),
       ShellModule.archived => const EmptyState(
           title: '已归档',
-          message: '归档会话仅作查看，不支持恢复或删除',
+          message: '已归档的会话保留在「已归档」里；在列表中点「恢复到列表」即可放回会话列表',
           icon: Icons.archive_outlined,
         ),
       ShellModule.settings => const EmptyState(
           title: '设置',
-          message: '设置已在中间栏完成',
+          message: '请见左侧的设置列表',
           icon: Icons.settings_outlined,
         ),
     };
@@ -220,10 +231,10 @@ class _DetailPaneState extends State<DetailPane> {
     return Column(
       children: <Widget>[
         _conversationHeader(context, peer),
-        _tabBar(context),
+        if (widget.showBack) _tabBar(context),
         const Divider(height: 1, thickness: 1),
         Expanded(
-          child: widget.controller.rightTab == RightTab.messages
+          child: widget.controller.rightTab == RightTab.timeline
               ? ConversationThread(
                   // A fresh key per conversation gives each thread a fresh State
                   // (the source-existence probe is per-conversation).
@@ -235,9 +246,21 @@ class _DetailPaneState extends State<DetailPane> {
                   onSharedDiscarded: widget.shareIntake?.discardDraft,
                   onRetargetDraft: widget.onRetargetDraft,
                 )
-              : ConversationFiles(
-                  key: ValueKey<String>('files-$conversationId'),
-                  controller: conversation,
+              // The wall, in the pane (0.2.72). Keyed per conversation for the
+              // same reason the thread is: its `State` holds the 图片 / 视频 / 文件
+              // selection and that conversation's disk verdicts, neither of
+              // which may leak into the next device.
+              : DeviceMediaWall(
+                  key: ValueKey<String>('media-$conversationId'),
+                  // No `peer`: since 0.2.72 a card's header is the **file name**,
+                  // not 来源 — the wall is scoped to this one conversation, so the
+                  // peer name on every card said the same thing 40 times, while
+                  // the file name was nowhere.
+                  conversationId: conversationId,
+                  // Re-read + re-probe when the history moves: while this was a
+                  // pushed page it could afford to be built once.
+                  listen: conversation,
+                  onRevealMessage: _revealMessage,
                 ),
         ),
       ],
@@ -289,8 +312,10 @@ class _DetailPaneState extends State<DetailPane> {
     );
   }
 
-  /// The conversation header: avatar + alias + online marker + 媒体与文件 + menu
-  /// (PRD §1.4).
+  /// The conversation header: avatar + alias + online marker + the
+  /// 时间线 / 媒体与文件 segment + menu (PRD §1.4), with `地址 · 协议` on a second
+  /// line under the name — the reference header's two-row shape (see
+  /// [_headerSubtitle]), still in [kPaneHeaderHeight] (58 → 64, UI review).
   ///
   /// **Phone (narrow, `showBack`) is deliberately thinner (M5 §B):** the top bar
   /// already shows the peer's name, so the avatar and a second copy of the name —
@@ -304,122 +329,161 @@ class _DetailPaneState extends State<DetailPane> {
     final ConversationController? conversation = _conversation;
 
     if (widget.showBack) {
-      // Phone (narrow): the bar above already carries ← / name / 媒体与文件 / ⋮
-      // (docs/18 §2.4, and 0.2.27 for 媒体与文件), so this row is gone entirely —
-      // hence no header widget at all. Neither affordance disappeared: both
-      // moved up into the AppBar (`phone_shell.dart`), which is the only place
-      // they can live once this row is removed. Wide / compact keep the full
-      // header below (0.2.27 adds the 媒体与文件 entry there, in the same slot —
-      // immediately left of the ⋮ — so the two platforms stay one product).
+      // Phone (narrow): the bar above already carries ← / name / ⋮, and the
+      // segment's two options are drawn as chips by [_tabBar] below this point
+      // (docs/18 §2.4), so this row is gone entirely — hence no header widget at
+      // all. Wide / compact keep the full kPaneHeaderHeight (64 dp) header,
+      // options in an `OinkSegmented`, so the two platforms stay one product.
       return const SizedBox.shrink();
     }
 
     final String alias =
         peer.alias.isEmpty ? shortFingerprint(peer.fingerprint) : peer.alias;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-      child: Row(
-        children: <Widget>[
-          CircleAvatar(
-            radius: kDetailAvatarDiameter / 2,
-            child: Icon(deviceKindIcon(peer.kind), size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  alias,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 4),
-                _statusMarker(theme,
-                    conversation: conversation, online: online, dot: onlineDot),
-              ],
+    // 0.2.66 (spec §2-B): the **right column's** header is exactly
+    // [kPaneHeaderHeight] — the same 64 as the left brand head and the middle
+    // module head — and the pane then draws its 1 px hairline (the `Divider`
+    // below `_conversationHeader`'s call site). The old 11 + 36 + 11 padding made
+    // this row 58 by accident; it is now the box (58 → 64: Flutter's CJK line
+    // box is taller than the browser's, see the constant's doc).
+    return SizedBox(
+      height: kPaneHeaderHeight,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 10, 0),
+        child: Row(
+          children: <Widget>[
+            OinkDeviceAvatar(
+              icon: deviceKindIcon(peer.kind),
+              online: online,
+              size: kDetailAvatarDiameter,
+              radius: 12,
+              dotColor: onlineDot,
+              cutoutColor: paneSurface(theme),
             ),
-          ),
-          // 0.2.27: the way into the three-filter media wall, in the same slot
-          // the phone bar uses (immediately left of the ⋮). The name column
-          // above is `Expanded`, so a long alias is ellipsised **before** either
-          // button can be squeezed — the entry never pushes the name off.
-          _deviceProfileEntry(context, peer),
-          _menuButton(context),
-        ],
-      ),
-    );
-  }
-
-  /// The 媒体与文件 entry — the desktop / compact door into [DeviceProfilePage]
-  /// (0.2.27).
-  ///
-  /// The user's report: *"电脑端的会话里，能做成手机那样的文件分类吗，手机分了
-  /// 图片视频文件来着，电脑这只有一个文件"*. The 图片 / 视频 / 文件 wall already
-  /// existed (`DeviceProfilePage`), but the **only** door to it was the phone
-  /// bar's (`phone_shell.dart`), so on a desktop the capability was unreachable
-  /// and the `文件` tab looked like the end of the story. This is the same door,
-  /// same icon ([Icons.tune]), same tooltip, same slot relative to the ⋮.
-  ///
-  /// **Visibility is exactly the ⋮'s**: this header is only built while a
-  /// conversation is selected (`_conversationModule` returns the placeholder
-  /// before that), so an unselected / blank right pane carries neither. And the
-  /// narrow shell builds no header at all (`showBack` above), so a phone keeps
-  /// its **one** 媒体与文件 — the change cannot produce two.
-  Widget _deviceProfileEntry(BuildContext context, PeerDevice peer) {
-    final String? conversationId = widget.controller.selectedConversationId;
-    if (conversationId == null) {
-      return const SizedBox.shrink();
-    }
-    return IconButton(
-      tooltip: '媒体与文件',
-      icon: const Icon(Icons.tune),
-      onPressed: () => unawaited(_openDeviceProfile(context, peer, conversationId)),
-    );
-  }
-
-  /// Pushes the peer's profile over the shell — the same page, the same push the
-  /// phone does (`phone_shell.dart`), so the three filters and their contents
-  /// are **reused, not re-implemented**.
-  ///
-  /// [peer] is the one the header already resolved ([_peerFor]), so the page's
-  /// title and the header can never disagree about who this is. [_peerFor] is a
-  /// strict superset of the phone's rule — the merged card first (live name /
-  /// `isOnline`), then the stored device row, then a minimal stand-in built off
-  /// the conversation's own `deviceFingerprint` (`lastPort: 0`, so nothing that
-  /// needs a dial is ever attempted).
-  ///
-  /// The route is a plain `MaterialPageRoute`, which is how the desktop shell
-  /// already navigates (it hosts a root `Navigator` under `MaterialApp`); the
-  /// page's own `AppBar` therefore draws its ← automatically, plus
-  /// `DeviceProfilePage` handles Esc — both ways back work.
-  ///
-  /// **0.2.59: the route is typed `<String>` and awaited.** The page's card menu
-  /// 「转到消息」 closes it with the owning message's id, and that id has to reach
-  /// the conversation — `requestReveal` is the only way to ask the timeline to
-  /// scroll somewhere, and the controller (not the timeline's `State`) is what
-  /// survives a 消息 / 文件 tab switch. This is the wide / compact twin of
-  /// `phone_shell.dart::_openDeviceProfile`, same two lines; no `context` is
-  /// touched after the `await`.
-  Future<void> _openDeviceProfile(
-    BuildContext context,
-    PeerDevice peer,
-    String conversationId,
-  ) async {
-    final String? target = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        builder: (BuildContext context) => DeviceProfilePage(
-          peer: peer,
-          conversationId: conversationId,
+            const SizedBox(width: 12),
+            Expanded(
+              // **Two lines in one kPaneHeaderHeight box.** The reference header carries the
+              // name + online pill on the first line and `<ip> · lanlink/v1
+              // 加密会话` on the second; the height stays [kPaneHeaderHeight]
+              // (three columns aligned), so the *line boxes* are what give —
+              // 14/1.25 on top (17.5), 12/1.2 under it (14.4), 1 px between:
+              // ~35 in total, level with the 36 avatar and 23 px clear of the
+              // box, so no `RenderFlex overflowed` at any density.
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          alias,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          // `titleSmall` / w600 — **not** the reference's 15.
+                          // The name's measured width is a budget
+                          // `desktop_device_profile_test.dart` already spends
+                          // down to a few dp (see `OinkSegmented`'s
+                          // `_segmentInset` note: 4 dp is the whole difference
+                          // between a 40-character name fitting and being
+                          // ellipsised). +7 % (14 → 15) would put ~40 px past
+                          // that line, so the extra size stays a non-goal; the
+                          // -0.2 tracking comes from the middle pane's title and
+                          // only ever narrows the box.
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.2,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: online
+                              ? statusDeviceOn.withValues(alpha: 0.12)
+                              : theme.colorScheme.surfaceContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: _statusMarker(
+                          theme,
+                          conversation: conversation,
+                          online: online,
+                          dot: onlineDot,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    _headerSubtitle(peer),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 12,
+                      height: 1.2,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            OinkSegmented<RightTab>(
+              value: widget.controller.rightTab,
+              options: RightTab.values
+                  .map((RightTab t) => (t, t.label))
+                  .toList(growable: false),
+              onChanged: widget.controller.setRightTab,
+            ),
+            const SizedBox(width: 6),
+            _menuButton(context),
+          ],
         ),
       ),
     );
-    // `null` ⇒ ← / Esc / system back: nothing was chosen, nothing is requested.
-    if (target != null) {
-      widget.controller.conversationController?.requestReveal(target);
-    }
+  }
+
+  /// The header's **second line**: `<ip> · lanlink/v1 加密会话`.
+  ///
+  /// * the address is [PeerDevice.lastIp] — the *observed* address, filled by
+  ///   `selectors.dart::mergeDeviceCards` from the live `DiscoveredPeer.address`
+  ///   (and by history from the stored device row). It is `null` when the peer
+  ///   has never been seen on the network, and it is **not** invented then: no
+  ///   `0.0.0.0`, no loopback, no remembered guess.
+  /// * `lanlink/v1` is the frame protocol the two ends actually speak
+  ///   (`core/lib/src/protocol/constants.dart::kFrameVersion = 1`), and the
+  ///   session is TLS with client certificates — so "加密会话" is a fact, not a
+  ///   marketing word.
+  ///
+  /// With no address the whole IP segment **and its separator** are dropped and
+  /// the line reads `lanlink/v1` alone (the brief's wording): an `— · ` prefix
+  /// or a naked `·` would read as a rendering bug rather than as "this peer's
+  /// address is unknown".
+  String _headerSubtitle(PeerDevice peer) {
+    final String ip = (peer.lastIp ?? '').trim();
+    return ip.isEmpty ? 'lanlink/v1' : '$ip · lanlink/v1 加密会话';
+  }
+
+  /// 「转到消息」 from the 媒体与文件 segment: bring the timeline forward and ask it
+  /// to scroll to [messageId].
+  ///
+  /// This is what the removed `_openDeviceProfile` used to do with the pushed
+  /// page's route result (`Navigator.pop(messageId)`). Two steps, in this order:
+  ///
+  /// 1. **switch the segment first** — the wall is about to be disposed, and the
+  ///    thread it points at is only mounted on 时间线; asking for a reveal while
+  ///    文件 was showing would park the request on the controller (which is where
+  ///    it has to live anyway, see 2) but show the user nothing;
+  /// 2. `requestReveal` on the controller, **not** the timeline's `State`: that
+  ///    is the object that survives the segment switch, and it is the only way to
+  ///    say "scroll to this message" (0.2.59's contract, unchanged).
+  void _revealMessage(String messageId) {
+    widget.controller.setRightTab(RightTab.timeline);
+    widget.controller.conversationController?.requestReveal(messageId);
   }
 
   /// The online / offline / "传输中" marker.
@@ -449,32 +513,57 @@ class _DetailPaneState extends State<DetailPane> {
     );
   }
 
-  /// The conversation overflow menu (查看指纹 / 归档会话).
-  Widget _menuButton(BuildContext context) =>
-      PopupMenuButton<_ConversationMenu>(
-        tooltip: '更多',
-        onSelected: (_ConversationMenu item) => _onMenu(context, item),
-        itemBuilder: (BuildContext context) =>
-            const <PopupMenuEntry<_ConversationMenu>>[
-          PopupMenuItem<_ConversationMenu>(
-            value: _ConversationMenu.viewFingerprint,
-            child: Text('查看指纹'),
-          ),
-          PopupMenuItem<_ConversationMenu>(
-            value: _ConversationMenu.archive,
-            child: Text('归档会话'),
-          ),
-          // 0.2.41 — 多选: the entry the phone asked for (its bubbles have no
-          // right-click), and the same menu exists on the desktop's header.
-          PopupMenuItem<_ConversationMenu>(
-            value: _ConversationMenu.multiSelect,
-            child: Text('多选'),
-          ),
-        ],
+  /// The conversation overflow menu (归档会话 / 多选).
+  ///
+  /// **0.2.72 — 查看指纹 is gone.** The row printed `PeerDevice.fingerprint` into a
+  /// transient notice, and it was the only "verification" the UI ever offered.
+  /// It verified nothing: certificate pinning is automatic in the core
+  /// (`core/.../peer_client.dart` REJECTs a mismatching peer inside the
+  /// handshake), and no surface here compares a fingerprint against anything, so
+  /// a string of hex only *looked* like something the user could check. Keeping
+  /// it would have been a picture of a feature we do not have — the same rule
+  /// that removed 消息通知 / 自动接收 from the media wall.
+  ///
+  /// An `IconButton` over `showFastMenu`, not a `PopupMenuButton`: the header's
+  /// ⋮ and the file bubble's right click now open the **same** menu — 160 ms in
+  /// / 100 ms out on the Fluent curve, radius 8, 36 px rows with a mouse. The
+  /// framework's menu was 300 ms with Material's own styling, and having both in
+  /// one app is exactly what read as "菜单丑".
+  ///
+  /// The `Builder` supplies the *button's* box to `fastMenuAnchorOf`, so the
+  /// menu drops from this corner instead of the pane's.
+  Widget _menuButton(BuildContext context) => Builder(
+        builder: (BuildContext buttonContext) => IconButton(
+          tooltip: '更多',
+          icon: const Icon(Icons.more_vert),
+          onPressed: () => unawaited(_openMenu(buttonContext)),
+        ),
       );
 
-  Future<void> _onMenu(BuildContext context, _ConversationMenu item) async {
-    if (item == _ConversationMenu.multiSelect) {
+  /// Opens the conversation ⋮ menu and runs the chosen row.
+  Future<void> _openMenu(BuildContext context) async {
+    final String? choice = await showFastMenu(
+      context,
+      position: fastMenuAnchorOf(context),
+      // 36 under a mouse, 48 under a finger — the split `attachment_menu.dart`
+      // already uses (48 is a *touch* floor, not a desktop one).
+      rowHeight: context.deps.platform.isMobile ? kMinInteractiveDimension : 36,
+      items: const <FastMenuItem>[
+        FastMenuItem(value: 'archive', label: '归档会话'),
+        // 0.2.41 — 多选: the entry the phone asked for (its bubbles have no
+        // right-click), and the same menu exists on the desktop's header.
+        FastMenuItem(value: 'multiSelect', label: '多选'),
+      ],
+    );
+    // Dismissed (barrier / Esc) ⇒ nothing happens at all.
+    if (choice == null || !context.mounted) {
+      return;
+    }
+    _onMenu(context, choice);
+  }
+
+  Future<void> _onMenu(BuildContext context, String item) async {
+    if (item == 'multiSelect') {
       // The selection lives in the **per-conversation** controller (created in
       // [_ensureConversation] and keyed to the selected conversation), so entering
       // the mode is one call on it — no callback to thread through the thread
@@ -483,18 +572,7 @@ class _DetailPaneState extends State<DetailPane> {
       _conversation?.startSelecting();
       return;
     }
-    if (item == _ConversationMenu.viewFingerprint) {
-      final String fingerprint =
-          _peerFor(context, widget.controller.selectedConversationId ?? '')
-              .fingerprint;
-      showTransientNotice(
-        context,
-        fingerprint.isEmpty ? '（未知指纹）' : fingerprint,
-        bottomInset: kComposerNoticeInset,
-      );
-      return;
-    }
-    // item == _ConversationMenu.archive (Q8: hidden from the home list).
+    // item == 'archive' (Q8: hidden from the home list).
     final String? id = widget.controller.selectedConversationId;
     if (id != null) {
       context.deps.repo.archiveConversation(id);
@@ -503,7 +581,13 @@ class _DetailPaneState extends State<DetailPane> {
     }
   }
 
-  /// The `消息 / 文件` tab bar (design §1.4).
+  /// The `时间线 / 媒体与文件` segment, drawn as chips under the (empty) phone
+  /// header (design §1.4).
+  ///
+  /// The wide / compact header carries the same two options in an
+  /// `OinkSegmented`; this is the narrow shell's shape of the **same** control —
+  /// same values, same `setRightTab`, so there is one source of truth for which
+  /// segment is open.
   Widget _tabBar(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -673,5 +757,6 @@ class _DetailPaneState extends State<DetailPane> {
   }
 }
 
-/// The conversation header's overflow menu entries (PRD §1.4).
-enum _ConversationMenu { viewFingerprint, archive, multiSelect }
+// The conversation header's overflow menu entries (PRD §1.4) are named by
+// string — `archive` / `multiSelect` — because that is what `showFastMenu`'s
+// `FastMenuItem`s carry. The enum existed only to type `PopupMenuButton<T>`.

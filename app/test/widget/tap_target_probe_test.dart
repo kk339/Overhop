@@ -115,10 +115,14 @@ void _probe(WidgetTester tester, String label, Finder target) {
       '${s.height.toStringAsFixed(1)}  [${_verdict(s)}]');
 }
 
-/// A finder for one bottom-bar destination label (not any same-named text).
-Finder _tab(String label) => find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text(label),
+/// A finder for one bottom-bar destination (not any same-named text).
+///
+/// **0.2.66**: the bar is icon-only — there is no text to find. Each destination
+/// publishes a `Semantics(label:)` around its whole slot, so that node's box *is*
+/// the tap target (a third of the bar's width × its 60 dp height), which is
+/// exactly what this probe exists to measure.
+Finder _tab(String label) => find.byWidgetPredicate(
+      (Widget w) => w is Semantics && w.properties.label == label,
     );
 
 /// Prints one `CHAIN <label>: Self=WxH <- Parent <- …` line: the hit box **and
@@ -194,12 +198,12 @@ void main() {
     _probe(tester, 'bottom tab 设置', _tab('设置'));
 
     // ── the 文件 tab (thumbnail) ───────────────────────────────────────────
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     _probe(tester, 'file thumbnail', find.byType(FileThumbnail));
 
     // ── detail state (back / composer) ─────────────────────────────────────
-    await tester.tap(find.byIcon(Icons.forum));
+    await tester.tap(find.byIcon(Icons.chat_bubble_outline_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(DeviceRow, 'Alice Laptop'));
     await tester.pumpAndSettle();
@@ -277,7 +281,7 @@ void main() {
     addTearDown(backend.dispose);
     await pumpShell(tester, backend: backend, settle: true);
 
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     _probe(tester, 'row 最近文件 (FileTile)', find.byType(FileTile));
 
@@ -304,7 +308,12 @@ void main() {
     _chain(tester, 'attach 📎 (IconButton)',
         button(find.byIcon(Icons.attach_file)),
         raw: true);
-    _chain(tester, 'send ➤ (IconButton)', button(find.byIcon(Icons.send)),
+    _chain(tester, 'send ➤ (FilledButton)',
+        // The composer's send control is a **labelled `FilledButton`** — the
+        // `Icons.send` glyph it used to carry is gone, so the chain starts at the
+        // button itself (0.2.66 keeps this probe measuring the same thing: the
+        // real hit box of the thing a finger presses).
+        find.widgetWithText(FilledButton, '发送'),
         raw: true);
   });
 
@@ -349,7 +358,7 @@ void main() {
     // (The receive status bar probe was removed with the widget — docs/18.)
 
     // The 最近文件 row: tap 2px inside its own left edge.
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     final Rect row = tester.getRect(find.byType(FileTile).first);
     await tester.tapAt(Offset(row.left + 2, row.center.dy));
@@ -393,7 +402,7 @@ void main() {
     await pumpShell(tester, backend: backend, settle: true);
 
     // 文件 tab → a file row → the detail's three actions.
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(FileTile).first);
     await tester.pumpAndSettle();
@@ -402,7 +411,13 @@ void main() {
     _probe(tester, 'file 位置', find.byIcon(Icons.folder_outlined));
 
     // 设置 tab → its actions.
-    await tester.tap(find.byIcon(Icons.settings));
+    //
+    // **The 关于 door here is the 「关于我们」 row, not the entry card** (0.2.74):
+    // at 600×800 a desktop window lands in the narrow shell, which has **no right
+    // pane** — so that layout keeps the row that pushes `AboutPage`, and the
+    // three-card column is only drawn where the window is wide enough to give the
+    // body a middle *and* a right column.
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     _probe(tester, '设置 保存名称', find.text('保存名称'));
     _probe(tester, '设置 更改位置', find.text('更改位置'));
@@ -438,14 +453,14 @@ void main() {
     backend.platform.setMobile(true);
     await pumpShell(tester, backend: backend, settle: true);
 
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(FileTile).first);
     await tester.pumpAndSettle();
     _probe(tester, 'mobile 打开', find.byIcon(Icons.open_in_new));
     _probe(tester, 'mobile 分享', find.byIcon(Icons.share));
 
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     _probe(tester, 'mobile 关于', find.text('关于我们'));
   });

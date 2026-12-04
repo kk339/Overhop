@@ -79,7 +79,7 @@ void main() {
     await pumpShell(tester, backend: backend, settle: true);
 
     // Open the 文件 tab and tap a file row.
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FileTile, 'photo.png'));
     await tester.pumpAndSettle();

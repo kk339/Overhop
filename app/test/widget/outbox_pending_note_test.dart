@@ -37,7 +37,7 @@ const String _kNotReceivableNote = '对方暂时收不了，等它可接收后�
 
 PeerDevice _peer({required bool online, int? lastPort = 53317}) => PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: online,
       lastPort: lastPort,

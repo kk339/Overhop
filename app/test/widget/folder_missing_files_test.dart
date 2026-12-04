@@ -50,7 +50,7 @@ String _line(int count) => '$count 个未收到';
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,
@@ -58,7 +58,7 @@ PeerDevice _peer() => const PeerDevice(
 
 const PeerDevice _sender = PeerDevice(
   fingerprint: 'CC01',
-  alias: '小甲',
+  alias: '小k',
   kind: DeviceKind.desktop,
   isOnline: true,
   lastPort: 53317,

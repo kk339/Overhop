@@ -1,9 +1,9 @@
 name: lanlink_core
 description: >-
-  Pure-Dart core of lanlink: the `lanlink/v1` wire format (frame codec, chunked
-  upload, text frames), UDP multicast and broadcast peer discovery with
-  certificate-fingerprint pinning, a self-signed device identity, the TLS
-  transport and the hashing worker. Never depends on Flutter.
+  lanlink discovery layer (M1): a pure-Dart implementation of the LocalSend
+  protocol v2 wire format — UDP multicast discovery, the register handshake
+  with certificate fingerprint pinning, a self-signed device identity and the
+  in-memory PeerRegistry. This package never depends on Flutter.
 version: 0.1.0
 publish_to: none
 

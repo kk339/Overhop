@@ -2,10 +2,10 @@
 ///
 /// This is a pure Dart library (no Flutter). It is split by concern:
 ///
-/// * `protocol/`  – wire constants (`lanlink/v1`: base path `/api/lanlink/v1`,
-///   default port `49494`, frame type markers) and the [DeviceInfo] data model,
-///   plus the transfer payloads ([FileMetadata] / `PrepareUploadRequest` /
-///   `PrepareUploadResponse` / `ReceivedFile`).
+/// * `protocol/`  – wire constants and the [DeviceInfo] data model, plus the M2
+///   transfer payloads ([FileMetadata] / `PrepareUploadRequest` /
+///   `PrepareUploadResponse` / `ReceivedFile`), with fields named verbatim after
+///   the official LocalSend v2 wire format.
 /// * `security/`  – fingerprint normalisation/compare/hashing, the isolate-backed
 ///   streaming hasher ([IsolateHasher]), untrusted-input handling for the receive
 ///   path ([sanitizeFileName] and [normalizeRelativePath]).
@@ -14,7 +14,7 @@
 ///   (`multicast.dart` / `subnet_broadcast.dart`), the /24 scan and the
 ///   [PeerRegistry].
 /// * `net/`       – the HTTPS [PeerClient] (pinned) and [PeerServer]
-///   (`/hello` + `/info`, plus the `/text`, `/prepare`, `/put`, `/resume` and
+///   (`/register` + `/info`, plus the M2 `/prepare-upload` / `/upload` /
 ///   `/cancel` endpoints).
 /// * `util/`      – the [EventLoopWatchdog], a diagnostics probe that reports
 ///   when this isolate stopped running (used by the app's on-device logs).

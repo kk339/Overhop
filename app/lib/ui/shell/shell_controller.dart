@@ -65,7 +65,7 @@ class ShellController extends ChangeNotifier {
   String? _selectedConversationId;
   String? _selectedFileId;
   String? _selectedFileMessageId;
-  RightTab _rightTab = RightTab.messages;
+  RightTab _rightTab = RightTab.timeline;
   String _conversationQuery = '';
   bool _detailVisible = false;
 

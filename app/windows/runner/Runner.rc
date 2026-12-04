@@ -89,6 +89,12 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
+            // CompanyName: the template's sample company string was the last
+            // piece of template identity in the shipped binary (0.2.61 — the
+            // Android side moved to `io.github.kk339.lanlink` in the same
+            // release). It is not a display string for the *product*, it is who
+            // published it, so it names the project rather than inventing a
+            // company.
             VALUE "CompanyName", "lanlink" "\0"
             // 0.2.9: the display strings are the product name (`lanlink`, as in
             // kAppName), not the template's `lanlink_app`. ProductName and
@@ -110,7 +116,7 @@ BEGIN
             VALUE "FileDescription", "lanlink" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "lanlink" "\0"
-            VALUE "LegalCopyright", "Copyright (c) 2026 lanlink (MIT License)" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 lanlink. All rights reserved." "\0"
             VALUE "OriginalFilename", "lanlink_app.exe" "\0"
             VALUE "ProductName", "lanlink" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

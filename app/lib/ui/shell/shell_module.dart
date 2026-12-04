@@ -23,8 +23,16 @@ enum ShellModule {
   settings,
 }
 
-/// The two tabs of the right pane's "conversation" module (design §2.3).
-enum RightTab { messages, files }
+/// The two segments of the right pane's "conversation" module (design §2.3).
+///
+/// **0.2.72 — 「消息 / 文件」 became 「时间线 / 媒体与文件」.** The second segment used
+/// to be a flat attachment list, while the media wall (图片 / 视频 / 文件) sat
+/// behind a **separate** `Icons.tune` button that pushed it as a full page —
+/// on the desktop header *and* in the phone bar. Two doors, two views of one
+/// conversation's files, and the user read the flat 文件 list as 「电脑这只有一个
+/// 文件」. There is now **one** segmented control, and its second segment *is*
+/// the wall (`panes/device_profile.dart::DeviceMediaWall`).
+enum RightTab { timeline, media }
 
 /// The width at or above which all three panes stay visible (design §6.1).
 const double kWideBreakpoint = 1000;
@@ -81,19 +89,29 @@ extension ShellModuleUi on ShellModule {
       };
 
   /// The rail icon (the selected state is expressed with colour + fill).
+  ///
+  /// **0.2.66 (Oink parity, spec §2-A):** every navigation glyph is a **thin
+  /// outline**. The filled Material set (`forum` / `history` / `archive` /
+  /// `settings`) read as heavy Android-native tools next to the reference's
+  /// hairline icons, so the four entries now use their `*_outlined` / rounded
+  /// outline twins. Sizes live at the call sites (19 expanded, 20 collapsed).
   IconData get icon => switch (this) {
-        ShellModule.conversations => Icons.forum,
-        ShellModule.recentFiles => Icons.history,
-        ShellModule.archived => Icons.archive,
-        ShellModule.settings => Icons.settings,
+        ShellModule.conversations => Icons.chat_bubble_outline_rounded,
+        ShellModule.recentFiles => Icons.schedule_rounded,
+        ShellModule.archived => Icons.inventory_2_outlined,
+        ShellModule.settings => Icons.settings_outlined,
       };
 }
 
 /// Presentation for a [RightTab].
 extension RightTabUi on RightTab {
-  /// The tab label.
+  /// The segment label.
+  ///
+  /// 「媒体与文件」 is not a new name invented here: it is what the removed
+  /// `Icons.tune` entry (and its page) was already called after 0.2.59, so the
+  /// merge keeps the noun the user has been reading and drops the second door.
   String get label => switch (this) {
-        RightTab.messages => '消息',
-        RightTab.files => '文件',
+        RightTab.timeline => '时间线',
+        RightTab.media => '媒体与文件',
       };
 }

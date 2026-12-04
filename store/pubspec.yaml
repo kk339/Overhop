@@ -1,9 +1,9 @@
 name: lanlink_store
 description: >-
-  Pure-Dart persistence for lanlink: a SQLite-backed conversation-history store
-  with five tables (devices / conversations / messages / files / transfers),
-  idempotent message ids and the message status machine. Depends on
-  lanlink_core, never on Flutter and never on lanlink_cli.
+  lanlink session data layer (M3): a pure-Dart LocalSend conversation-history
+  store -- five tables (devices/conversations/messages/files/transfers),
+  idempotent message ids and the message status machine. This package depends
+  on lanlink_core but never on Flutter, and never on lanlink_cli.
 version: 0.1.0
 publish_to: none
 

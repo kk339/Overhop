@@ -38,7 +38,7 @@ const String _second = '再发一条文字';
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,

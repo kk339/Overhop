@@ -823,14 +823,21 @@ class FakeSessionRepository implements SessionRepository {
     if (conversation == null) {
       return;
     }
-    _conversations[conversationId] = Conversation(
-      id: conversation.id,
-      deviceFingerprint: conversation.deviceFingerprint,
-      createdAt: conversation.createdAt,
-      lastMessageAt: conversation.lastMessageAt,
-      lastPreview: conversation.lastPreview,
-      isArchived: true,
-    );
+    _conversations[conversationId] = conversation.copyWith(isArchived: true);
+    // The store's own events are message-level only, so the archive/restore
+    // signal is the fake's job too — otherwise a list that filters on
+    // `isArchived` would keep showing the row until something else moved.
+    _events.add(const ConversationsChanged());
+  }
+
+  @override
+  void unarchiveConversation(String conversationId) {
+    final conversation = _conversations[conversationId];
+    if (conversation == null) {
+      return;
+    }
+    _conversations[conversationId] = conversation.copyWith(isArchived: false);
+    _events.add(const ConversationsChanged());
   }
 
   @override

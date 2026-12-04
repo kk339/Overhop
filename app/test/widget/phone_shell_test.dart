@@ -20,8 +20,8 @@ import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/shell/nav_rail.dart';
 import 'package:lanlink_app/ui/shell/phone_tabs.dart';
 import 'package:lanlink_app/ui/shell/list_pane.dart';
-import 'package:lanlink_app/ui/widgets/accept_toggle.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
+import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -36,11 +36,36 @@ PeerDevice _peer(String fingerprint,
       lastPort: 53317,
     );
 
-/// The labels of a `NavigationBar`'s destinations, in order.
-List<String> _destinationLabels(NavigationBar bar) => <String>[
-      for (final Widget destination in bar.destinations)
-        if (destination is NavigationDestination) destination.label,
+/// The Oink bottom bar (0.2.66): a **custom** 60 dp bar, not Material's
+/// `NavigationBar`, so the tests address it by the key it publishes.
+Finder _bottomBar() => find.byKey(const ValueKey<String>('oink-bottom-bar'));
+
+/// The three destinations' **semantics** labels, in order.
+///
+/// The bar draws no text at all (icon-only), so the labels only exist in the
+/// semantics tree — which is exactly the property these tests care about: the
+/// affordance is still *nameable*.
+List<String> _tabLabels(WidgetTester tester) => <String>[
+      for (final Semantics node in tester.widgetList<Semantics>(
+        find.descendant(of: _bottomBar(), matching: find.byType(Semantics)),
+      ))
+        if (node.properties.label != null) node.properties.label!,
     ];
+
+/// Which destination is highlighted, as an index into [PhoneTab.values].
+///
+/// Filtered to the **named** nodes: an `Icon` publishes an unlabelled
+/// `Semantics` of its own, so the raw widget list alternates
+/// destination / icon / destination …
+int _selectedIndex(WidgetTester tester) {
+  final List<Semantics> nodes = tester
+      .widgetList<Semantics>(
+        find.descendant(of: _bottomBar(), matching: find.byType(Semantics)),
+      )
+      .where((Semantics n) => n.properties.label != null)
+      .toList(growable: false);
+  return nodes.indexWhere((Semantics n) => n.properties.selected == true);
+}
 
 void main() {
   testWidgets(
@@ -52,13 +77,11 @@ void main() {
 
     await pumpShell(tester, backend: backend, settle: true);
 
-    final NavigationBar bar =
-        tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.destinations.length, 3);
-    expect(_destinationLabels(bar), <String>['设备', '文件', '设置']);
+    expect(_bottomBar(), findsOneWidget);
+    expect(_tabLabels(tester), <String>['设备', '文件', '设置']);
 
     // Default tab = 设备 → the conversations list is up.
-    expect(bar.selectedIndex, PhoneTab.devices.index);
+    expect(_selectedIndex(tester), PhoneTab.devices.index);
     expect(find.byType(DeviceRow), findsWidgets);
 
     // The collapsed (64px) rail is replaced by the bottom bar on a phone.
@@ -75,48 +98,24 @@ void main() {
 
     await pumpShell(tester, backend: backend, settle: true);
 
-    final NavigationBar bar =
-        tester.widget<NavigationBar>(find.byType(NavigationBar));
+    // 1) The bar draws **no text at all** — 0.2.66 replaced the Material bar
+    //    (which kept its labels and faded them) with a custom icon-only bar, so
+    //    the honest observable is now `findsNothing`, not "opacity is 0".
+    expect(
+      find.descendant(of: _bottomBar(), matching: find.byType(Text)),
+      findsNothing,
+      reason: 'the destinations are icons only',
+    );
 
-    // 1) The bar is *told* to hide labels. (RED before the change: it is not.)
-    expect(bar.labelBehavior, NavigationDestinationLabelBehavior.alwaysHide);
-
-    // 2) Accessibility is not lost: the labels still exist as properties, so
-    //    the semantics tree keeps naming each destination.
-    expect(_destinationLabels(bar), <String>['设备', '文件', '设置']);
-
-    // 3) The text is genuinely out of the render tree — scoped to the bar, since
-    //    the app-bar title legitimately shows the same string for the current
-    //    tab, so a bare `find.text('设备')` would match that instead.
-    // 3) Not shown to the user. `alwaysHide` does **not** delete the label
-    //    widget — it keeps it (for the semantics tree and for the show/hide
-    //    animation) and fades it out. So the honest observable is the fade:
-    //    asserting `findsNothing` here would assert something Flutter does not
-    //    do, and would be a test that lies. (docs/18 §7.2's "0 text nodes" is
-    //    marked optional for exactly this reason.)
-    //
-    //    Scoping matters: the app-bar title legitimately shows the same string
-    //    for the current tab, so an unscoped `find.text('设备')` would match it.
-    for (final String label in <String>['设备', '文件', '设置']) {
-      final FadeTransition fade = tester.widget<FadeTransition>(
-        find
-            .ancestor(
-              of: find.descendant(
-                of: find.byType(NavigationBar),
-                matching: find.text(label),
-              ),
-              matching: find.byType(FadeTransition),
-            )
-            .first,
-      );
-      expect(fade.opacity.value, 0, reason: '$label must be faded out');
-    }
+    // 2) Accessibility is not lost: each destination is still named, and the
+    //    selected one says so.
+    expect(_tabLabels(tester), <String>['设备', '文件', '设置']);
+    expect(_selectedIndex(tester), PhoneTab.devices.index);
 
     // 4) …while the three icons (the only remaining affordance) are present.
-    expect(find.byIcon(Icons.forum), findsOneWidget); // 设备
-    expect(find.byIcon(Icons.history), findsOneWidget); // 文件
-    expect(find.byIcon(Icons.settings), findsOneWidget); // 设置
-    expect(bar.destinations.length, 3);
+    expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsOneWidget); // 设备
+    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget); // 文件
+    expect(find.byIcon(Icons.settings_outlined), findsOneWidget); // 设置
   });
 
   testWidgets(
@@ -137,19 +136,13 @@ void main() {
     //    the nav bar's top edge. Asserting only "the nav bar still exists" would
     //    be green before the change too — this is the assertion that can actually
     //    tell the two trees apart.
-    final Rect nav = tester.getRect(find.byType(NavigationBar));
+    final Rect nav = tester.getRect(_bottomBar());
     final Rect pane = tester.getRect(find.byType(ListPane));
     expect(pane.bottom, moreOrLessEquals(nav.top, epsilon: 0.5),
         reason: 'no second horizontal bar between the pane and the tabs');
 
     // 3) Still exactly three tabs — the fix must not take a tab with it.
-    expect(
-      tester
-          .widget<NavigationBar>(find.byType(NavigationBar))
-          .destinations
-          .length,
-      3,
-    );
+    expect(_tabLabels(tester).length, 3);
   });
 
   testWidgets(
@@ -162,16 +155,22 @@ void main() {
 
     await pumpShell(tester, backend: backend, settle: true);
 
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
 
-    final Finder toggle = find.byType(AcceptToggle);
+    // ★ 0.2.67 — this page is 设置 at a **narrow desktop window** (the fake's
+    // `mobile` defaults to false), where the desktop body now draws the oink
+    // 「接收模式」 row instead of `AcceptToggle`. The judgement is unchanged —
+    // exactly one switch, and it drives the single settings entry — so only the
+    // widget type it is read from moved (the same re-point 0.2.65 did for
+    // `SwitchListTile` → `OinkSwitch`).
+    final Finder toggle = find.byType(OinkSwitch);
     expect(toggle, findsOneWidget,
         reason: 'removing the bottom row must not remove the only control');
-    final bool before = tester.widget<AcceptToggle>(toggle).accepting;
+    final bool before = tester.widget<OinkSwitch>(toggle).value;
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(tester.widget<AcceptToggle>(toggle).accepting, !before);
+    expect(tester.widget<OinkSwitch>(toggle).value, !before);
   });
 
   testWidgets(
@@ -192,12 +191,13 @@ void main() {
     // The switch itself still writes through `SettingsController.setAccepting`
     // and persists — the B8 property this test has always guarded. Only its host
     // moved (bottom row → 设置), so the assertion is re-pointed, not dropped.
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     // 0.2.25: the receiver starts ON, so this taps it off — the direction the
-    // settings page exists for.
+    // settings page exists for. ★ 0.2.67: the switch is the desktop 设置 row's
+    // `OinkSwitch` (see the re-point note in the test above).
     expect(backend.transfer.accepting, isTrue);
-    await tester.tap(find.byType(AcceptToggle));
+    await tester.tap(find.byType(OinkSwitch));
     await tester.pumpAndSettle();
     expect(backend.transfer.accepting, isFalse);
     expect((await backend.platform.loadSettings()).acceptByDefault, isFalse);
@@ -221,13 +221,13 @@ void main() {
     expect(find.byType(ConversationThread), findsOneWidget);
 
     // Tap 设置 → the settings body shows; the conversation detail is gone.
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     expect(find.byType(ConversationThread), findsNothing);
     expect(find.text('接收模式'), findsOneWidget);
 
     // Back to 设备 → the conversation LIST (not the stale detail).
-    await tester.tap(find.byIcon(Icons.forum));
+    await tester.tap(find.byIcon(Icons.chat_bubble_outline_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(DeviceRow), findsWidgets);
     expect(find.byType(ConversationThread), findsNothing);
@@ -244,7 +244,7 @@ void main() {
     await pumpShell(tester, backend: backend, settle: true);
 
     // Switch to the 文件 tab.
-    await tester.tap(find.byIcon(Icons.history));
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     expect(find.text('最近文件'), findsOneWidget); // the segment chip
     expect(find.text('已归档'), findsOneWidget); // the segment chip
@@ -256,10 +256,8 @@ void main() {
     expect(find.byType(ArchivedList), findsOneWidget);
 
     // Still exactly three tabs — 已归档 shares the 文件 highlight (Q8).
-    final NavigationBar bar =
-        tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.destinations.length, 3);
-    expect(bar.selectedIndex, PhoneTab.files.index);
+    expect(_tabLabels(tester).length, 3);
+    expect(_selectedIndex(tester), PhoneTab.files.index);
   });
 
   testWidgets(
@@ -356,7 +354,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
 
     // Another module has no ⋮.
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     expect(find.byTooltip('更多'), findsNothing);
   });
@@ -421,8 +419,8 @@ void main() {
   });
 
   testWidgets(
-      'B3: the conversation ⋮ in the top bar still offers 查看指纹 / 归档会话 '
-      '(moved from the removed header, behaviour unchanged)',
+      'B3: the conversation ⋮ in the top bar offers 归档会话 / 多选 — and no '
+      '查看指纹 (0.2.72: it verified nothing the UI could check)',
       (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
     final FakeBackend backend = Scenarios.e16SelectionSync();
@@ -434,13 +432,14 @@ void main() {
 
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
-    expect(find.text('查看指纹'), findsOneWidget);
     expect(find.text('归档会话'), findsOneWidget);
-
-    // 查看指纹 still reports the peer's fingerprint (as a snack bar).
-    await tester.tap(find.text('查看指纹'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('多选'), findsOneWidget);
+    // The fingerprint row printed a hex string next to a pinning check that the
+    // core does automatically and that nothing in the UI compares against; the
+    // only thing it could teach the user was "this looks checkable".
+    expect(find.text('查看指纹'), findsNothing,
+        reason: 'the row is gone from the phone menu too (detail_pane.dart\'s '
+            'twin)');
   });
 
   testWidgets(

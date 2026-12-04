@@ -7,7 +7,7 @@
 /// so inside the card's `Column` it made the **whole bubble** take the full width
 /// whenever a footer existed. On a phone the footer exists only on the newest message
 /// (「已完成」 is drawn on the last bubble, `docs/19` §9-A) and on anything not `done`.
-/// The same sentence therefore measured **449.28** as the last message and **38.25**
+/// The same sentence therefore measured **449.28** as the last message and **44.25**
 /// a message later.
 ///
 /// The fix is in the shared place (`message_bubble.dart`), not in the text bubble:
@@ -17,12 +17,12 @@
 ///
 /// | kind | phone width (latest == not latest) |
 /// |---|---|
-/// | text `好` | **38.25** (content, nowhere near the 449.28 cap) |
+/// | text `好` | **44.25** (content, nowhere near the 449.28 cap) |
 /// | long text | **449.28** (wrapped at the cap, unchanged) |
-/// | one file | **180.25** |
-/// | two files | **123.25** |
+/// | one file | **186.25** |
+/// | two files | **183.5** |
 /// | folder card | **449.28** — full width **by design** since 0.2.40 |
-/// | image / video | **240** — the thumbnail's fixed edge, by design |
+/// | image / video | **240** — the thumbnail's fixed edge (a media card draws no hairline) |
 library;
 
 import 'dart:async';
@@ -53,7 +53,7 @@ final String _long = '这是一段很长的文字' * 12;
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,
@@ -119,7 +119,10 @@ List<FileAttachment> _filesOf(_Kind kind) => switch (kind) {
 /// The anchor that identifies the row's **content**, so `_card()` is the bubble's
 /// own box and not some inner Container.
 Finder _anchor(_Kind kind) => switch (kind) {
-      _Kind.fileOne || _Kind.fileTwo => find.byType(FileTile).first,
+      _Kind.fileOne => find.byType(FileTile).first,
+      // A finished two-file message is a 逐行清单 (0.2.68), so its rows have no
+      // `FileTile` to anchor on — the file's own name is the stable handle.
+      _Kind.fileTwo => find.text('a.txt'),
       _Kind.folder => find.byIcon(Icons.folder),
       _Kind.media => find.byIcon(Icons.play_circle_fill),
       _Kind.textShort => find.text(_short),
@@ -127,8 +130,16 @@ Finder _anchor(_Kind kind) => switch (kind) {
     };
 
 /// The bubble's card (fill + padding + the content).
-Finder _card(_Kind kind) =>
-    find.ancestor(of: _anchor(kind), matching: find.byType(Container)).first;
+Finder _card(_Kind kind) => switch (kind) {
+      // The 逐行清单 is drawn in a rounded **well** of its own, i.e. a nearer
+      // `Container` than the card: `[0]` is the summary, `[1]` is the card.
+      _Kind.fileTwo => find
+          .ancestor(of: _anchor(kind), matching: find.byType(Container))
+          .at(1),
+      _ => find
+          .ancestor(of: _anchor(kind), matching: find.byType(Container))
+          .first,
+    };
 
 /// Mounts one message of [kind]; with [latest] false a newer text message follows,
 /// which is exactly what removes the `已完成` footer.
@@ -230,10 +241,10 @@ void main() {
       kind: _Kind.textShort,
     );
 
-    // The bug, in one assertion: these two used to be 449.28 and 38.25.
+    // The bug, in one assertion: these two used to be 449.28 and 44.25.
     expect(latest.width, older.width,
         reason: 'a bubble may not resize itself when the next message arrives');
-    expect(latest.width, closeTo(38.25, 0.01),
+    expect(latest.width, closeTo(44.25, 0.01),
         reason: 'one ideograph + 12 dp padding each side — content width');
     expect(latest.height, older.height,
         reason: 'the 已完成 row lives under the bubble now, so not even the height '
@@ -269,8 +280,13 @@ void main() {
     // one shape) and a media card is its thumbnail's fixed 240 — both are asserted
     // as such rather than being "un-stretched" like the rest.
     for (final (_Kind kind, double expected) combo in <(_Kind, double)>[
-      (_Kind.fileOne, 180.25),
-      (_Kind.fileTwo, 123.25),
+      (_Kind.fileOne, 186.25),
+      // ★ 0.2.68 — a finished two-file message is a 逐行清单 now, so its width is
+      // the widest **line** (14 glyph + 8 + name + 12 + size + 12/10 padding of the
+      // well + 14/13 of the card) instead of the two 48 dp `FileTile` rows that
+      // used to set it (183.5). The number is the test font's, where every glyph is
+      // a `fontSize` square: `a.txt` 5×13 + `12 B` 4×12.
+      (_Kind.fileTwo, 204.6),
       (_Kind.folder, _phoneCap),
       (_Kind.media, 240.0),
     ]) {
@@ -298,7 +314,7 @@ void main() {
     );
     // On the desktop the footer has always been the `below` row **outside** the
     // card, which is why this bug never appeared there.
-    expect(latest.width, closeTo(38.25, 0.01));
+    expect(latest.width, closeTo(44.25, 0.01));
     expect(latest.width, older.width);
   });
 

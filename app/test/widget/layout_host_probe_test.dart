@@ -45,7 +45,7 @@ void main() {
     await pumpShell(tester, backend: backend, settle: true);
 
     // Settings tab → the receive switch lives in a SwitchListTile.
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     _host(tester, 'SwitchListTile', find.byType(SwitchListTile));
 

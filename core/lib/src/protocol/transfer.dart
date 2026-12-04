@@ -5,9 +5,9 @@
 /// (`fileName`→`name`, `fileType`→`mime`, `preview`→`thumb`, `sessionId`→
 /// `session`, `files`→`tokens`).
 ///
-/// Design choice: a declared SHA-256 that does not match the received bytes is
-/// a hard failure — the server deletes the file and replies `400` (see
-/// `PeerServer`).
+/// Divergence from the spike (unchanged): a declared SHA-256 that does not match
+/// the received bytes is a hard failure — the server deletes the file and
+/// replies `400` (see `PeerServer`).
 library;
 
 import 'constants.dart';

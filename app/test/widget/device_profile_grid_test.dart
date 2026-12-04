@@ -1,19 +1,22 @@
-/// 0.2.28 — the 设备资料 media wall **adapts to a desktop width**.
+/// The 媒体与文件 wall **adapts to the width it is given** (0.2.28, re-measured
+/// for 0.2.72 when it moved from a full-window route into the right pane).
 ///
 /// The user's report: *"电脑会话的那个文件分类适配做的不行，看起来像是直接把手机
 /// 上的放到电脑上，导致很多东西看着放大了许多"*. The wall's column count was the
 /// literal `2` in `(maxWidth - 2·padding) / 2`, so the card edge was a function
-/// of the window width and nothing else — and since the page is a **pushed,
-/// full-window route**, a 1400×1000 desktop measured each square at 685×685.
+/// of the surface width and nothing else.
 ///
-/// These tests pin the four things that can go wrong with making it a grid:
+/// Since 0.2.72 that surface is the **pane** (896 on a 1400-wide window) rather
+/// than the whole window (1400), so the same four judgements are pinned against
+/// the new width:
 ///
 ///  1. wide: **more columns**, never a bigger card — and no `RenderFlex
-///     overflow` while the 「来源 时间」 line keeps the time whole on one line;
+///     overflow` while the 「大小 时间」 line keeps the time whole on one line;
 ///  2. wide: the three filters (图片 / 视频 / 文件) all lay out the same way, so
 ///     the grid is the wall's shape, not the image filter's;
-///  3. narrow (the phone page): **not one number moves** — the edge is still
-///     `(width - 2·padding) / 2` and each row still carries one square;
+///  3. narrow (a phone, where the pane *is* the window): **not one number
+///     moves** — the edge is still `(width - 2·padding) / 2` and each row still
+///     carries one square;
 ///  4. a big wall scrolls to the end with the last card **fully** visible (the
 ///     classic grid bug: an aspect ratio that clips the last row).
 library;
@@ -25,18 +28,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/panes/device_profile.dart';
+import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
 
 import '../support/pump_app.dart';
 
 /// The desktop surface the brief names. `1400×1000` resolves to
-/// `ShellLayout.wide`; note the pushed page is the **whole window** wide
-/// (1400), not the 896 right pane — the route is on the root `Navigator`.
+/// `ShellLayout.wide`; the wall sits in the **896-wide right pane**
+/// (1400 − 168 rail − 320 list − two 8 dp seams), not in the whole window.
 const Size _desktop = Size(1400, 1000);
 
 /// A dialable peer for `initialPeer` — without one no conversation opens and the
-/// 媒体与文件 entry (where the wall lives) is never built.
+/// 媒体与文件 segment (where the wall lives) is never built.
 PeerDevice _peer(String fingerprint, {required String alias}) => PeerDevice(
       fingerprint: fingerprint,
       alias: alias,
@@ -46,7 +50,7 @@ PeerDevice _peer(String fingerprint, {required String alias}) => PeerDevice(
     );
 
 /// One conversation with [images] pictures, [videos] clips and [documents]
-/// documents — one file per message, so every card has its own 「来源 时间」.
+/// documents — one file per message, so every card has its own 文件名 / 大小 时间 block.
 FakeBackend _backend({
   required int images,
   required int videos,
@@ -94,7 +98,7 @@ FakeBackend _backend({
   return backend;
 }
 
-/// Mounts the shell and opens 设备资料 through the entry.
+/// Mounts the shell and opens the wall through the 媒体与文件 segment.
 Future<void> _openWall(WidgetTester tester, FakeBackend backend) async {
   addTearDown(backend.dispose);
   await pumpShell(
@@ -103,16 +107,28 @@ Future<void> _openWall(WidgetTester tester, FakeBackend backend) async {
     settle: true,
     initialPeer: _peer('AAAA1111', alias: 'Alice Laptop'),
   );
-  await tester.tap(find.byTooltip('媒体与文件'));
+  await tester.tap(find.text(RightTab.media.label));
   await tester.pumpAndSettle();
-  expect(find.byType(DeviceProfilePage), findsOneWidget);
+  expect(find.byType(DeviceMediaWall), findsOneWidget);
 }
 
 /// The squares currently mounted on the wall, in build order.
 Finder _wallSquares() => find.descendant(
-      of: find.byType(DeviceProfilePage),
+      of: find.byType(DeviceMediaWall),
       matching: find.byType(FileThumbnail),
     );
+
+/// The wall's own scroll view — the surface whose width the grid is computed
+/// from (the cards live inside its horizontal padding).
+Finder _wallScrollable() => find.descendant(
+      of: find.byType(DeviceMediaWall),
+      matching: find.byType(Scrollable),
+    );
+
+/// The width the column maths actually saw: the scroll view's, minus its two
+/// `kListRowPadding` edges.
+double _availableWidth(WidgetTester tester) =>
+    tester.getSize(_wallScrollable().first).width - kListRowPadding * 2;
 
 /// How many squares share the **first** row — i.e. the grid's column count.
 int _columnsOnScreen(WidgetTester tester) {
@@ -133,7 +149,7 @@ int _columnsOnScreen(WidgetTester tester) {
 Future<void> _tapFilter(WidgetTester tester, String label) async {
   await tester.tap(
     find.descendant(
-      of: find.byType(DeviceProfilePage),
+      of: find.byType(DeviceMediaWall),
       matching: find.text(label),
     ),
   );
@@ -143,7 +159,7 @@ Future<void> _tapFilter(WidgetTester tester, String label) async {
 /// The `yyyy-MM-dd HH:mm` paragraph of the card currently at the top left.
 Finder _firstTimeText() => find
     .descendant(
-      of: find.byType(DeviceProfilePage),
+      of: find.byType(DeviceMediaWall),
       matching: find.textContaining(RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$')),
     )
     .first;
@@ -152,8 +168,8 @@ void main() {
   // ── 1. wide: more columns, capped edge, intact meta line ─────────────────
 
   testWidgets(
-      '1400×1000: the wall is a GRID — 6 columns of 218.3 squares (was 2 '
-      'columns of 685), and nothing overflows', (WidgetTester tester) async {
+      '1400×1000: the wall is a GRID inside the 896-wide pane — more columns, '
+      'capped edge, nothing overflows', (WidgetTester tester) async {
     useSurfaceSize(tester, _desktop);
     await _openWall(
       tester,
@@ -162,33 +178,40 @@ void main() {
 
     final int columns = _columnsOnScreen(tester);
     final double side = tester.getSize(_wallSquares().first).width;
+    final double available = _availableWidth(tester);
     final double top = tester.getTopLeft(_wallSquares().first).dy;
 
-    debugPrint('[0.2.28] 1400×1000 wall: columns=$columns, '
+    debugPrint('[0.2.72] 1400×1000 wall (pane 896): available='
+        '${available.toStringAsFixed(1)}, columns=$columns, '
         'edge=${side.toStringAsFixed(2)}, first square top='
         '${top.toStringAsFixed(1)}');
 
-    // The report's own numbers: 1370 available / (240 + 12) ⇒ 6 columns.
-    expect(columns, greaterThanOrEqualTo(4),
-        reason: 'a 1400-wide desktop must show at least four files per row');
-    expect(columns, 6);
+    // The report's own numbers, moved to the pane: 866 available / (240 + 12)
+    // ⇒ 4 columns of 207.5 (it was 6 of 218.3 when the wall owned 1400).
+    expect(columns, 4);
     expect(side, lessThanOrEqualTo(kWallCardMaxSide),
         reason: 'the extra width goes to more columns, never to a bigger card');
-    // Exactly the grid formula: (1370 - 5·12) / 6.
-    expect(side, closeTo((1400 - kListRowPadding * 2 - 5 * kWallCardGap) / 6,
-        0.01));
-    // RED before 0.2.28: this was (1400 - 30) / 2 = 685.
-    expect(side, lessThan(685 / 2), reason: 'not the phone card blown up 2.4×');
+    // Exactly the grid formula, read off the width the wall really got — so the
+    // assertion survives a change of rail / list width without going stale.
+    expect(
+      side,
+      closeTo((available - (columns - 1) * kWallCardGap) / columns, 0.01),
+    );
+    expect(columns, greaterThan(2),
+        reason: 'a desktop pane must show more than the phone pair');
+    // RED before 0.2.28: this was (1400 - 30) / 2 = 685 — the phone card blown
+    // up 2.4×; and before 0.2.72 the same 685 on the full-window route.
+    expect(side, lessThan(685 / 2));
 
     expect(tester.takeException(), isNull,
         reason: 'no RenderFlex overflow at any of these widths');
 
-    // The 「来源 时间」 line: one line, time whole and not ellipsised.
+    // The 「大小 时间」 line: one line, time whole and not ellipsised.
     final Finder time = _firstTimeText();
     final RenderParagraph paragraph =
         tester.renderObject<RenderParagraph>(time);
     final Size timeSize = tester.getSize(time);
-    debugPrint('[0.2.28] 1400×1000 meta line: time text '
+    debugPrint('[0.2.72] 1400×1000 meta line: time text '
         '${timeSize.width.toStringAsFixed(1)}×'
         '${timeSize.height.toStringAsFixed(1)}, '
         'ellipsised=${paragraph.didExceedMaxLines}, '
@@ -229,21 +252,21 @@ void main() {
       await _tapFilter(tester, label);
       final int columns = _columnsOnScreen(tester);
       final double side = tester.getSize(_wallSquares().first).width;
-      debugPrint('[0.2.28] 1400×1000 $label: columns=$columns, '
+      debugPrint('[0.2.72] 1400×1000 $label: columns=$columns, '
           'edge=${side.toStringAsFixed(2)}');
-      expect(columns, 6, reason: '$label must use the same grid');
+      expect(columns, 4, reason: '$label must use the same grid');
       expect(side, lessThanOrEqualTo(kWallCardMaxSide));
       expect(tester.takeException(), isNull,
           reason: '$label must not overflow its cards');
     }
   });
 
-  // ── 3. the phone page: not one number moves ──────────────────────────────
+  // ── 3. the phone: not one number moves ───────────────────────────────────
 
   testWidgets(
       '600×1200 phone: still the shipped 2-column measure — edge 285.0, one '
-      'square per row — and the 「来源 时间」 line now ends on the CARD\'s edge, '
-      'not the row\'s (0.2.59: 285.0, was 570.0)',
+      'square per row — and the 「大小 时间」 line ends on the CARD\'s edge, not '
+      'the row\'s (0.2.59: 285.0, was 570.0)',
       (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 1200));
     await _openWall(
@@ -256,7 +279,7 @@ void main() {
     final Offset origin = tester.getTopLeft(squares.first);
     final double step = tester.getTopLeft(squares.at(1)).dy - origin.dy;
 
-    debugPrint('[0.2.28] 600×1200 phone: edge=${side.toStringAsFixed(2)} '
+    debugPrint('[0.2.72] 600×1200 phone: edge=${side.toStringAsFixed(2)} '
         '(shipped formula (600 - 30) / 2 = 285.0), first square at '
         '(${origin.dx.toStringAsFixed(1)},${origin.dy.toStringAsFixed(1)}), '
         'row step=${step.toStringAsFixed(1)}');
@@ -266,16 +289,24 @@ void main() {
     expect(side, 285.0);
     // …and the shipped shape: one square per row, flush with the left padding.
     expect(origin.dx, kListRowPadding);
-    expect((tester.getTopLeft(squares.at(1)).dy - origin.dy),
-        closeTo(285.0 + 38.0, 1.0),
-        reason: 'one square per row: the row step is the edge plus the 38-px '
-            'meta line, exactly as before the change');
+    // The row step is the edge plus the card's own meta block — 文件名 over
+    // 大小 时间 since 0.2.72 (it was a single 38-px line before). Measured, not
+    // hard-coded: that block is text, so its height follows the font.
+    final double metaBox = tester
+        .getSize(find
+            .ancestor(of: _firstTimeText(), matching: find.byType(Padding))
+            .first)
+        .height;
+    expect(tester.getTopLeft(squares.at(1)).dy - origin.dy,
+        closeTo(285.0 + metaBox, 1.0),
+        reason: 'one square per row: the row step is the edge plus the card\'s '
+            'meta block');
     // The meta line is now the **card's** width, so the time ends on the card's
     // trailing edge — 300.0 here (15 + 285), where it used to end on the row's
     // trailing padding (585.0) with a card-sized hole in between (0.2.59).
     final RenderParagraph time = tester.renderObject<RenderParagraph>(
         _firstTimeText());
-    debugPrint('[0.2.28] 600×1200 meta line: time '
+    debugPrint('[0.2.72] 600×1200 meta line: time '
         '${tester.getSize(_firstTimeText()).width.toStringAsFixed(1)} wide, '
         'starts at ${tester.getTopLeft(_firstTimeText()).dx.toStringAsFixed(1)}, '
         'right edge ${tester.getTopRight(_firstTimeText()).dx.toStringAsFixed(1)}');
@@ -287,8 +318,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-      '320 wide: still 2 columns of 145, no overflow, time whole',
+  testWidgets('320 wide: still 2 columns of 145, no overflow, time whole',
       (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(320, 800));
     await _openWall(tester, _backend(images: 4, videos: 0, documents: 0));
@@ -296,16 +326,24 @@ void main() {
     final double side = tester.getSize(_wallSquares().first).width;
     final Offset origin = tester.getTopLeft(_wallSquares().first);
     final double step = tester.getTopLeft(_wallSquares().at(1)).dy - origin.dy;
-    debugPrint('[0.2.28] 320: edge=${side.toStringAsFixed(2)} '
+    debugPrint('[0.2.72] 320: edge=${side.toStringAsFixed(2)} '
         '(shipped formula (320 - 30) / 2 = 145.0), first square at '
         '(${origin.dx.toStringAsFixed(1)},${origin.dy.toStringAsFixed(1)}), '
         'row step=${step.toStringAsFixed(1)}');
     expect(side, (320 - kListRowPadding * 2) / 2);
     expect(side, 145.0);
-    // The pre-0.2.28 numbers, to the pixel: (15,140) and a 145 + 38 row step.
+    // The pre-0.2.28 numbers, to the pixel: flush with the left padding and a
+    // 145 + 38 row step. (The **vertical** origin is no longer asserted: since
+    // 0.2.72 the wall sits under the pane's segment chips, which is a layout
+    // this test has no business pinning.)
     expect(origin.dx, kListRowPadding);
-    expect(origin.dy, 140.0);
-    expect(step, closeTo(145.0 + 38.0, 1.0));
+    // Edge + the card's meta block (two lines since 0.2.72) — measured.
+    final double metaBox = tester
+        .getSize(find
+            .ancestor(of: _firstTimeText(), matching: find.byType(Padding))
+            .first)
+        .height;
+    expect(step, closeTo(145.0 + metaBox, 1.0));
 
     final RenderParagraph time =
         tester.renderObject<RenderParagraph>(_firstTimeText());
@@ -326,44 +364,41 @@ void main() {
 
   // ── 4. a big wall scrolls to the end, last card complete ─────────────────
 
-  testWidgets('25 files on 1400: the last card is fully visible after scrolling',
+  testWidgets('40 files on 1400: the last card is fully visible after scrolling',
       (WidgetTester tester) async {
     useSurfaceSize(tester, _desktop);
-    // 40 files = 6 columns × 7 rows ⇒ a wall taller than the 1000-px window, so
-    // the last row really is below the fold (with 25 the whole wall fits).
+    // 40 files = 4 columns × 10 rows ⇒ a wall taller than the ~940-px body, so
+    // the last row really is below the fold.
     await _openWall(tester, _backend(images: 40, videos: 0, documents: 0));
 
     // The newest file is first (`buildConversationFiles` orders newest first),
     // so the **oldest** image — photo-0.png — is the last card of 图片.
     final Finder last = find.descendant(
-      of: find.byType(DeviceProfilePage),
+      of: find.byType(DeviceMediaWall),
       matching: find.byWidgetPredicate(
         (Widget w) => w is FileThumbnail && w.fileName == 'photo-0.png',
       ),
     );
     expect(last, findsNothing, reason: 'it starts below the fold');
 
-    final Finder wall = find.descendant(
-      of: find.byType(DeviceProfilePage),
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(last, 400, scrollable: wall);
+    await tester.scrollUntilVisible(last, 400,
+        scrollable: _wallScrollable());
     await tester.pumpAndSettle();
 
     final Rect card = tester.getRect(last);
-    final Rect viewport = tester.getRect(wall.first);
-    debugPrint('[0.2.28] 25 files @1400: last card '
+    final Rect viewport = tester.getRect(_wallScrollable().first);
+    debugPrint('[0.2.72] 40 files @1400: last card '
         '${card.width.toStringAsFixed(1)}×${card.height.toStringAsFixed(1)} '
         'at y ${card.top.toStringAsFixed(1)}..${card.bottom.toStringAsFixed(1)}, '
         'viewport bottom ${viewport.bottom.toStringAsFixed(1)}');
 
     expect(card.bottom, lessThanOrEqualTo(viewport.bottom),
         reason: 'the last row must not be clipped by a wrong aspect ratio');
-    expect(card.height, greaterThanOrEqualTo(_wallColumnsEdge(tester)));
+    expect(card.height, greaterThanOrEqualTo(_wallEdge(tester)));
     expect(tester.takeException(), isNull);
   });
 }
 
 /// The edge of the squares currently on screen (helper for the last assertion).
-double _wallColumnsEdge(WidgetTester tester) =>
+double _wallEdge(WidgetTester tester) =>
     tester.getSize(_wallSquares().first).width;

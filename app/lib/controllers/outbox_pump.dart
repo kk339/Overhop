@@ -313,6 +313,10 @@ class OutboxPump {
       // create nor destroy a `pending` outgoing row, so it is irrelevant here by
       // the same rule as a status change of an incoming message.
       MessageFilesAppended() => false,
+      // A thread was archived or restored. That decides which rows the lists
+      // draw, never whether an outgoing row is `pending`, so the scan timer has
+      // nothing to re-decide.
+      ConversationsChanged() => false,
     };
     if (!relevant) {
       return;

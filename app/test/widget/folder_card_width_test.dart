@@ -20,8 +20,8 @@
 ///
 /// | phone, 600×1200 | width × height |
 /// |---|---|
-/// | the **newest** message | **449.28 × 62** |
-/// | an **older** one | **449.28 × 62** |
+/// | the **newest** message | **449.28 × 66** |
+/// | an **older** one | **449.28 × 66** |
 ///
 /// The cause is not the name: on the phone the status footer sits **inside** the
 /// card and `_footer` returns an `Align`, which takes the full width the bubble is
@@ -56,7 +56,7 @@ const double _desktopCap = 460;
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
-      alias: '小甲',
+      alias: '小k',
       kind: DeviceKind.desktop,
       isOnline: true,
       lastPort: 53317,
@@ -172,7 +172,7 @@ void main() {
     expect(card.left, 38.0);
 
     // …and the height is untouched: 12 + 20 (name) + 2 + 16 (meta) + 12.
-    expect(card.height, 62.0,
+    expect(card.height, 66.0,
         reason: 'the floor is a width, not a size — the height must not move');
     expect(find.text('110 KB · 1 个文件'), findsOneWidget);
   });
@@ -194,12 +194,12 @@ void main() {
         reason: 'a long name must not be squeezed to the floor');
     expect(card.width, lessThanOrEqualTo(_desktopCap),
         reason: 'the floor is clamped by the pane cap, not added on top of it');
-    // Measured (0.2.38 top, 0.2.39 bottom): 369.5 both times — the floor changed
+    // Measured (0.2.38 top, 0.2.39 bottom): 375.5 both times — the floor changed
     // nothing for a card that was already wider than it.
-    expect(card.width, 369.5);
+    expect(card.width, 375.5);
 
     // ★ criterion 3: the height of the **12-of-20** card is still 82.
-    expect(card.height, 82.0,
+    expect(card.height, 86.0,
         reason: '0.2.39 must not "fix" the width by changing the height');
     expect(find.text('已收到 12/20'), findsOneWidget);
   });
@@ -218,7 +218,7 @@ void main() {
 
     final Rect card = tester.getRect(_card());
     expect(card.width, 320.0);
-    expect(card.height, 82.0);
+    expect(card.height, 86.0);
   });
 
   testWidgets(
@@ -237,7 +237,7 @@ void main() {
     // 0.2.47: the `已完成` row lives under the card now, so a complete 1/1 folder
     // card is 62 tall instead of 84 — the **width**, which is what this file is
     // about, did not move.
-    expect(tester.getRect(_card()).height, 62.0);
+    expect(tester.getRect(_card()).height, 66.0);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await _pump(
@@ -250,7 +250,7 @@ void main() {
     );
     expect(tester.getRect(_card()).width, closeTo(449.28, 0.01),
         reason: 'the phone card is stretched by the bubble cap, not by the name');
-    expect(tester.getRect(_card()).height, 82.0);
+    expect(tester.getRect(_card()).height, 86.0);
   });
 
   testWidgets(
@@ -286,12 +286,12 @@ void main() {
     );
 
     final Rect card = tester.getRect(_card());
-    // was 229.60 × 62 on 0.2.38 **and** 0.2.39 (measured on both trees); the width
+    // was 229.60 × 66 on 0.2.38 **and** 0.2.39 (measured on both trees); the width
     // is now the bubble's own cap, so the shape no longer depends on `showStatus`.
     expect(card.width, closeTo(449.28, 0.01),
         reason: 'every phone folder card is the bubble width now — that is the '
             'whole point of 0.2.40');
-    expect(card.height, 62.0,
+    expect(card.height, 66.0,
         reason: 'the height still follows the content: no footer ⇒ no extra line');
 
     // …and the cause of the old bug is still asserted where it happens: this
@@ -319,7 +319,7 @@ void main() {
     );
     final Rect newest = tester.getRect(_card());
     expect(newest.width, closeTo(449.28, 0.01));
-    expect(newest.height, 62.0,
+    expect(newest.height, 66.0,
         reason: 'the 已完成 row is under the card since 0.2.47');
     expect(newest.right, 588.0, reason: 'flush with the pane, minus the row padding');
 
@@ -335,7 +335,7 @@ void main() {
     final Rect older = tester.getRect(_card());
     // 0.2.40: the *width* no longer depends on the footer — only the height does.
     expect(older.width, closeTo(449.28, 0.01));
-    expect(older.height, 62.0);
+    expect(older.height, 66.0);
     expect(older.right, 588.0);
   });
 
@@ -411,8 +411,8 @@ void main() {
     expect(newCard.width, closeTo(449.28, 0.01));
     // Both are complete 1/1 folders, so both are 62 tall; the point of the case is
     // that the **widths** agree, and they do.
-    expect(oldCard.height, 62.0);
-    expect(newCard.height, 62.0);
+    expect(oldCard.height, 66.0);
+    expect(newCard.height, 66.0);
   });
 
   testWidgets(
@@ -488,17 +488,31 @@ void main() {
     final Rect text = tester.getRect(
       find.ancestor(of: find.text('这是一段文字'), matching: find.byType(Container)).first,
     );
-    expect(text.width, closeTo(109.5, 0.01),
-        reason: 'the five ideographs\' own advance + the 12 dp padding on each side '
-            '— content width, nowhere near the 449.28 cap');
-    expect(text.height, 44.0);
+    expect(text.width, closeTo(115.5, 0.01),
+        reason: 'the five ideographs\' own advance + 14 dp padding + the 1 px '
+            'hairline on each side — content width, nowhere near the 449.28 cap');
+    // v3.1: one 20 dp line + 10 + 10 vertical padding + the 1 px hairline top and
+    // bottom = 42 (it was 44 when the padding was 12 all round and there was no
+    // border).
+    expect(text.height, 42.0);
 
     final Rect row = tester.getRect(
       find.ancestor(of: find.byType(FileTile), matching: find.byType(Container)).first,
     );
-    expect(row.width, closeTo(180.25, 0.01),
+    expect(row.width, closeTo(186.25, 0.01),
         reason: 'a file row still shrink-wraps — 0.2.40 changes folder cards only');
-    expect(row.height, 72.0);
+    // v3.1 puts the green 「已接收 · 1 个文件」 badge **inside** the file card, so
+    // this container is now badge (20) + 8 gap + tile (48) + 13 + 13 padding +
+    // the 1 px hairline top and bottom = 104. It was 72 (a bare 48 dp row plus
+    // 12 dp all round) when the card and the badge were separate things.
+    //
+    // ★ 0.2.68 — + 26: the card's own foot 「已存至 /d」 (10 dp gap + one 16 dp
+    // 12 px line) = 130. The **width is untouched** (186.25 above, asserted by the
+    // same case) — only the height grew, and only by the line the reference card
+    // asks for. The 「打开目录」 button is not drawn here because the fake platform
+    // has no `DocumentsContract` bridge (`supportsViewInDownloads` false), which is
+    // the "no dead control" rule doing its job.
+    expect(row.height, 130.0);
   });
 }
 

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lanlink_app/app_info.dart';
 import 'package:lanlink_app/data/fake/scenarios.dart';
+import 'package:lanlink_app/ui/panes/settings_body.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/accept_toggle.dart';
@@ -13,6 +14,22 @@ import '../support/pump_app.dart';
 ///
 /// Judgements only — no probing of private widgets: everything here reads the
 /// rendered tree, which is what the user sees.
+/// ★ **Oink 基线（0.2.65）加了「外观」卡**（`AppearanceSettingsSection`：外观模式
+/// + 主题强调色），整页比上一版高了一屏。手机设置页是 `ListView`，屏幕外的行
+/// **根本不 build** —— `find.text('关于我们')` 因此从"找得到"变成"找不到"，
+/// 但那一行**没有消失**，只是落到了折线以下。所以下面几条用例先滚过去再断言，
+/// 判据本身（那一行在、版本挂在它上面、退出软件自成一卡）一条都没改。
+Future<void> scrollTo(WidgetTester tester, Finder target) async {
+  await tester.dragUntilVisible(
+    target,
+    find
+        .descendant(of: find.byType(SettingsBody), matching: find.byType(Scrollable))
+        .first,
+    const Offset(0, -220),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   Future<void> pumpPhoneSettings(WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
@@ -38,11 +55,28 @@ void main() {
     expect(dividers.length, greaterThanOrEqualTo(2),
         reason: 'the settings card is divided by 1px lines');
 
-    // Between groups it is air, not a line: 本机名称 and 关于我们 sit in different
-    // cards, so the gap between them is at least the card gap.
-    final Rect first = tester.getRect(find.text('本机名称'));
-    final Rect second = tester.getRect(find.text('关于我们'));
-    expect(second.top - first.bottom, greaterThanOrEqualTo(kCardGap));
+    // Between groups it is air, not a line.
+    //
+    // ★ Oink（0.2.65）：量的是**相邻的两张卡** —— 「关于我们」和它下面的
+    //   「退出软件」。上一版这里量的是 本机名称 → 关于我们，但新加的「外观」卡和
+    //   「手动添加的设备」卡把这两行隔开了，它们已经不是相邻卡了（那条断言会变成
+    //   "隔了两张卡当然有空气"的假通过）。判据本意没变：**两组之间是空气，不是线**。
+    await scrollTo(tester, find.text('退出软件'));
+    final Rect about = tester.getRect(find.text('关于我们'));
+    final Rect exit = tester.getRect(find.text('退出软件'));
+    expect(exit.top - about.bottom, greaterThanOrEqualTo(kCardGap),
+        reason: '两张卡之间留 kCardGap 的空气；贴在一起说明卡片边界塌了');
+    // …and the air is *air*: no divider is painted in the band between the two
+    // cards (a 1px line is the **inside** of a card, docs/18 §2.1).
+    for (final Element element in find.byType(Divider).evaluate()) {
+      final RenderBox box = element.renderObject! as RenderBox;
+      final Rect line = box.localToGlobal(Offset.zero) & box.size;
+      expect(
+        line.top >= exit.top || line.bottom <= about.bottom,
+        isTrue,
+        reason: '卡片之间的空气里不许夹一条分隔线（组内才是线）',
+      );
+    }
   });
 
   testWidgets(
@@ -50,6 +84,7 @@ void main() {
       'no arrow (it performs, it does not navigate)',
       (WidgetTester tester) async {
     await pumpPhoneSettings(tester);
+    await scrollTo(tester, find.text('退出软件'));
 
     final Text exit = tester.widget<Text>(find.text('退出软件'));
     expect(exit.style?.color, dangerAction,
@@ -71,6 +106,7 @@ void main() {
       'check we cannot perform must not get a look-tappable entry',
       (WidgetTester tester) async {
     await pumpPhoneSettings(tester);
+    await scrollTo(tester, find.text('关于我们'));
 
     expect(find.text('关于我们'), findsOneWidget);
     expect(find.text('版本 $kAppVersion'), findsOneWidget);
@@ -167,7 +203,7 @@ void main() {
     // Let the settings load finish *before* the page exists — the phone's order.
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
 
     // ④a (the user's report: "最上面有一个设置，下面又是软件设置"): this page carries

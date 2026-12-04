@@ -1,11 +1,17 @@
-/// Widget tests for the 「关于」 page (M5 §F).
+/// Widget tests for the 「关于」 content (M5 §F).
 ///
-/// The entry lives in the settings module on **both** layouts since 0.2.24: the
-/// phone's `_phoneBody` always had the 关于 row (version beside the `›`), and the
-/// desktop's `_desktopBody` now has the same row through the same `_navRow`.
-/// Before that the desktop had none, and the page was unreachable there — see the
-/// last test's comment for how the old assertion hid it. The version shown is the
-/// single code constant [kAppVersion] (guard-tested against `pubspec.yaml`).
+/// **Two hosts since 0.2.74, and both are covered here.** The phone keeps the
+/// full page (`AboutPage`: `Scaffold` + `AppBar` + `AboutBody`), reached from the
+/// phone settings' 「关于我们」 row. The desktop no longer pushes a page — it
+/// renders the very same `AboutBody` in the **right pane of 设置**, reached from
+/// the middle column's third card 「关于」 (a pushed page covered all three
+/// columns, which the user rejected). Every content assertion is therefore
+/// scoped to the host under test, and the shared ones live in
+/// `expectAboutContent`.
+///
+/// Before 0.2.24 the desktop had no About entry at all: an earlier assertion
+/// used `find.text('关于')` (an exact match that could never see the
+/// 「关于我们」 row), so it stayed green while the page was unreachable.
 ///
 /// **0.2.21 changed the page's shape**, so the assertions below changed with it —
 /// and the change is the point, not a re-point to a weaker check:
@@ -63,11 +69,9 @@ const List<String> _infoLabels = <String>['数据去向', '接收位置', '局�
 /// 「接收位置」, so the value has to answer "where does the file land" — and it must
 /// be the same path `HelpPage` ④ gives. (It used to stop at `…\lanlink`, one level
 /// short: two pages, two answers for one fact.)
-const String _receiveLocation =
-    'Windows：%LOCALAPPDATA%\\lanlink\\received\n'
+const String _receiveLocation = 'Windows：%LOCALAPPDATA%\\lanlink\\received\n'
     '手机：Download/lanlink\n'
     '可在「设置」中修改';
-
 
 /// The tappable rows of the 其他 group.
 const List<String> _navTitles = <String>['使用帮助', '开源许可', '隐私说明'];
@@ -175,7 +179,6 @@ void main() {
     expect(inAbout(find.textContaining('自有帧格式')), findsNothing,
         reason: 'implementation vocabulary stays in docs/13');
 
-
     // 4) The 其他 group: three rows, each tappable, each with a ›.
     for (final String title in _navTitles) {
       final Finder row = inAbout(find.text(title));
@@ -215,7 +218,8 @@ void main() {
         reason: 'the steps are one tap away, on their own page');
   });
 
-  testWidgets('F: 隐私说明 opens a dialog and says 「不经过任何服务器」 — the '
+  testWidgets(
+      'F: 隐私说明 opens a dialog and says 「不经过任何服务器」 — the '
       'claim is not softened into marketing', (WidgetTester tester) async {
     await openAbout(tester);
 
@@ -250,7 +254,8 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  testWidgets('F: 开源许可 opens Flutter\'s own licence page (no crash, no new '
+  testWidgets(
+      'F: 开源许可 opens Flutter\'s own licence page (no crash, no new '
       'dependency)', (WidgetTester tester) async {
     await openAbout(tester);
 
@@ -266,7 +271,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('F: the About page survives a 320dp-wide phone — the long 数据去向 '
+  testWidgets(
+      'F: the About page survives a 320dp-wide phone — the long 数据去向 '
       'value wraps instead of overflowing', (WidgetTester tester) async {
     // 320 is the narrowest phone the layout host resolves to; the page is text in
     // a row (label 80 + gap 12 + value), so the failure mode here is a horizontal
@@ -315,36 +321,168 @@ void main() {
         reason: '接收位置 stays at seven lines in the square-glyph test font');
   });
 
-  testWidgets(
-      'F: a DESKTOP settings page HAS 关于我们 (with the version) and opens '
-      'AboutPage — and still has none of the phone-only rows',
-      (WidgetTester tester) async {
-    // ── what this test used to be ────────────────────────────────────────────
+  /// Everything the About body must show, asserted once against a **scope**
+  /// (the phone's page or the desktop right pane) — the same content has to be
+  /// in both hosts, so the assertions are written once and pointed twice.
+  ///
+  /// The two navigation rows are really tapped here; the tap can push a page or
+  /// open a dialog, so this is `async` and each step re-pumps.
+  Future<void> expectAboutContent(
+    WidgetTester tester,
+    Finder scope, {
+    required String where,
+  }) async {
+    Finder inBody(Finder matching) =>
+        find.descendant(of: scope, matching: matching);
+
+    // 1) Identity block: name + version, and the version is the code constant.
+    expect(inBody(find.text(kAppName)), findsWidgets, reason: where);
+    expect(inBody(find.text('版本 $kAppVersion')), findsOneWidget, reason: where);
+    expect(inBody(find.text(AboutBody.slogan)), findsOneWidget, reason: where);
+
+    // 2) ★ The icon is the REAL artwork, not `Icons.swap_horiz` in a circle.
+    final Finder mark = inBody(find.byType(Image));
+    expect(mark, findsOneWidget, reason: '$where: one icon, the app mark');
+    expect(
+      tester.widget<Image>(mark).image,
+      isA<AssetImage>().having(
+        (AssetImage image) => image.assetName,
+        'assetName',
+        kBrandMarkAssetHiRes,
+      ),
+      reason: where,
+    );
+    expect(tester.getSize(mark), const Size(64, 64), reason: where);
+    expect(inBody(find.byIcon(Icons.swap_horiz)), findsNothing, reason: where);
+
+    // …and it really decodes (a missing / unpublished file throws here).
+    await settleImages(tester);
+    expect(tester.getSize(inBody(find.byType(Image))), const Size(64, 64),
+        reason: '$where: the decoded mark occupies the 64dp slot');
+
+    // 3) The 信息 group is present — and its rows are NOT tappable.
+    for (final String label in _infoLabels) {
+      final Finder row = inBody(find.text(label));
+      expect(row, findsOneWidget, reason: '$where: 信息 row 「$label」');
+      expect(
+        find.ancestor(of: row, matching: find.byType(ListTile)),
+        findsNothing,
+        reason: '$where: 「$label」 is read-only, so it must not look tappable',
+      );
+    }
+    expect(inBody(find.text('49494')), findsOneWidget, reason: where);
+    expect(inBody(find.text('只在你与对端设备之间，不经任何服务器')), findsOneWidget,
+        reason: where);
+    expect(inBody(find.text(_receiveLocation)), findsOneWidget,
+        reason: '$where: 接收位置 names both platforms and where to change it');
+
+    // ★ The developer-facing row stays gone (「关于页的协议写那么多吗」).
+    expect(inBody(find.text('传输协议')), findsNothing, reason: where);
+    expect(inBody(find.textContaining('自有帧格式')), findsNothing, reason: where);
+
+    // 4) The 其他 group: three rows, each tappable, each with a ›.
+    for (final String title in _navTitles) {
+      final Finder row = inBody(find.text(title));
+      expect(row, findsOneWidget, reason: '$where: 其他 row 「$title」');
+      expect(
+        find.ancestor(of: row, matching: find.byType(ListTile)),
+        findsOneWidget,
+        reason: '$where: 「$title」 does something, so it is a tile',
+      );
+      expect(
+        find.descendant(
+          of: find.ancestor(of: row, matching: find.byType(ListTile)),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsOneWidget,
+        reason: '$where: 「$title」 advertises its action with a ›',
+      );
+    }
+
+    // 5) ★ The six 使用简介 steps are GONE from this page.
+    expect(inBody(find.text('使用简介')), findsNothing, reason: where);
+    for (final String title in _stepTitles) {
+      expect(inBody(find.text(title)), findsNothing,
+          reason: '$where: 「$title」 belongs to 使用帮助, not 关于');
+    }
+
+    // 6) The footer.
+    expect(inBody(find.text('© 2026 lanlink')), findsOneWidget, reason: where);
+
+    // 7) …and each 其他 row really does its thing — from **this** host, i.e. the
+    //    `BuildContext` the body is mounted in is a working one.
     //
-    // It was named 「a DESKTOP settings page has no 关于 row (desktop unchanged)」
-    // and asserted `find.text('关于')`. The row is labelled 「关于我们」, and
-    // `find.text` is an **exact** match, so the assertion could never fail for
-    // the reason the name claimed — it stayed green while the desktop had no
-    // About entry at all (`_desktopBody` stopped after 接收模式), which is how
-    // "the desktop already has an About page" got assumed for several releases.
-    // 0.2.24 gives the desktop the entry; this test now names that behaviour and
-    // keeps a real check in the other direction (the phone-only rows are still
-    // absent), instead of being deleted.
+    // The dialog comes first (it closes itself), then the licence page (popped
+    // here), then 使用帮助 **last**: it leaves a page on the stack, so nothing
+    // below may need the body again.
+    final NavigatorState navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+
+    await tester.ensureVisible(inBody(find.text('隐私说明')));
+    await tester.pumpAndSettle();
+    await tester.tap(inBody(find.text('隐私说明')));
+    await tester.pumpAndSettle();
+    final Finder dialog = find.byType(AlertDialog);
+    expect(dialog, findsOneWidget, reason: '$where: a dialog, not a page');
+    expect(
+      find.descendant(of: dialog, matching: find.textContaining('不经过任何服务器')),
+      findsOneWidget,
+      reason: '$where: the one verifiable privacy claim',
+    );
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing, reason: where);
+
+    await tester.ensureVisible(inBody(find.text('开源许可')));
+    await tester.pumpAndSettle();
+    await tester.tap(inBody(find.text('开源许可')));
+    // NOT `pumpAndSettle`: the licence page streams a list in and may keep a
+    // progress indicator spinning, which never settles.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(LicensePage), findsOneWidget, reason: where);
+    expect(tester.takeException(), isNull, reason: where);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(LicensePage), findsNothing, reason: where);
+
+    await tester.ensureVisible(inBody(find.text('使用帮助')));
+    await tester.pumpAndSettle();
+    await tester.tap(inBody(find.text('使用帮助')));
+    await tester.pumpAndSettle();
+    expect(find.byType(HelpPage), findsOneWidget,
+        reason: '$where: 使用帮助 opens the page the steps moved to');
+    expect(find.text(_stepTitles.first), findsOneWidget, reason: where);
+  }
+
+  testWidgets(
+      'F: a DESKTOP settings page reaches 关于 from the middle column\'s third '
+      'card, and the right pane renders the body in place — no full-page push',
+      (WidgetTester tester) async {
+    // ── what this test is about (0.2.74) ─────────────────────────────────────
+    //
+    // 0.2.24 gave the desktop a 「关于我们」 row at the bottom of 传输与网络 that
+    // `push`ed `AboutPage` over the shell. That is exactly the shape the user
+    // rejected (「直接把三栏全部盖住实在是有点奇怪」): 关于 is a destination, so it
+    // became the middle column's **third card** and the detail column renders
+    // the same body in place. The assertions below therefore check the real
+    // walk — 设置 → 「关于」 card → content — and that **no page was pushed**,
+    // while keeping every content assertion the phone test makes.
+    //
+    // The 0.2.24 test this replaces also existed because an earlier version
+    // asserted `find.text('关于')` (an exact match that could never fail for
+    // the 「关于我们」 row), so the page stayed unreachable for several releases.
+    // Naming the card by its **key** is the fix for that class of mistake.
     final FakeBackend backend = FakeBackend();
     addTearDown(backend.dispose);
     // `mobile` defaults to false → desktop.
     //
-    // ★ 0.2.58 — the window is **stated** here instead of inherited from the test
-    // binding's 800×600 default, and the reason is a layout fact, not a courtesy:
-    // 设置 gained a 「本机信息」 card at the top (one `ListTile` + the card gap), and
-    // the desktop body is a `ListView` that does not build what is below its
-    // viewport — at exactly 600 tall, 「关于我们」 fell one row past the fold and
-    // stopped existing as a widget. The page scrolling is not a defect (the Windows
-    // runner's own minimum is 784×480, where this page already scrolled), so the
-    // judgement is kept and the surface is made big enough to contain what it
-    // reads: nothing below is weakened — the row is still required to be there,
-    // to carry the version, and to really open `AboutPage`.
-    useSurfaceSize(tester, const Size(800, 900));
+    // ★ 0.2.58 — the window is **stated** here instead of inherited from the
+    // test binding's 800×600 default: the settings detail is a scroll view, and
+    // 1. the entry column must have room for three cards. Widening to 1400 also
+    //    guarantees `ShellLayout.wide` (the rail + both panes), i.e. the layout a
+    //    desktop user actually gets.
+    useSurfaceSize(tester, const Size(1400, 1000));
 
     await pumpShell(
       tester,
@@ -354,24 +492,12 @@ void main() {
     );
     expect(find.text('本机名称'), findsOneWidget); // the desktop settings intact
 
-    // 1) ★ The entry exists, carries the single-sourced version, and is a
-    //    *tappable* row (a `ListTile` with a `›`) — not a static label.
-    final Finder aboutRow = find.text('关于我们');
-    expect(aboutRow, findsOneWidget,
-        reason: 'the desktop must have the same 关于 entry the phone has');
-    expect(find.text('版本 $kAppVersion'), findsOneWidget,
-        reason: 'the version rides on that row (kAppVersion, no second copy)');
-    final Finder aboutTile =
-        find.ancestor(of: aboutRow, matching: find.byType(ListTile));
-    expect(aboutTile, findsOneWidget, reason: 'it opens a page, so it is a tile');
-    expect(
-      find.descendant(of: aboutTile, matching: find.byIcon(Icons.chevron_right)),
-      findsOneWidget,
-      reason: 'the › is what advertises the action',
-    );
+    // 1) The transfer card's rows are unchanged …
+    expect(find.text('更改位置'), findsOneWidget,
+        reason: 'desktop save directory stays editable');
 
-    // 2) The phone-only rows must still be **absent** here — this is the half
-    //    that keeps the two layouts from collapsing into one.
+    // 2) …and the phone-only rows are still **absent** — this is the half that
+    //    keeps the two layouts from collapsing into one.
     expect(find.text('软件设置'), findsNothing,
         reason: 'the big in-body title is the phone page head');
     expect(find.text('退出软件'), findsNothing,
@@ -379,20 +505,57 @@ void main() {
     expect(find.text('文件保存位置'), findsNothing,
         reason: 'the phone states the fixed 下载/lanlink destination; the '
             'desktop edits its own directory instead');
-    // …and the desktop keeps the row the phone deleted (0.2.23):
-    expect(find.text('更改位置'), findsOneWidget,
-        reason: 'desktop save directory stays editable');
 
-    // 3) …and it really opens the page.
-    await tester.tap(aboutRow);
-    await tester.pumpAndSettle();
-    expect(find.byType(AboutPage), findsOneWidget);
+    // 3) ★ The duplicate door is gone: 关于 is the middle column's card, so the
+    //    transfer card must not still carry a 「关于我们」 row.
+    expect(find.text('关于我们'), findsNothing,
+        reason: 'two doors to one destination is the shape 0.2.74 removed');
+
+    // 4) The third card exists, with the single-sourced version as its subtitle.
+    final Finder aboutCard =
+        find.byKey(const ValueKey<String>('settings-entry-about'));
+    expect(aboutCard, findsOneWidget,
+        reason: 'the middle column has a 关于 card — without it the desktop '
+            'cannot reach About at all');
+    expect(find.descendant(of: aboutCard, matching: find.text('关于')),
+        findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byType(AboutPage),
-        matching: find.text('版本 $kAppVersion'),
-      ),
+      find.descendant(of: aboutCard, matching: find.text('版本 $kAppVersion')),
       findsOneWidget,
+      reason: 'the version rides on the card (kAppVersion, no second copy)',
     );
+
+    // 5) ★ Tapping it switches the **right pane** — nothing is pushed.
+    await tester.tap(aboutCard);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AboutPage), findsNothing,
+        reason:
+            'no page may cover the three columns any more (the 0.2.74 fix)');
+
+    final Finder header =
+        find.byKey(const ValueKey<String>('settings-detail-header'));
+    expect(
+        find.descendant(of: header, matching: find.text('关于')), findsOneWidget,
+        reason: 'the right pane head names the selected card');
+    // ★ The head's second line is the **version**, not the slogan: the slogan is
+    // painted by the body 72 dp below, and 「版本 …」 is the one fact the head can
+    // add (the number a user reads off when reporting a problem). Asserted as a
+    // descendant of the header, so the body's own copy cannot satisfy it.
+    expect(find.descendant(of: header, matching: find.text('版本 $kAppVersion')),
+        findsOneWidget,
+        reason: 'the head states the installed version');
+    expect(find.descendant(of: header, matching: find.text(AboutBody.slogan)),
+        findsNothing,
+        reason: 'the slogan lives in the body, not twice 72 dp apart');
+
+    // 6) …and the body is the phone's body, verbatim, in that pane.
+    expect(find.byType(AboutBody), findsOneWidget);
+    await expectAboutContent(tester, find.byType(AboutBody),
+        where: 'desktop 设置 → 关于 card');
+
+    // 7) The body is really **inside** the right pane, not a page above it: the
+    //    rail is still mounted, so the window was never covered.
+    expect(find.byType(AboutPage), findsNothing);
   });
 }
