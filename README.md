@@ -14,6 +14,22 @@ A LAN file-transfer app for Windows and Android, built around long-lived per-dev
 
 ---
 
+## 界面
+
+<p align="center">
+  <img src="docs/screenshots/desktop-conversation.png" width="860" alt="桌面版：三栏会话">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/mobile-devices.png" width="240" alt="手机版：设备列表">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/desktop-settings.png" width="560" alt="桌面版：设置">
+</p>
+
+<sub>截图取自 0.2.75。演示用的设备名与消息内容是假数据，界面与真实版本一致。</sub>
+
+---
+
 ## 它是什么 / 不是什么
 
 | 是 | 不是 |
@@ -63,9 +79,12 @@ A LAN file-transfer app for Windows and Android, built around long-lived per-dev
 
 ## 下载即用
 
+> **直接下载**：[**→ 最新发行包（Releases）**](https://github.com/kk339/lanlink/releases/latest)
+> Android 装 `lanlink-x.y.z-android.apk`，Windows 解压 `lanlink-x.y.z-windows.zip` 后运行 `lanlink_app.exe`。
+
 ### Windows
 
-1. 将 `lanlink-电脑版-x.y.z-正式版.zip` 完整解压至任意目录。`lanlink_app.exe` 依赖同目录下的
+1. 将 `lanlink-x.y.z-windows.zip` 完整解压至任意目录。`lanlink_app.exe` 依赖同目录下的
    `data` 文件夹与若干 `.dll` 文件，不可单独取出该程序。
 2. 运行 `lanlink_app.exe`。
 3. 首次运行时可能出现两处系统提示，均可放行：
@@ -75,7 +94,7 @@ A LAN file-transfer app for Windows and Android, built around long-lived per-dev
 
 ### Android
 
-1. 安装 `lanlink-手机版-x.y.z-正式版.apk`。
+1. 安装 `lanlink-x.y.z-android.apk`。
 2. 系统提示「未知来源」时允许一次。非应用商店分发的安装包均需此步骤。
 
 两端处于同一 Wi-Fi 后即可互相发现。无法发现时，参见「常见问题」中的网络排查条目。
