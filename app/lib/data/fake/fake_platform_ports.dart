@@ -545,4 +545,11 @@ class FakePlatformPorts implements PlatformPorts {
 
   /// Holds the next [startDrag] until [gate] completes (0.2.45).
   void holdNextDragOut(Completer<void> gate) => _dragOutHold = gate;
+
+  /// Paths returned by [readClipboardFiles] in desktop Ctrl+V tests.
+  List<String> clipboardFiles = <String>[];
+
+  @override
+  Future<List<String>> readClipboardFiles() async =>
+      List<String>.of(clipboardFiles);
 }

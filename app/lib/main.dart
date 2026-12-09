@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'bootstrap/app_deps.dart';
 import 'bootstrap/create_deps.dart';
+import 'domain/models.dart';
+import 'ui/appearance.dart';
 import 'ui/fonts.dart';
 import 'ui/localization.dart';
 import 'ui/theme.dart';
@@ -21,6 +23,15 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     final AppDeps deps = await createAppDeps();
+    try {
+      final AppSettings initialSettings = await deps.platform.loadSettings();
+      AppearanceController.instance.hydrateFromWire(
+        themeMode: initialSettings.themeMode,
+        accent: initialSettings.accent,
+      );
+    } on Object {
+      // Fall back to default appearance if settings cannot be pre-read.
+    }
     runApp(LanlinkApp(deps: deps));
   } catch (error, stackTrace) {
     runApp(StartupErrorApp(error: error, stackTrace: stackTrace));

@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "clipboard_channel.h"
 #include "drag_out_channel.h"
 #include "thumbnail_channel.h"
 
@@ -34,6 +35,7 @@ bool FlutterWindow::OnCreate() {
   // source over `CF_HDROP`, copy-only. Handed the top-level window because
   // `DoDragDrop` needs one to own its modal loop.
   RegisterDragOutChannel(flutter_controller_->engine()->messenger(), GetHandle());
+  RegisterClipboardChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {

@@ -420,4 +420,9 @@ abstract interface class PlatformPorts {
   /// and a drop onto nothing ([DragOutEffect.none]) are **ordinary answers**, not
   /// exceptions.
   Future<DragOutEffect> startDrag(List<String> paths);
+
+  /// Reads file paths (or a materialized screenshot PNG) currently on the OS
+  /// clipboard, or returns an empty list when the clipboard holds plain text
+  /// or is unsupported on this platform.
+  Future<List<String>> readClipboardFiles();
 }

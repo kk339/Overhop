@@ -50,7 +50,8 @@ class SqliteSessionRepository implements SessionRepository {
         _clock = clock,
         _ids = ids,
         // Built over the *same* [db] and [ids] as the facade above.
-        _conversations = store.ConversationsDao(db, ids) {
+        _conversations = store.ConversationsDao(db, ids),
+        _messages = store.MessagesDao(db) {
     // One relay for the port's single event stream: the store's message events
     // on one side, this adapter's own conversation-level events
     // ([ConversationsChanged], which the store has no counterpart for) on the
@@ -63,6 +64,7 @@ class SqliteSessionRepository implements SessionRepository {
   final Clock _clock;
   final store.IdGenerator _ids;
   final store.ConversationsDao _conversations;
+  final store.MessagesDao _messages;
 
   /// The stream every listener shares (broadcast, like the store's own).
   final StreamController<RepoEvent> _events =
@@ -443,21 +445,9 @@ class SqliteSessionRepository implements SessionRepository {
     _store.close();
   }
 
-  /// The message with [messageId], scanned across conversations, or `null`.
-  ///
-  /// Only used on the just-created incoming path (the store's
-  /// `recordIncomingFile` returns the id but not the row); personal-tool data
-  /// volumes make the linear scan irrelevant.
-  store.MessageRecord? _findMessage(String messageId) {
-    for (final conversation in _store.conversations(includeArchived: true)) {
-      for (final message in _store.history(conversation.id)) {
-        if (message.id == messageId) {
-          return message;
-        }
-      }
-    }
-    return null;
-  }
+  /// The message with [messageId] via direct primary-key lookup, or `null`.
+  store.MessageRecord? _findMessage(String messageId) =>
+      _messages.byId(messageId);
 
   /// Normalises [fingerprint], collapsing `null` and an empty result to `null`.
   String? _normalize(String? fingerprint) {

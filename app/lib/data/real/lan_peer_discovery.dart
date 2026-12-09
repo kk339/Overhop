@@ -209,6 +209,8 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
     required int selfPort,
     required String alias,
     required Stream<DiscoveredPeer> registrations,
+    core.DeviceType deviceType = core.DeviceType.desktop,
+    String? deviceModel,
     String group = core.kMulticastGroup,
     int udpPort = core.kDefaultPort,
     InternetAddress? multicastInterface,
@@ -229,6 +231,8 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
         _selfPort = selfPort,
         _alias = alias,
         _registrations = registrations,
+        _deviceType = deviceType,
+        _deviceModel = deviceModel,
         _group = group,
         _udpPort = udpPort,
         _multicastInterface = multicastInterface,
@@ -254,6 +258,8 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
   final Clock _clock;
   final int _selfPort;
   final Stream<DiscoveredPeer> _registrations;
+  final core.DeviceType _deviceType;
+  final String? _deviceModel;
   final String _group;
   final int _udpPort;
 
@@ -1500,7 +1506,8 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
         alias: _alias,
         fingerprint: _certificate.fingerprint,
         port: _selfPort,
-        deviceType: core.DeviceType.desktop,
+        deviceType: _deviceType,
+        deviceModel: _deviceModel,
         protocol: core.ProtocolScheme.https,
         download: false,
         announce: true,

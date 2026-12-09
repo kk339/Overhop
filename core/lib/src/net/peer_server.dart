@@ -150,22 +150,25 @@ class PeerServer {
   /// be run. Production passes nothing and gets [DateTime.now].
   final DateTime Function() _now;
 
-  /// Name shown to peers.
-  final String alias;
+  /// Name shown to peers (mutable so live renames do not drop active uploads).
+  String alias;
 
   /// Certificate + private key; also the source of the fingerprint.
   final DeviceCertificate certificates;
 
   /// Directory received files are written to. Required only when
   /// [acceptUploads] is `true`; when it is `null` an upload is answered `500`.
-  final Directory? saveDirectory;
+  /// Mutable so changing the save path takes effect for new uploads without
+  /// killing in-flight transfers.
+  Directory? saveDirectory;
 
   /// Whether this device accepts incoming files and text.
   ///
   /// Defaults to `false` (deliberately stricter than the spike, which accepted
   /// unconditionally) so merely running discovery never opens a write path. When
-  /// `false`, `prepare` and `text` are answered `403 Forbidden`.
-  final bool acceptUploads;
+  /// `false`, `prepare` and `text` are answered `403 Forbidden`. Mutable so
+  /// toggling receive mode never kills an active upload.
+  bool acceptUploads;
 
   /// Maximum accepted file size in bytes; a larger declared file is answered
   /// `413 Payload Too Large`. Defaults to 10 GiB.

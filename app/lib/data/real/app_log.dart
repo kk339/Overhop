@@ -76,35 +76,66 @@ class AppLog {
     return AppLog._(sinks, opened);
   }
 
-  /// The tail of the write chain: **exactly one write is in flight at a time**.
-  ///
-  /// `IOSink.flush()` binds the sink to a stream, so a second `writeln` while a
-  /// flush is still outstanding throws `Bad state: StreamSink is bound to a
-  /// stream`. Startup logs many lines back-to-back (one per interface
-  /// candidate), so the writes are serialized here instead of fired
-  /// concurrently — that crash took the whole app down at `createAppDeps`.
+  static const int _kBatchFlushThreshold = 16;
+  static const Duration _kFlushInterval = Duration(milliseconds: 250);
+
+  /// The tail of the write chain: **exactly one flush is in flight at a time**.
   Future<void> _chain = Future<void>.value();
+  final List<String> _pending = <String>[];
+  Timer? _flushTimer;
+  bool _closed = false;
 
   /// Appends one timestamped [message] as a single line to every open sink.
   ///
-  /// **Synchronous, ordered and never throwing.** Callers are callbacks that
-  /// cannot await and cannot handle an exception: logging must never be able to
-  /// break the thing being logged, let alone stop start-up. The line is queued
-  /// on [_chain]; every failure on the way to disk is swallowed.
+  /// **Synchronous, ordered and never throwing.** Lines are coalesced in
+  /// memory and flushed in batches (at 16 lines, after 250 ms, or on [close])
+  /// so bursty logging never stalls the event loop with per-line disk flushes.
   void log(String message) {
+    if (_closed) {
+      return;
+    }
     try {
       final String line = '${DateTime.now().toIso8601String()}  $message';
-      _chain = _chain.then((_) => _writeAll(line)).catchError((Object _) {});
+      _pending.add(line);
+      if (_pending.length >= _kBatchFlushThreshold) {
+        _scheduleFlush(immediate: true);
+      } else {
+        _scheduleFlush(immediate: false);
+      }
     } on Object {
       // Diagnostics must never break the caller (see the doc above).
     }
   }
 
-  /// Writes [line] to every sink in turn, awaiting each flush.
-  Future<void> _writeAll(String line) async {
+  void _scheduleFlush({required bool immediate}) {
+    if (immediate) {
+      _flushTimer?.cancel();
+      _flushTimer = null;
+      _drainPending();
+      return;
+    }
+    _flushTimer ??= Timer(_kFlushInterval, () {
+      _flushTimer = null;
+      _drainPending();
+    });
+  }
+
+  void _drainPending() {
+    if (_pending.isEmpty) {
+      return;
+    }
+    final List<String> batch = List<String>.of(_pending);
+    _pending.clear();
+    _chain = _chain.then((_) => _writeBatch(batch)).catchError((Object _) {});
+  }
+
+  /// Writes [batch] to every sink in turn, awaiting one flush per batch.
+  Future<void> _writeBatch(List<String> batch) async {
     for (final IOSink sink in _sinks) {
       try {
-        sink.writeln(line);
+        for (final String line in batch) {
+          sink.writeln(line);
+        }
         await sink.flush().catchError((Object _) {});
       } on Object {
         // One broken destination must not cost us the others.
@@ -114,6 +145,10 @@ class AppLog {
 
   /// Waits for every queued write, then closes each file (never throwing).
   Future<void> close() async {
+    _closed = true;
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _drainPending();
     await _chain.catchError((Object _) {});
     for (final IOSink sink in _sinks) {
       try {

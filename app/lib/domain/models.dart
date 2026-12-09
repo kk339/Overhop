@@ -1128,6 +1128,8 @@ class AppSettings {
     this.acceptByDefault = true,
     this.receivedSubdirectory = kLanlinkDownloadsSubdirectory,
     this.manualPeers = const <ManualPeerTarget>[],
+    this.themeMode = 'system',
+    this.accent = 'blue',
   });
 
   /// This device's display name (applied to discovery + transfer service).
@@ -1183,6 +1185,13 @@ class AppSettings {
   /// document written before it existed — behaves exactly as before.
   final List<ManualPeerTarget> manualPeers;
 
+  /// Persisted theme mode wire name (`system` / `light` / `dark`).
+  final String themeMode;
+
+  /// Persisted brand accent preset wire name (`blue` / `pink` / `orange` /
+  /// `violet` / `amber`).
+  final String accent;
+
   /// Returns a copy with the given fields replaced.
   AppSettings copyWith({
     String? alias,
@@ -1190,6 +1199,8 @@ class AppSettings {
     bool? acceptByDefault,
     String? receivedSubdirectory,
     List<ManualPeerTarget>? manualPeers,
+    String? themeMode,
+    String? accent,
   }) =>
       AppSettings(
         alias: alias ?? this.alias,
@@ -1201,6 +1212,8 @@ class AppSettings {
         // legitimate edit (the user removes their last address), and an empty
         // list is not `null`, so it replaces the old one as intended.
         manualPeers: manualPeers ?? this.manualPeers,
+        themeMode: themeMode ?? this.themeMode,
+        accent: accent ?? this.accent,
       );
 
   @override
@@ -1210,15 +1223,26 @@ class AppSettings {
       other.saveDirectory == saveDirectory &&
       other.acceptByDefault == acceptByDefault &&
       other.receivedSubdirectory == receivedSubdirectory &&
-      _sameManualPeers(other.manualPeers, manualPeers);
+      _sameManualPeers(other.manualPeers, manualPeers) &&
+      other.themeMode == themeMode &&
+      other.accent == accent;
 
   @override
-  int get hashCode => Object.hash(alias, saveDirectory, acceptByDefault,
-      receivedSubdirectory, Object.hashAll(manualPeers));
+  int get hashCode => Object.hash(
+        alias,
+        saveDirectory,
+        acceptByDefault,
+        receivedSubdirectory,
+        Object.hashAll(manualPeers),
+        themeMode,
+        accent,
+      );
 
   @override
   String toString() => 'AppSettings($alias, $saveDirectory, '
       'acceptByDefault: $acceptByDefault, '
       'receivedSubdirectory: $receivedSubdirectory, '
-      'manualPeers: $manualPeers)';
+      'manualPeers: $manualPeers, '
+      'themeMode: $themeMode, '
+      'accent: $accent)';
 }

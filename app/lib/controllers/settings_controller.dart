@@ -185,6 +185,27 @@ class SettingsController extends ChangeNotifier {
     _succeed();
   }
 
+  /// Persists the active appearance (`themeMode` and/or `accent`).
+  Future<void> setAppearance({String? themeMode, String? accent}) async {
+    if (!ready) {
+      return;
+    }
+    final AppSettings next = _current.copyWith(
+      themeMode: themeMode,
+      accent: accent,
+    );
+    if (next == _current) {
+      return;
+    }
+    try {
+      await _persist(next);
+    } catch (error) {
+      _fail('保存外观设置失败：$error');
+      return;
+    }
+    _succeed();
+  }
+
   /// Dismisses the current error.
   void clearError() {
     _error = null;

@@ -487,6 +487,34 @@ class SystemPlatformPorts implements PlatformPorts {
   static const MethodChannel _dragOutChannel =
       MethodChannel('lanlink/drag_out');
 
+  static const MethodChannel _clipboardChannel =
+      MethodChannel('lanlink/clipboard');
+
+  @override
+  Future<List<String>> readClipboardFiles() async {
+    if (!Platform.isWindows) {
+      return const <String>[];
+    }
+    try {
+      final String tempDir =
+          '${Directory.systemTemp.path}${Platform.pathSeparator}lanlink-clipboard';
+      final List<Object?>? raw =
+          await _clipboardChannel.invokeListMethod<Object?>(
+        'readFilesOrImage',
+        <String, Object>{'tempDir': tempDir},
+      );
+      if (raw == null || raw.isEmpty) {
+        return const <String>[];
+      }
+      return <String>[
+        for (final Object? entry in raw)
+          if (entry is String && entry.isNotEmpty) entry,
+      ];
+    } on Object {
+      return const <String>[];
+    }
+  }
+
   @override
   Stream<FilePickProgress> get pickProgress => _androidPicker.progress;
 
@@ -713,6 +741,8 @@ class SystemPlatformPorts implements PlatformPorts {
         // its own by `listFromJson` instead of failing the whole load, so one bad
         // address can never cost the user their alias and save folder.
         manualPeers: ManualPeerTarget.listFromJson(decoded['manualPeers']),
+        themeMode: _parseWireString(decoded['themeMode'], fallback: 'system'),
+        accent: _parseWireString(decoded['accent'], fallback: 'blue'),
       );
 
       // The cached value the publish step reads must be in step with what was
@@ -820,8 +850,20 @@ class SystemPlatformPorts implements PlatformPorts {
         for (final ManualPeerTarget target in settings.manualPeers)
           if (target.isValid) target.toJson(),
       ],
+      'themeMode': settings.themeMode,
+      'accent': settings.accent,
     });
     await file.writeAsString(json, flush: true);
+  }
+
+  static String _parseWireString(Object? raw, {required String fallback}) {
+    if (raw is String) {
+      final String trimmed = raw.trim();
+      if (trimmed.isNotEmpty) {
+        return trimmed;
+      }
+    }
+    return fallback;
   }
 
   AppSettings _defaults() => AppSettings(

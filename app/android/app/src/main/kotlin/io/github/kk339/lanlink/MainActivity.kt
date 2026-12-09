@@ -33,6 +33,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * Hosts three channels:
@@ -777,42 +779,52 @@ class MainActivity : FlutterActivity() {
      * decoder, unreadable file, over [maxBytes]) is a quiet `null` so the UI keeps
      * its type icon — never a crash (M5 §C).
      */
+    private val thumbnailExecutor: ExecutorService = Executors.newFixedThreadPool(2)
+
     private fun videoThumbnail(path: String?, maxBytes: Int?, result: MethodChannel.Result) {
         if (path.isNullOrEmpty()) {
             result.success(null)
             return
         }
-        var retriever: MediaMetadataRetriever? = null
-        try {
-            if (!File(path).exists()) {
-                result.success(null)
-                return
-            }
-            retriever = MediaMetadataRetriever()
-            retriever.setDataSource(path)
-            val frame = extractFrame(retriever)
-            if (frame == null) {
-                result.success(null)
-                return
-            }
-            val scaled = scaleDown(frame, mediaThumbEdge)
-            val bytes =
-                ByteArrayOutputStream().use { out ->
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
-                    out.toByteArray()
-                }
-            if (scaled !== frame) {
-                scaled.recycle()
-            }
-            frame.recycle()
-            result.success(if (maxBytes != null && maxBytes > 0 && bytes.size > maxBytes) null else bytes)
-        } catch (error: Exception) {
-            result.success(null)
-        } finally {
+        thumbnailExecutor.execute {
+            var retriever: MediaMetadataRetriever? = null
+            var payload: ByteArray? = null
             try {
-                retriever?.release()
+                if (File(path).exists()) {
+                    retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(path)
+                    val frame = extractFrame(retriever)
+                    if (frame != null) {
+                        val scaled = scaleDown(frame, mediaThumbEdge)
+                        val bytes =
+                            ByteArrayOutputStream().use { out ->
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                                out.toByteArray()
+                            }
+                        if (scaled !== frame) {
+                            scaled.recycle()
+                        }
+                        frame.recycle()
+                        payload =
+                            if (maxBytes != null && maxBytes > 0 && bytes.size > maxBytes) {
+                                null
+                            } else {
+                                bytes
+                            }
+                    }
+                }
             } catch (_: Exception) {
-                // release() can throw if setDataSource never succeeded; ignore.
+                payload = null
+            } finally {
+                try {
+                    retriever?.release()
+                } catch (_: Exception) {
+                    // release() can throw if setDataSource never succeeded; ignore.
+                }
+            }
+            val finalPayload = payload
+            runOnUiThread {
+                result.success(finalPayload)
             }
         }
     }

@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 // NOTE: this file is deliberately ASCII-only. MSVC without /utf-8 reads source
@@ -165,19 +167,24 @@ void RegisterThumbnailChannel(flutter::BinaryMessenger* messenger) {
             size = *as_int;
           }
         }
-        // The engine already initialised COM on this thread; tolerate the
-        // "already initialised with a different mode" result.
-        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-
-        // Runs on the platform thread: a cold thumbnail for a large video can
-        // take a moment. The Dart side caches per path, so this happens once per
-        // file; a hitch here shows up as a single dropped frame, never a stall.
-        std::vector<uint8_t> bytes = ExtractFrame(Utf8ToWide(*path), size);
-        if (bytes.empty()) {
-          // Not an error: the UI falls back to the type icon on null.
-          result->Success(flutter::EncodableValue());
-          return;
-        }
-        result->Success(flutter::EncodableValue(bytes));
+        const std::wstring wide_path = Utf8ToWide(*path);
+        // Offload shell thumbnail + WIC PNG encoding to a dedicated worker
+        // thread with its own STA COM apartment so scrolling video lists never
+        // blocks the UI/platform thread.
+        std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>
+            shared_result(result.release());
+        std::thread([wide_path, size, shared_result]() {
+          const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+          const bool should_uninit = SUCCEEDED(hr);
+          std::vector<uint8_t> bytes = ExtractFrame(wide_path, size);
+          if (should_uninit) {
+            CoUninitialize();
+          }
+          if (bytes.empty()) {
+            shared_result->Success(flutter::EncodableValue());
+            return;
+          }
+          shared_result->Success(flutter::EncodableValue(bytes));
+        }).detach();
       });
 }

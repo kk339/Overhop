@@ -209,14 +209,16 @@ class LanTransferService implements TransferService {
 
   @override
   Future<void> setAccepting(bool value) async {
-    if (_server == null) {
-      _accepting = value;
-      return;
-    }
     if (value == _accepting) {
       return;
     }
-    await _rebuild(accepting: value, alias: _alias);
+    _accepting = value;
+    final PeerServer? server = _server;
+    if (server != null) {
+      // Hot-update in place so toggling receive mode never drops an active
+      // inbound upload or resets the bound port / session table.
+      server.acceptUploads = value;
+    }
   }
 
   @override
@@ -224,11 +226,11 @@ class LanTransferService implements TransferService {
     if (alias == _alias) {
       return;
     }
-    if (_server == null) {
-      _alias = alias;
-      return;
+    _alias = alias;
+    final PeerServer? server = _server;
+    if (server != null) {
+      server.alias = alias;
     }
-    await _rebuild(accepting: _accepting, alias: alias);
   }
 
   @override
@@ -244,23 +246,14 @@ class LanTransferService implements TransferService {
       return;
     }
     // 1. Prove the new directory is usable **before** touching the receiver.
-    //    Without this probe a bad path would be adopted silently and only fail
-    //    at the next receive — the invisible half of the bug being fixed.
     await _ensureDirectory(next);
-    if (_server == null) {
-      // No receiver running: the value alone is the whole change; the next
-      // `startReceiver` builds its server from it.
-      _saveDirectory = next;
-      return;
+    _saveDirectory = next;
+    final PeerServer? server = _server;
+    if (server != null) {
+      // Hot-update in place so new uploads land in `next` while any active
+      // upload finishes cleanly without socket teardown.
+      server.saveDirectory = Directory(next);
     }
-    // 2. Rebuild. `_rebuild` restores the previous directory (and rethrows) if
-    //    the new server cannot be started, so a failure never leaves the setting
-    //    pointing at a directory the receiver is not using.
-    await _rebuild(
-      accepting: _accepting,
-      alias: _alias,
-      saveDirectory: next,
-    );
   }
 
   // ── outbound ────────────────────────────────────────────────────────────────
@@ -451,45 +444,6 @@ class LanTransferService implements TransferService {
   }
 
   // ── internals ───────────────────────────────────────────────────────────────
-
-  /// Rebuilds the receiver with a new configuration, restoring the previous one
-  /// on failure (spec §1.5). Rethrows the original failure.
-  ///
-  /// [saveDirectory] is optional so the accepting / alias paths keep their exact
-  /// 0.2.22 shape; when it is given, the new server writes accepted files there
-  /// and [_saveDirectory] only moves **after** the server started.
-  Future<void> _rebuild({
-    required bool accepting,
-    required String alias,
-    String? saveDirectory,
-  }) async {
-    final previous = _server;
-    final previousAccepting = _accepting;
-    final previousAlias = _alias;
-    final previousSaveDirectory = _saveDirectory;
-    await previous?.stop();
-    _server = null;
-    try {
-      _server = await _startServer(
-        accepting: accepting,
-        alias: alias,
-        saveDirectory: saveDirectory,
-      );
-    } on Object {
-      try {
-        _server = await _startServer(
-          accepting: previousAccepting,
-          alias: previousAlias,
-        );
-      } on Object {
-        _server = null;
-        _accepting = previousAccepting;
-        _alias = previousAlias;
-        _saveDirectory = previousSaveDirectory;
-      }
-      rethrow;
-    }
-  }
 
   /// Creates [directory] if needed and proves it is a **writable directory**.
   ///

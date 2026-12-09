@@ -157,10 +157,15 @@ Future<AppDeps> createAppDeps() async {
   // `acceptByDefault` becomes on, then the document is rewritten as v2), so by
   // the time this line runs `settings.acceptByDefault` is already the migrated
   // value. Nothing here needs to know about the version.
+  final DeviceType localDeviceType = (Platform.isAndroid || Platform.isIOS)
+      ? DeviceType.mobile
+      : DeviceType.desktop;
+
   final transfer = LanTransferService(
     certificate: certificate,
     clock: clock,
     alias: settings.alias,
+    deviceType: localDeviceType,
     tcpPort: config.tcpPort,
     saveDirectory: settings.saveDirectory,
     acceptUploads: settings.acceptByDefault,
@@ -197,6 +202,7 @@ Future<AppDeps> createAppDeps() async {
     clock: clock,
     selfPort: config.tcpPort,
     alias: settings.alias,
+    deviceType: localDeviceType,
     registrations: transfer.registrations,
     group: config.multicastGroup,
     udpPort: config.udpPort,

@@ -31,7 +31,27 @@ enum LanlinkAccent {
 
   /// Primary seed colour for this accent.
   final Color color;
+
+  /// Parses a stored wire name (`blue` / `pink` / `orange` / `violet` / `amber`).
+  static LanlinkAccent fromWire(String? wire) {
+    for (final LanlinkAccent preset in LanlinkAccent.values) {
+      if (preset.name == wire) {
+        return preset;
+      }
+    }
+    return LanlinkAccent.blue;
+  }
 }
+
+/// Converts [ThemeMode] to its persisted wire string (`system`/`light`/`dark`).
+String themeModeToWire(ThemeMode mode) => mode.name;
+
+/// Parses a persisted [ThemeMode] wire string, falling back to [ThemeMode.system].
+ThemeMode themeModeFromWire(String? wire) => switch (wire) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
 
 /// Holds the active [ThemeMode] and [LanlinkAccent] for the app.
 ///
@@ -50,12 +70,33 @@ class AppearanceController extends ChangeNotifier {
 
   ThemeMode _themeMode;
   LanlinkAccent _accent;
+  void Function(String themeMode, String accent)? _onPersist;
 
   /// Active theme mode (`system` / `light` / `dark`).
   ThemeMode get themeMode => _themeMode;
 
   /// Active brand accent preset.
   LanlinkAccent get accent => _accent;
+
+  /// Attaches (or detaches when `null`) a persistence callback invoked on user
+  /// edits to [themeMode] or [accent].
+  void attachPersistence(
+    void Function(String themeMode, String accent)? onPersist,
+  ) {
+    _onPersist = onPersist;
+  }
+
+  /// Hydrates from persisted settings without firing [_onPersist].
+  void hydrateFromWire({required String themeMode, required String accent}) {
+    final ThemeMode nextMode = themeModeFromWire(themeMode);
+    final LanlinkAccent nextAccent = LanlinkAccent.fromWire(accent);
+    if (_themeMode == nextMode && _accent == nextAccent) {
+      return;
+    }
+    _themeMode = nextMode;
+    _accent = nextAccent;
+    notifyListeners();
+  }
 
   /// Updates [themeMode] and notifies listeners if changed.
   void setThemeMode(ThemeMode mode) {
@@ -64,6 +105,7 @@ class AppearanceController extends ChangeNotifier {
     }
     _themeMode = mode;
     notifyListeners();
+    _onPersist?.call(themeModeToWire(_themeMode), _accent.name);
   }
 
   /// Updates [accent] and notifies listeners if changed.
@@ -73,6 +115,7 @@ class AppearanceController extends ChangeNotifier {
     }
     _accent = next;
     notifyListeners();
+    _onPersist?.call(themeModeToWire(_themeMode), _accent.name);
   }
 }
 
