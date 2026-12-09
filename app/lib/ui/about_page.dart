@@ -78,6 +78,7 @@ import 'package:flutter/material.dart';
 import '../app_info.dart';
 import 'help_page.dart';
 import 'theme.dart';
+import 'widgets/oink_widgets.dart';
 
 /// Standalone 「关于」 page — **a phone destination since 0.2.74**.
 ///
@@ -96,14 +97,31 @@ class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('关于')),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-          // `const`: the body reads only the theme, which ticks itself.
-          children: const <Widget>[AboutBody()],
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Scaffold(
+      backgroundColor: surfaceList(theme),
+      appBar: AppBar(
+        title: const Text('关于'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: dividerColor(theme)),
         ),
-      );
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
+        children: <Widget>[
+          Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: const AboutBody(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The About content, host-agnostic: the phone's [AboutPage] wraps it in a
@@ -156,13 +174,38 @@ class AboutBody extends StatelessWidget {
           // ── identity ───────────────────────────────────────────────────────
           Center(child: _mark()),
           const SizedBox(height: 16),
-          Center(child: Text(kAppName, style: theme.textTheme.headlineSmall)),
-          const SizedBox(height: 4),
           Center(
             child: Text(
-              '版本 $kAppVersion',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              kAppName,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Center(
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                shape: oinkSquircleShape(
+                  99,
+                  side: BorderSide(color: dividerColor(theme), width: 1),
+                ),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                child: Text(
+                  '版本 $kAppVersion',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -176,55 +219,60 @@ class AboutBody extends StatelessWidget {
           ),
 
           // ── 信息 (read-only) ───────────────────────────────────────────────
-          const SizedBox(height: 28),
-          _sectionHeader(theme, '信息'),
-          const SizedBox(height: 4),
-          _infoRow(theme, '数据去向', '只在你与对端设备之间，不经任何服务器'),
-          _infoRow(
-            theme,
-            '接收位置',
-            // Three lines on purpose: one per platform plus where to change it.
-            // `\\` is an escaped backslash — the copy shows a real Windows path.
-            // The Windows line names the `received` folder itself, the same one
-            // `HelpPage` ④ names: the label asks 「接收位置」, so the answer is
-            // where the *file* lands, not where the app's own directory sits.
-            'Windows：%LOCALAPPDATA%\\lanlink\\received\n'
-                '手机：Download/lanlink\n'
-                '可在「设置」中修改',
+          const SizedBox(height: 24),
+          OinkGroup(
+            title: '信息',
+            children: <Widget>[
+              _infoRow(theme, '数据去向', '只在你与对端设备之间，不经任何服务器'),
+              _infoRow(
+                theme,
+                '接收位置',
+                // Three lines on purpose: one per platform plus where to change
+                // it. `\\` is an escaped backslash — the copy shows a real
+                // Windows path.
+                'Windows：%LOCALAPPDATA%\\lanlink\\received\n'
+                    '手机：Download/lanlink\n'
+                    '可在「设置」中修改',
+              ),
+              _infoRow(theme, '局域网端口', '49494'),
+            ],
           ),
-          _infoRow(theme, '局域网端口', '49494'),
 
           // ── 其他 (tappable) ────────────────────────────────────────────────
-          const SizedBox(height: 28),
-          _sectionHeader(theme, '其他'),
-          _navRow(
-            theme,
-            title: '使用帮助',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (BuildContext context) => const HelpPage(),
+          const SizedBox(height: 20),
+          OinkGroup(
+            title: '其他',
+            children: <Widget>[
+              _navRow(
+                theme,
+                title: '使用帮助',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (BuildContext context) => const HelpPage(),
+                  ),
+                ),
               ),
-            ),
-          ),
-          _navRow(
-            theme,
-            title: '开源许可',
-            // Flutter's own licence page — no dependency, and it lists the
-            // licences of everything actually bundled (including `sqlite3`).
-            onTap: () => showLicensePage(
-              context: context,
-              applicationName: kAppName,
-              applicationVersion: kAppVersion,
-            ),
-          ),
-          _navRow(
-            theme,
-            title: '隐私说明',
-            onTap: () => _showPrivacy(context),
+              _navRow(
+                theme,
+                title: '开源许可',
+                // Flutter's own licence page — no dependency, and it lists the
+                // licences of everything actually bundled (including `sqlite3`).
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: kAppName,
+                  applicationVersion: kAppVersion,
+                ),
+              ),
+              _navRow(
+                theme,
+                title: '隐私说明',
+                onTap: () => _showPrivacy(context),
+              ),
+            ],
           ),
 
           // ── footer ─────────────────────────────────────────────────────────
-          const SizedBox(height: 32),
+          const SizedBox(height: 28),
           Center(
             child: Text(
               _copyright,
@@ -260,26 +308,6 @@ class AboutBody extends StatelessWidget {
         excludeFromSemantics: true,
       );
 
-  /// A group header: the word, then a hairline running to the right edge.
-  Widget _sectionHeader(ThemeData theme, String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Row(
-          children: <Widget>[
-            Text(
-              text,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Divider(height: 1, thickness: 1, color: dividerColor(theme)),
-            ),
-          ],
-        ),
-      );
-
   /// A **read-only** fact row: label left, value right (docs/18 §8.2).
   ///
   /// Deliberately not a `ListTile`: no ink, no `›`, no tap handler — nothing that
@@ -288,15 +316,15 @@ class AboutBody extends StatelessWidget {
   /// and `接收位置` uses embedded `\n` so its three facts are three lines whatever
   /// the width — a wrapped path is unreadable, a broken-out one is not.
   Widget _infoRow(ThemeData theme, String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             SizedBox(
-              width: 80,
+              width: 74,
               child: Text(label, style: theme.textTheme.bodyMedium),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 value,
@@ -312,18 +340,18 @@ class AboutBody extends StatelessWidget {
       );
 
   /// A **tappable** row, marked as such by the trailing `›` (docs/18 §8.2).
-  ///
-  /// `contentPadding: zero` keeps its text on the same left edge as the 信息
-  /// labels above, so the page reads as one column rather than two.
   Widget _navRow(
     ThemeData theme, {
     required String title,
     required VoidCallback onTap,
   }) =>
       ListTile(
-        contentPadding: EdgeInsets.zero,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         title: Text(title),
-        trailing: Icon(Icons.chevron_right, color: theme.colorScheme.outline),
+        trailing: Icon(
+          Icons.chevron_right,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
         onTap: onTap,
       );
 
@@ -337,27 +365,37 @@ class AboutBody extends StatelessWidget {
   /// **If any of that ever changes, this dialog is part of the change** — a
   /// privacy statement that quietly becomes false is worse than none.
   void _showPrivacy(BuildContext context) {
+    final TextStyle? bodyStyle =
+        Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55);
     showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
         title: const Text('隐私说明'),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('没有账号，也不需要注册。装好打开就能用。'),
-            SizedBox(height: 12),
-            Text('文件只在这台设备与对端设备之间直传，不经过任何服务器；'
-                '本应用不收集、不上传文件内容。'),
-            SizedBox(height: 12),
-            Text('除局域网内的设备发现与传输外，本应用不发起任何外部网络请求：'
-                '没有统计上报，也没有广告。'),
+            Text('没有账号，也不需要注册。装好打开就能用。', style: bodyStyle),
+            const SizedBox(height: 12),
+            Text(
+              '文件只在这台设备与对端设备之间直传，不经过任何服务器；'
+              '本应用不收集、不上传文件内容。',
+              style: bodyStyle,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '除局域网内的设备发现与传输外，本应用不发起任何外部网络请求：'
+              '没有统计上报，也没有广告。',
+              style: bodyStyle,
+            ),
           ],
         ),
         actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('知道了'),
+          OinkPressScale(
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
           ),
         ],
       ),

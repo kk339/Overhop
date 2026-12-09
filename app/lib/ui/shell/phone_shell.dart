@@ -38,6 +38,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_info.dart';
 import '../../controllers/home_controller.dart';
@@ -45,6 +46,7 @@ import '../../controllers/recent_files_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
+import '../../domain/session_repository.dart';
 import '../format.dart';
 import '../scope.dart';
 import '../theme.dart';
@@ -57,7 +59,7 @@ import 'shell_controller.dart';
 import 'shell_module.dart';
 
 /// The phone shell: top bar + one pane + a three-tab bottom navigation.
-class PhoneShell extends StatelessWidget {
+class PhoneShell extends StatefulWidget {
   /// Creates the narrow shell.
   ///
   /// [listPane] / [detailPane] are the host-built panes (with `showHeader:
@@ -103,6 +105,185 @@ class PhoneShell extends StatelessWidget {
       module == ShellModule.recentFiles || module == ShellModule.archived;
 
   @override
+  State<PhoneShell> createState() => _PhoneShellState();
+}
+
+class _LiveTransferSummary {
+  const _LiveTransferSummary({
+    required this.peer,
+    required this.progress,
+    required this.activeFiles,
+  });
+
+  final PeerDevice peer;
+  final double progress;
+  final int activeFiles;
+}
+
+class _PhoneShellState extends State<PhoneShell>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pushController;
+  final GlobalKey _listBodyKey = GlobalKey();
+  final GlobalKey _detailPaneKey = GlobalKey();
+  StreamSubscription<RepoEvent>? _repoSub;
+  Timer? _livePoll;
+  _LiveTransferSummary? _liveTransfer;
+  bool _wasDetailVisible = false;
+
+  ShellController get shell => widget.shell;
+  HomeController get home => widget.home;
+  RecentFilesController get recentFiles => widget.recentFiles;
+  SettingsController get settings => widget.settings;
+  Widget get listPane => widget.listPane;
+  Widget get detailPane => widget.detailPane;
+
+  bool get _showDetail =>
+      shell.detailVisible && PhoneShell._hasDetail(shell.module);
+
+  @override
+  void initState() {
+    super.initState();
+    _wasDetailVisible = _showDetail;
+    _pushController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      reverseDuration: const Duration(milliseconds: 220),
+      value: _wasDetailVisible ? 1.0 : 0.0,
+    );
+    shell.addListener(_onShellChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _repoSub ??= context.deps.repo.events.listen((RepoEvent _) {
+      _refreshLiveTransfer();
+    });
+    _refreshLiveTransfer();
+  }
+
+  @override
+  void didUpdateWidget(PhoneShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.shell, widget.shell)) {
+      oldWidget.shell.removeListener(_onShellChanged);
+      widget.shell.addListener(_onShellChanged);
+      _onShellChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    shell.removeListener(_onShellChanged);
+    unawaited(_repoSub?.cancel());
+    _livePoll?.cancel();
+    _pushController.dispose();
+    super.dispose();
+  }
+
+  void _onShellChanged() {
+    final bool nowDetail = _showDetail;
+    if (nowDetail == _wasDetailVisible) {
+      return;
+    }
+    _wasDetailVisible = nowDetail;
+    final bool reduceMotion =
+        mounted && MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _pushController.value = nowDetail ? 1.0 : 0.0;
+    } else if (nowDetail) {
+      unawaited(_pushController.forward());
+    } else {
+      unawaited(_pushController.reverse());
+    }
+  }
+
+  void _refreshLiveTransfer() {
+    if (!mounted) {
+      return;
+    }
+    final _LiveTransferSummary? next = _scanLiveTransfer(context);
+    if (next == null) {
+      _livePoll?.cancel();
+      _livePoll = null;
+    } else {
+      _livePoll ??= Timer.periodic(
+        const Duration(seconds: 1),
+        (Timer _) => _refreshLiveTransfer(),
+      );
+    }
+    final bool changed = (next == null) != (_liveTransfer == null) ||
+        (next != null &&
+            _liveTransfer != null &&
+            (next.peer.fingerprint != _liveTransfer!.peer.fingerprint ||
+                (next.progress - _liveTransfer!.progress).abs() >= 0.01 ||
+                next.activeFiles != _liveTransfer!.activeFiles));
+    if (changed) {
+      setState(() => _liveTransfer = next);
+    }
+  }
+
+  _LiveTransferSummary? _scanLiveTransfer(BuildContext context) {
+    final SessionRepository repo = context.deps.repo;
+    final List<PeerDevice> cards =
+        home.cards.valueOrNull ?? const <PeerDevice>[];
+    for (final Conversation conv in repo.conversations()) {
+      final List<ChatMessage> history;
+      try {
+        history = repo.history(conv.id);
+      } catch (_) {
+        continue;
+      }
+      int bytesDone = 0;
+      int bytesTotal = 0;
+      int activeFiles = 0;
+      for (final ChatMessage msg in history) {
+        if (msg.status != MessageStatus.transferring &&
+            msg.status != MessageStatus.awaitingConfirm) {
+          continue;
+        }
+        for (final FileAttachment file in repo.filesOf(msg.id)) {
+          final TransferProgress? p = repo.transferOf(file.id);
+          if (p != null && p.error == null) {
+            bytesDone += p.bytesDone;
+            bytesTotal += p.bytesTotal;
+            activeFiles++;
+          } else {
+            bytesTotal += file.size > 0 ? file.size : 0;
+            activeFiles++;
+          }
+        }
+      }
+      if (activeFiles == 0) {
+        continue;
+      }
+      final String? fp = conv.deviceFingerprint;
+      if (fp == null || fp.isEmpty) {
+        continue;
+      }
+      PeerDevice? peer;
+      for (final PeerDevice card in cards) {
+        if (card.fingerprint == fp) {
+          peer = card;
+          break;
+        }
+      }
+      peer ??= repo.device(fp);
+      if (peer == null) {
+        continue;
+      }
+      final double ratio =
+          bytesTotal > 0 ? (bytesDone / bytesTotal).clamp(0.0, 1.0) : 0.0;
+      return _LiveTransferSummary(
+        peer: peer,
+        progress: ratio,
+        activeFiles: activeFiles,
+      );
+    }
+    return null;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       // ★ 0.2.42: `settings` joined this merge. The home's 「接收已关闭」 marker
@@ -113,7 +294,7 @@ class PhoneShell extends StatelessWidget {
       // which is the same class of bug as no warning.
       listenable: Listenable.merge(<Listenable>[shell, home, settings]),
       builder: (BuildContext context, Widget? child) {
-        final bool showDetail = shell.detailVisible && _hasDetail(shell.module);
+        final bool showDetail = _showDetail;
         return PopScope(
           // List page → let the system pop (exit the app); detail page → swallow
           // the pop and step back exactly one layer (PRD §5 / A2-1..A2-3).
@@ -127,9 +308,168 @@ class PhoneShell extends StatelessWidget {
           },
           child: Scaffold(
             appBar: _appBar(context),
-            body: showDetail ? detailPane : _listBody(),
+            body: _bodyWithLivePill(context, showDetail),
             bottomNavigationBar: _bottomBar(context),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _bodyWithLivePill(BuildContext context, bool showDetail) {
+    final Widget transitioned = _transitionedBody(context, showDetail);
+    final _LiveTransferSummary? live = _liveTransfer;
+    if (live == null) {
+      return transitioned;
+    }
+    final bool alreadyOnPeer = showDetail &&
+        shell.module == ShellModule.conversations &&
+        shell.selectedFingerprint == live.peer.fingerprint;
+    if (alreadyOnPeer) {
+      return transitioned;
+    }
+    return Column(
+      children: <Widget>[
+        _liveTransferPill(context, live),
+        Expanded(child: transitioned),
+      ],
+    );
+  }
+
+  /// Cross-tab solid opaque transfer pill (Phase 4, zero `BackdropFilter` for
+  /// locked 60/120fps on Android). Tapping jumps directly to the peer's thread.
+  Widget _liveTransferPill(BuildContext context, _LiveTransferSummary live) {
+    final ThemeData theme = Theme.of(context);
+    final Color primary = theme.colorScheme.primary;
+    final Color onPrimary = theme.colorScheme.onPrimary;
+    final int pct = (live.progress * 100).round();
+    final String peerName = live.peer.alias.isNotEmpty
+        ? live.peer.alias
+        : shortFingerprint(live.peer.fingerprint);
+    return ColoredBox(
+      color: surfaceList(theme),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: OinkPressScale(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: const ValueKey<String>('phone-live-transfer-pill'),
+              onTap: () {
+                unawaited(HapticFeedback.selectionClick());
+                shell.selectModule(ShellModule.conversations);
+                shell.selectPeer(live.peer);
+              },
+              customBorder: oinkSquircleShape(14),
+              child: Ink(
+                decoration: ShapeDecoration(
+                  color: primary,
+                  shape: oinkSquircleShape(14),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          value: live.progress.clamp(0.06, 1.0),
+                          strokeWidth: 2.2,
+                          color: onPrimary,
+                          backgroundColor: onPrimary.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '正在与 $peerName 传输',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: onPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$pct%',
+                        maxLines: 1,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: onPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: onPrimary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Smooth directional push transition between list and detail with subtle
+  /// bottom-layer parallax (`0% -> -18%`), unmounting the inactive layer at rest
+  /// so widget trees and back-stack contracts stay crisp.
+  Widget _transitionedBody(BuildContext context, bool showDetail) {
+    return AnimatedBuilder(
+      animation: _pushController,
+      builder: (BuildContext context, Widget? _) {
+        final double raw = _pushController.value;
+        if (raw <= 0.0 && !showDetail) {
+          return KeyedSubtree(key: _listBodyKey, child: _listBody());
+        }
+        if (raw >= 1.0 && showDetail) {
+          return KeyedSubtree(key: _detailPaneKey, child: detailPane);
+        }
+        final double t = kSpringSoft.transform(raw.clamp(0.0, 1.0));
+        final ThemeData theme = Theme.of(context);
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            IgnorePointer(
+              ignoring: showDetail,
+              child: FractionalTranslation(
+                translation: Offset(-0.18 * t, 0),
+                child: KeyedSubtree(key: _listBodyKey, child: _listBody()),
+              ),
+            ),
+            if (t > 0.01)
+              IgnorePointer(
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.08 * t),
+                ),
+              ),
+            FractionalTranslation(
+              translation: Offset(1.0 - t, 0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: paneSurface(theme),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12 * t),
+                      blurRadius: 20,
+                      offset: const Offset(-4, 0),
+                    ),
+                  ],
+                ),
+                child: KeyedSubtree(key: _detailPaneKey, child: detailPane),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -159,7 +499,7 @@ class PhoneShell extends StatelessWidget {
       // so there is nothing for the framework to pop — and with it true, a null
       // `leading` would make the bar inject its own back button.
       automaticallyImplyLeading: false,
-      leading: (shell.detailVisible && _hasDetail(shell.module))
+      leading: (shell.detailVisible && PhoneShell._hasDetail(shell.module))
           ? IconButton(
               tooltip: '返回列表',
               icon: const Icon(Icons.arrow_back),
@@ -244,12 +584,21 @@ class PhoneShell extends StatelessWidget {
     final String? choice = await showFastMenu(
       context,
       position: fastMenuAnchorOf(context),
+      alignRight: true,
       rowHeight: context.deps.platform.isMobile ? kMinInteractiveDimension : 36,
       items: const <FastMenuItem>[
-        FastMenuItem(value: 'archive', label: '归档会话'),
+        FastMenuItem(
+          value: 'archive',
+          label: '归档会话',
+          icon: Icons.archive_outlined,
+        ),
         // 0.2.41 — 多选: the phone's way in (its bubbles have no
         // right-click, and bumping a long press would fight text selection).
-        FastMenuItem(value: 'multiSelect', label: '多选'),
+        FastMenuItem(
+          value: 'multiSelect',
+          label: '多选',
+          icon: Icons.checklist_rounded,
+        ),
       ],
     );
     if (choice == null || !context.mounted) {
@@ -321,17 +670,27 @@ class PhoneShell extends StatelessWidget {
     final String? choice = await showFastMenu(
       context,
       position: fastMenuAnchorOf(context),
+      alignRight: true,
       rowHeight: context.deps.platform.isMobile ? kMinInteractiveDimension : 36,
       items: <FastMenuItem>[
         // 「筛选设备」, not 「搜索设备」 (0.2.56): this only reveals a field
         // that filters the rows already in the list. It never looks for a
         // device — that is what 重新扫描 does, one row below. Two adjacent
         // items both saying "search" made the wrong one the obvious guess.
-        const FastMenuItem(value: 'search', label: '筛选设备'),
-        const FastMenuItem(value: 'rescan', label: '重新扫描'),
+        const FastMenuItem(
+          value: 'search',
+          label: '筛选设备',
+          icon: Icons.search_rounded,
+        ),
+        const FastMenuItem(
+          value: 'rescan',
+          label: '重新扫描',
+          icon: Icons.refresh_rounded,
+        ),
         FastMenuItem(
           value: 'manualPeer',
           label: kManualPeerActionLabel,
+          icon: Icons.add_link_rounded,
           enabled: roomForPeer,
         ),
       ],
@@ -497,7 +856,7 @@ class PhoneShell extends StatelessWidget {
   /// receiver pays nothing at all, which is what the geometry test asserts
   /// (`ListPane`'s top edge sits exactly at the app bar's bottom edge).
   Widget _listBody() {
-    final Widget body = _isFilesTab(shell.module)
+    final Widget body = PhoneShell._isFilesTab(shell.module)
         ? Column(
             children: <Widget>[
               _filesSegment(),
@@ -554,27 +913,23 @@ class PhoneShell extends StatelessWidget {
   /// The 文件 tab's secondary segment: 最近文件 ⇄ 已归档 (Q8). Both highlight
   /// the same bottom-nav「文件」slot, so 已归档 never becomes a fourth tab.
   Widget _filesSegment() {
-    final bool recent = shell.module == ShellModule.recentFiles;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: 8,
-          children: <Widget>[
-            ChoiceChip(
-              label: const Text('最近文件'),
-              selected: recent,
-              onSelected: (bool selected) =>
-                  _selectFilesSegment(ShellModule.recentFiles),
-            ),
-            ChoiceChip(
-              label: const Text('已归档'),
-              selected: !recent,
-              onSelected: (bool selected) =>
-                  _selectFilesSegment(ShellModule.archived),
-            ),
-          ],
+    final ShellModule active = shell.module == ShellModule.archived
+        ? ShellModule.archived
+        : ShellModule.recentFiles;
+    return ColoredBox(
+      color: surfaceList(Theme.of(context)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: OinkSegmented<ShellModule>(
+            value: active,
+            options: const <(ShellModule, String)>[
+              (ShellModule.recentFiles, '最近文件'),
+              (ShellModule.archived, '已归档'),
+            ],
+            onChanged: _selectFilesSegment,
+          ),
         ),
       ),
     );
@@ -676,6 +1031,7 @@ class PhoneShell extends StatelessWidget {
   /// conversation detail is open would leave the user on the old detail instead
   /// of that module's list (M5 §3.2.3). The selection itself is kept (E16).
   void _onTabSelected(int index) {
+    unawaited(HapticFeedback.selectionClick());
     final PhoneTab tab = PhoneTab.values[index];
     shell.closeDetail();
     shell.selectModule(tab.module);

@@ -86,14 +86,14 @@ void main() {
     expect(find.text('文字'), findsNothing,
         reason: 'we have no text kind; the reference has four, we ship three');
 
-    // The wall is a card flow with a grey source/time line above each card —
-    // not a list row. The reference's own header format is `yyyy-MM-dd HH:mm`.
+    // High-density gallery groups images by day with an item count header
+    // (`今天` / `昨天` / `yyyy-MM-dd` + `N 项`).
     expect(
       find.byWidgetPredicate((Widget w) =>
           w is Text &&
-          RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$').hasMatch(w.data ?? '')),
+          RegExp(r'^\d+ 项$').hasMatch(w.data ?? '')),
       findsWidgets,
-      reason: 'each card carries its message time in the header line',
+      reason: 'each day group carries its item count header',
     );
   });
 

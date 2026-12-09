@@ -30,19 +30,20 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'oink_widgets.dart';
+
 /// Shrinks [child] to 97% while a pointer is held down on it.
 ///
-/// Purely visual: taps, long presses, secondary clicks and drags all keep
-/// travelling to whatever is inside (or wrapped around) this widget.
-class PressScale extends StatefulWidget {
+/// Delegates to the unified [OinkPressScale] primitive while preserving the
+/// `PressScale` type and timing constants verified by `press_scale_test.dart`.
+class PressScale extends StatelessWidget {
   /// Wraps [child] in a press-driven scale.
   const PressScale({super.key, required this.child, this.enabled = true});
 
   /// The widget to scale.
   final Widget child;
 
-  /// `false` disables both the scale **and** the pointer bookkeeping — used for
-  /// a row that has no action (an inert row must not pretend to respond).
+  /// `false` disables both the scale **and** the pointer bookkeeping.
   final bool enabled;
 
   /// The settled pressed scale (HeroUI).
@@ -55,46 +56,13 @@ class PressScale extends StatefulWidget {
   static const Duration releaseDuration = Duration(milliseconds: 220);
 
   @override
-  State<PressScale> createState() => _PressScaleState();
-}
-
-class _PressScaleState extends State<PressScale> {
-  bool _pressed = false;
-
-  void _setPressed(bool value) {
-    if (!widget.enabled || _pressed == value) {
-      return;
-    }
-    setState(() => _pressed = value);
-  }
-
-  @override
-  void didUpdateWidget(PressScale oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // A row can become inert while it is held (a send starts, the list is
-    // rebuilt). Leaving the shrink in place would be a stuck state.
-    if (!widget.enabled && _pressed) {
-      _pressed = false;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Listener(
-      // `translucent`, not `opaque`: this widget only *observes* the pointer.
-      // Nothing is consumed, and a hit test that would have reached the child
-      // still does.
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _setPressed(true),
-      onPointerUp: (_) => _setPressed(false),
-      onPointerCancel: (_) => _setPressed(false),
-      child: AnimatedScale(
-        scale: _pressed ? PressScale.pressedScale : 1,
-        duration:
-            _pressed ? PressScale.pressDuration : PressScale.releaseDuration,
-        curve: Curves.easeOut,
-        child: widget.child,
-      ),
+    return OinkPressScale(
+      enabled: enabled,
+      pressedScale: pressedScale,
+      pressDuration: pressDuration,
+      releaseDuration: releaseDuration,
+      child: child,
     );
   }
 }

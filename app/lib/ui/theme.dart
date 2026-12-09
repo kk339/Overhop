@@ -11,6 +11,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../domain/models.dart';
 import 'fonts.dart';
@@ -63,11 +64,74 @@ const Duration kMotionBase = Duration(milliseconds: 220);
 /// Expressive entrance / completion morph duration (still strictly bounded).
 const Duration kMotionSlow = Duration(milliseconds: 320);
 
+/// A strictly bounded [Curve] backed by a real damped harmonic oscillator
+/// ([SpringSimulation]), matching Oink UI's analytical spring presets while
+/// guaranteeing `transformInternal(1.0) == 1.0` so `pumpAndSettle()` always
+/// terminates cleanly.
+class OinkSpringCurve extends Curve {
+  /// Creates a bounded spring curve for [spring] sampled over [durationSeconds].
+  const OinkSpringCurve({
+    required this.stiffness,
+    required this.damping,
+    required this.durationSeconds,
+  });
+
+  /// Spring stiffness `k`.
+  final double stiffness;
+
+  /// Spring damping `c`.
+  final double damping;
+
+  /// Simulated time window corresponding to `t = 1.0`.
+  final double durationSeconds;
+
+  @override
+  double transformInternal(double t) {
+    if (t <= 0.0) {
+      return 0.0;
+    }
+    if (t >= 1.0) {
+      return 1.0;
+    }
+    final SpringSimulation sim = SpringSimulation(
+      SpringDescription(mass: 1.0, stiffness: stiffness, damping: damping),
+      0.0,
+      1.0,
+      0.0,
+    );
+    return sim.x(t * durationSeconds);
+  }
+}
+
+/// Critically damped soft spring (`k: 170, c: 26`, 0% overshoot) for sheets,
+/// panes, and press-in motion.
+const Curve kSpringSoft = OinkSpringCurve(
+  stiffness: 170,
+  damping: 26,
+  durationSeconds: 0.56,
+);
+
+/// Signature Oink spring (`k: 260, c: 24`, ~3% gentle overshoot) for switches,
+/// sliding pills, and focus transitions.
+const Curve kSpringOink = OinkSpringCurve(
+  stiffness: 260,
+  damping: 24,
+  durationSeconds: 0.45,
+);
+
+/// Expressive release spring (`k: 300, c: 18`) for tactile press-up rebound and
+/// completion badge pops.
+const Curve kSpringBouncy = OinkSpringCurve(
+  stiffness: 300,
+  damping: 18,
+  durationSeconds: 0.52,
+);
+
 /// Crisp deceleration curve (Oink-style purposeful motion).
-const Curve kCurveOutExpo = Curves.easeOutCubic;
+const Curve kCurveOutExpo = kSpringSoft;
 
 /// Gentle overshoot spring curve for switches and completion badges.
-const Curve kCurveSpring = Curves.easeOutBack;
+const Curve kCurveSpring = kSpringOink;
 
 /// Multiplier matching `oink-ui`'s `--ok-rk: 1.45` so continuous-curvature
 /// squircles read at the same visual generosity as their nominal radius.
@@ -142,7 +206,7 @@ ThemeData buildLightTheme({Color seedColor = kSeedColor}) {
         scaffoldBackgroundColor: kPaneSurface,
         dividerColor: kDividerColor,
         hoverColor: kHoverFill,
-        splashFactory: InkSparkle.splashFactory,
+        splashFactory: NoSplash.splashFactory,
         dividerTheme: const DividerThemeData(color: kDividerColor, thickness: 1),
       ),
     ),
@@ -187,7 +251,7 @@ ThemeData buildDarkTheme({Color seedColor = kSeedColor}) {
         scaffoldBackgroundColor: const Color(0xFF1A1D24),
         dividerColor: kDarkDividerColor,
         hoverColor: kDarkHoverFill,
-        splashFactory: InkSparkle.splashFactory,
+        splashFactory: NoSplash.splashFactory,
         dividerTheme:
             const DividerThemeData(color: kDarkDividerColor, thickness: 1),
       ),
@@ -204,8 +268,35 @@ ThemeData _applyOinkComponentThemes(
   required Color cardFill,
   required Color inputFill,
 }) {
+  final bool isDark = base.brightness == Brightness.dark;
   final Color primary = base.colorScheme.primary;
+  final Color onSurface = base.colorScheme.onSurface;
+  final Color onSurfaceVariant = base.colorScheme.onSurfaceVariant;
+  final Color errorColor = base.colorScheme.error;
+  final Color listFill = surfaceList(base);
   return base.copyWith(
+    appBarTheme: AppBarTheme(
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      backgroundColor: listFill,
+      foregroundColor: onSurface,
+      titleTextStyle: (base.textTheme.titleMedium ?? const TextStyle()).copyWith(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.2,
+        color: onSurface,
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      backgroundColor: cardFill,
+      modalBackgroundColor: cardFill,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+    ),
     cardTheme: CardThemeData(
       elevation: 0,
       color: cardFill,
@@ -218,13 +309,67 @@ ThemeData _applyOinkComponentThemes(
     dialogTheme: DialogThemeData(
       elevation: 0,
       backgroundColor: cardFill,
+      surfaceTintColor: Colors.transparent,
       shape: oinkSquircleShape(
         22,
         side: BorderSide(color: hairline, width: 1),
       ),
+      titleTextStyle: (base.textTheme.titleLarge ?? const TextStyle()).copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.2,
+        color: onSurface,
+      ),
+      contentTextStyle: (base.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+        fontSize: 13.5,
+        height: 1.5,
+        color: onSurface,
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: ShapeDecoration(
+        color: isDark ? const Color(0xFF2C323F) : const Color(0xFF1E232E),
+        shape: oinkSquircleShape(
+          8,
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.12)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 1,
+          ),
+        ),
+      ),
+      textStyle: (base.textTheme.bodySmall ?? const TextStyle()).copyWith(
+        fontSize: 12,
+        color: Colors.white,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      waitDuration: const Duration(milliseconds: 450),
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll<double>(5),
+      radius: const Radius.circular(99),
+      thumbColor: WidgetStateProperty.resolveWith<Color?>(
+        (Set<WidgetState> states) {
+          final double alpha = states.contains(WidgetState.dragged)
+              ? 0.42
+              : (states.contains(WidgetState.hovered) ? 0.30 : 0.18);
+          return onSurfaceVariant.withValues(alpha: alpha);
+        },
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      side: BorderSide(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.28)
+            : Colors.black.withValues(alpha: 0.24),
+        width: 1.4,
+      ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      elevation: 4,
+      elevation: 0,
       color: cardFill,
       surfaceTintColor: Colors.transparent,
       shape: oinkSquircleShape(
@@ -243,6 +388,7 @@ ThemeData _applyOinkComponentThemes(
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         elevation: 0,
+        foregroundColor: onSurface,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         side: BorderSide(color: hairline, width: 1),
         textStyle: const TextStyle(fontWeight: FontWeight.w500),
@@ -273,13 +419,25 @@ ThemeData _applyOinkComponentThemes(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: primary, width: 1.5),
       ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: errorColor, width: 1),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: errorColor, width: 1.5),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: hairline, width: 1),
+      ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      elevation: 0,
+      elevation: 4,
       backgroundColor: cardFill,
       contentTextStyle: base.textTheme.bodyMedium?.copyWith(
-        color: base.colorScheme.onSurface,
+        color: onSurface,
       ),
       shape: oinkSquircleShape(
         14,
@@ -387,8 +545,21 @@ const Color dangerBroken = Color(0xFFD9603F);
 /// Network status = up.
 const Color statusNetwork = Color(0xFF2563EB);
 
+/// Accent foreground guaranteed to stay legible on dark card/list surfaces.
+Color readableAccent(ThemeData theme) => theme.brightness == Brightness.dark
+    ? (Color.lerp(theme.colorScheme.primary, Colors.white, 0.36) ??
+        theme.colorScheme.primary)
+    : theme.colorScheme.primary;
+
+/// Destructive foreground guaranteed to stay legible on dark card/list surfaces.
+Color readableDanger(ThemeData theme) => theme.brightness == Brightness.dark
+    ? const Color(0xFFFCA5A5)
+    : dangerAction;
+
 /// Network status = down.
-Color statusNetworkOff(ThemeData theme) => theme.colorScheme.outline;
+Color statusNetworkOff(ThemeData theme) => theme.brightness == Brightness.dark
+    ? theme.colorScheme.onSurfaceVariant
+    : theme.colorScheme.outline;
 
 /// Device connected emerald green.
 const Color statusDeviceOn = Color(0xFF16A34A);

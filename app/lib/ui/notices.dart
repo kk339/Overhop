@@ -22,6 +22,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 /// How long a notice stays up.
 const Duration kNoticeDuration = Duration(seconds: 2);
 
@@ -63,14 +65,73 @@ void showTransientNoticeOn(
   String message, {
   double bottomInset = kNoticeBottomInset,
 }) {
+  final double? screenWidth = MediaQuery.maybeSizeOf(messenger.context)?.width;
+  final double hMargin = screenWidth != null && screenWidth > 460
+      ? ((screenWidth - 400) / 2).clamp(16.0, 600.0)
+      : 16.0;
   // No queue: the newest notice replaces whatever was still counting down.
   messenger.clearSnackBars();
   messenger.showSnackBar(
     SnackBar(
-      content: Text(message),
+      content: _NoticeContent(message: message),
       behavior: SnackBarBehavior.floating,
       duration: kNoticeDuration,
-      margin: EdgeInsets.fromLTRB(16, 0, 16, bottomInset),
+      margin: EdgeInsets.fromLTRB(hMargin, 0, hMargin, bottomInset),
     ),
   );
+}
+
+class _NoticeContent extends StatelessWidget {
+  const _NoticeContent({required this.message});
+
+  final String message;
+
+  static const List<String> _errorKeywords = <String>[
+    '失败',
+    '无法',
+    '不可',
+    '已不在',
+    '拒绝',
+    '没有找到',
+  ];
+
+  static const List<String> _successKeywords = <String>[
+    '已复制',
+    '已发送',
+    '已恢复',
+    '已保存',
+    '成功',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool isError =
+        _errorKeywords.any((String k) => message.contains(k));
+    final bool isSuccess =
+        !isError && _successKeywords.any((String k) => message.contains(k));
+    final IconData icon = isError
+        ? Icons.error_outline_rounded
+        : (isSuccess
+            ? Icons.check_circle_outline_rounded
+            : Icons.info_outline_rounded);
+    final Color iconColor = isError
+        ? dangerAction
+        : (isSuccess ? statusDeviceOn : theme.colorScheme.primary);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(icon, size: 16, color: iconColor),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            message,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
 }

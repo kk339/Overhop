@@ -50,20 +50,44 @@ class NoticeBanner extends StatelessWidget {
             side: BorderSide(color: dividerColor(theme), width: 1),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: <Widget>[
-                Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    color: scheme.surfaceContainer,
+                    shape: oinkSquircleShape(8),
+                  ),
+                  child: Icon(icon, size: 15, color: scheme.onSurfaceVariant),
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     message,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: scheme.onSurface),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                      height: 1.4,
+                    ),
                   ),
                 ),
-                if (dismiss != null)
-                  TextButton(onPressed: dismiss, child: Text(dismissLabel)),
+                if (dismiss != null) ...<Widget>[
+                  const SizedBox(width: 6),
+                  TextButton(
+                    onPressed: dismiss,
+                    style: TextButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                    ),
+                    child: Text(dismissLabel),
+                  ),
+                ],
               ],
             ),
           ),

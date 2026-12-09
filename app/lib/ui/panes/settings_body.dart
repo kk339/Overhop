@@ -76,6 +76,7 @@ import '../theme.dart';
 import '../widgets/oink_widgets.dart';
 import '../widgets/accept_toggle.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/fade_in.dart';
 import '../widgets/loading_state.dart';
 import '../widgets/local_info_sheet.dart';
 import '../widgets/manual_peer_dialog.dart';
@@ -309,12 +310,14 @@ class _SettingsBodyState extends State<SettingsBody> {
       // The phone page inset is the card inset (docs/18 §2.1/§3.5).
       padding: const EdgeInsets.fromLTRB(kListRowPadding, 8, kListRowPadding, 28),
       children: <Widget>[
-        if (error != null)
+        if (error != null) ...<Widget>[
+          const SizedBox(height: 8),
           ErrorBanner(
             message: error,
             onRetry: widget.controller.clearError,
             retryLabel: '知道了',
           ),
+        ],
         ..._phoneBody(context),
       ],
     );
@@ -418,8 +421,10 @@ class _SettingsBodyState extends State<SettingsBody> {
               ),
               Text(
                 '点一下选择文件夹',
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(color: theme.colorScheme.outline),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant
+                      .withValues(alpha: 0.78),
+                ),
               ),
             ],
           ),
@@ -475,15 +480,14 @@ class _SettingsBodyState extends State<SettingsBody> {
 
   /// One grouped white card: `icon + title (+ grey value) + ›` rows, separated
   /// by a 1px line **inside** the card — the air between cards is [kCardGap].
-  Widget _card(ThemeData theme, List<Widget> children) => ClipRRect(
-        borderRadius: BorderRadius.circular(kRadiusCard),
-        // A `Material`, not a coloured `Container`: the rows are `ListTile`s and
-        // they paint their ink on the nearest Material ancestor — a ColoredBox
-        // there makes the tap feedback invisible (Flutter asserts exactly that).
-        child: Material(
-          color: cardSurface(theme),
-          child: Column(children: children),
+  Widget _card(ThemeData theme, List<Widget> children) => Material(
+        color: cardSurface(theme),
+        shape: oinkSquircleShape(
+          kRadiusCard,
+          side: BorderSide(color: dividerColor(theme), width: 1),
         ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: children),
       );
 
   /// The hairline **inside** a card (docs/18 §2.1).
@@ -516,7 +520,13 @@ class _SettingsBodyState extends State<SettingsBody> {
     return <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-        child: Text(kManualPeerListTitle, style: theme.textTheme.titleSmall),
+        child: Text(
+          kManualPeerListTitle,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ),
       _manualPeerCard(theme, peers),
       const SizedBox(height: kCardGap),
@@ -549,17 +559,18 @@ class _SettingsBodyState extends State<SettingsBody> {
   /// whether the feature keeps working.
   Widget _manualPeerAddRow(ThemeData theme, int count) {
     final bool full = count >= kMaxManualPeers;
+    final Color accentFg = readableAccent(theme);
     return ListTile(
       key: const ValueKey<String>('manual-peer-add'),
       enabled: !full,
       leading: Icon(
         Icons.add_link,
-        color: full ? theme.disabledColor : theme.colorScheme.primary,
+        color: full ? theme.disabledColor : accentFg,
       ),
       title: Text(
         kManualPeerAddLabel,
         style: theme.textTheme.bodyMedium?.copyWith(
-          color: full ? theme.disabledColor : theme.colorScheme.primary,
+          color: full ? theme.disabledColor : accentFg,
         ),
       ),
       trailing: Text(
@@ -646,7 +657,19 @@ class _SettingsBodyState extends State<SettingsBody> {
         // of several, and so two rows can never be confused.
         key: ValueKey<String>('manual-peer-remove-$text'),
         tooltip: '移除',
-        icon: const Icon(Icons.delete_outline),
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith<Color>(
+            (Set<WidgetState> states) => states.contains(WidgetState.hovered)
+                ? dangerAction
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+          overlayColor: WidgetStateProperty.resolveWith<Color?>(
+            (Set<WidgetState> states) => states.contains(WidgetState.hovered)
+                ? dangerAction.withValues(alpha: 0.10)
+                : null,
+          ),
+        ),
+        icon: const Icon(Icons.delete_outline, size: 20),
         onPressed: () => unawaited(_removeManualPeer(target)),
       ),
     );
@@ -696,7 +719,10 @@ class _SettingsBodyState extends State<SettingsBody> {
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
-        trailing: Icon(Icons.chevron_right, color: theme.colorScheme.outline),
+        trailing: Icon(
+          Icons.chevron_right,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
         onTap: onTap,
       );
 
@@ -753,23 +779,29 @@ class _SettingsBodyState extends State<SettingsBody> {
           ? titleText
           : Row(
               children: <Widget>[
-                Expanded(child: titleText),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                titleText,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
                   ),
                 ),
               ],
             ),
       subtitle: subtitle,
       isThreeLine: isThreeLine,
-      trailing: Icon(Icons.chevron_right, color: theme.colorScheme.outline),
+      trailing: Icon(
+        Icons.chevron_right,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
       onTap: onTap,
     );
   }
@@ -782,7 +814,8 @@ class _SettingsBodyState extends State<SettingsBody> {
         title: Text(
           '退出软件',
           textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium?.copyWith(color: dangerAction),
+          style:
+              theme.textTheme.titleMedium?.copyWith(color: readableDanger(theme)),
         ),
         onTap: () => SystemNavigator.pop(),
       );
@@ -812,37 +845,81 @@ class _SettingsBodyState extends State<SettingsBody> {
   /// own "small list of choices", it is reachable one-handed, and it does not
   /// depend on the row's pixel position.
   Future<void> _showSaveLocationMenu(BuildContext context) async {
+    final ThemeData theme = Theme.of(context);
     final String subdirectory = _receivedSubdirectory;
     final bool isDefault = isDefaultDownloadsSubdirectory(subdirectory);
     final String? choice = await showModalBottomSheet<String>(
       context: context,
-      // The sheet is about this one row; it must not outlive a module switch.
-      builder: (BuildContext sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ListTile(
-              leading: const Icon(Icons.folder_open_outlined),
-              title: const Text('打开文件夹'),
-              subtitle: Text(downloadsFolderLabel(subdirectory)),
-              onTap: () => Navigator.of(sheetContext).pop('open'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.drive_file_move_outline),
-              title: const Text('选择文件夹'),
-              subtitle: const Text('只能选「下载」里的文件夹'),
-              onTap: () => Navigator.of(sheetContext).pop('pick'),
-            ),
-            if (!isDefault)
-              ListTile(
-                leading: const Icon(Icons.restart_alt),
-                title: const Text('恢复默认'),
-                subtitle: Text(downloadsFolderLabel(kLanlinkDownloadsSubdirectory)),
-                onTap: () => Navigator.of(sheetContext).pop('reset'),
-              ),
-          ],
-        ),
+      backgroundColor: cardSurface(theme),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
+      // The sheet is about this one row; it must not outlive a module switch.
+      builder: (BuildContext sheetContext) {
+        final ThemeData sheetTheme = Theme.of(sheetContext);
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: sheetTheme.colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.30),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    '文件保存位置',
+                    style: sheetTheme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _saveLocationOption(
+                  sheetTheme,
+                  icon: Icons.folder_open_outlined,
+                  title: '打开文件夹',
+                  subtitle: downloadsFolderLabel(subdirectory),
+                  onTap: () => Navigator.of(sheetContext).pop('open'),
+                ),
+                const SizedBox(height: 8),
+                _saveLocationOption(
+                  sheetTheme,
+                  icon: Icons.drive_file_move_outline,
+                  title: '选择文件夹',
+                  subtitle: '只能选「下载」里的文件夹',
+                  onTap: () => Navigator.of(sheetContext).pop('pick'),
+                ),
+                if (!isDefault) ...<Widget>[
+                  const SizedBox(height: 8),
+                  _saveLocationOption(
+                    sheetTheme,
+                    icon: Icons.restart_alt,
+                    title: '恢复默认',
+                    subtitle: downloadsFolderLabel(
+                      kLanlinkDownloadsSubdirectory,
+                    ),
+                    onTap: () => Navigator.of(sheetContext).pop('reset'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
     if (choice == null || !context.mounted) {
       return;
@@ -857,6 +934,76 @@ class _SettingsBodyState extends State<SettingsBody> {
             .setReceivedSubdirectory(kLanlinkDownloadsSubdirectory);
     }
   }
+
+  Widget _saveLocationOption(
+    ThemeData theme, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) =>
+      OinkPressScale(
+        pressedScale: 0.985,
+        child: Material(
+          color: theme.colorScheme.surfaceContainer,
+          shape: oinkSquircleShape(
+            14,
+            side: BorderSide(color: dividerColor(theme), width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: oinkSquircleShape(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: cardSurface(theme),
+                      shape: oinkSquircleShape(
+                        10,
+                        side: BorderSide(color: dividerColor(theme), width: 1),
+                      ),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          title,
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w500),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 
   /// Asks the platform for a folder and stores it — **only** if it is usable.
   ///
@@ -978,24 +1125,35 @@ class _SettingsBodyState extends State<SettingsBody> {
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          // No local `border: OutlineInputBorder()`: the theme already draws a
-          // radius-12 hairline box over `inputFill`, and the naked constructor
-          // only overrode that with radius 4 + the default border colour.
+        content: SizedBox(
+          width: 340,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) {
+              onSave();
+              Navigator.of(dialogContext).pop();
+            },
+            // No local `border: OutlineInputBorder()`: the theme already draws
+            // a radius-12 hairline box over `inputFill`, and the naked
+            // constructor only overrode that with radius 4 + the default border
+            // colour.
+          ),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('取消'),
           ),
-          FilledButton(
-            onPressed: () {
-              onSave();
-              Navigator.of(dialogContext).pop();
-            },
-            child: Text(actionLabel),
+          OinkPressScale(
+            child: FilledButton(
+              onPressed: () {
+                onSave();
+                Navigator.of(dialogContext).pop();
+              },
+              child: Text(actionLabel),
+            ),
           ),
         ],
       ),
@@ -1080,7 +1238,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                   group: _SettingsGroup.appearance,
                   icon: Icons.brightness_6_outlined,
                   title: '外观与动效',
-                  subtitle: '主题、强调色与 Oink 质感',
+                  subtitle: '主题模式与强调色',
                 ),
                 const SizedBox(height: 8),
                 _entryCard(
@@ -1133,27 +1291,31 @@ class _SettingsBodyState extends State<SettingsBody> {
     required String subtitle,
   }) {
     final bool selected = _group == group;
-    return Material(
-      // Transparent: the ink must paint **above** the pane's own surface.
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: ValueKey<String>('settings-entry-${group.name}'),
-        borderRadius: BorderRadius.circular(kRadiusCard),
-        onTap: () {
-          if (_group != group) {
-            setState(() => _group = group);
-          }
-        },
-        child: AnimatedContainer(
-          duration: kMotionBase,
-          curve: kCurveOutExpo,
-          decoration: ShapeDecoration(
-            color: selected ? cardSurface(theme) : Colors.transparent,
-            shape: oinkSquircleShape(
-              kRadiusCard,
-              side: BorderSide(color: dividerColor(theme), width: 1),
+    return OinkPressScale(
+      pressedScale: 0.985,
+      child: Material(
+        // Transparent: the ink must paint **above** the pane's own surface.
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: ValueKey<String>('settings-entry-${group.name}'),
+          customBorder: oinkSquircleShape(kRadiusCard),
+          onTap: () {
+            if (_group != group) {
+              setState(() => _group = group);
+            }
+          },
+          child: AnimatedContainer(
+            duration: kMotionBase,
+            curve: kCurveOutExpo,
+            decoration: ShapeDecoration(
+              color: selected ? cardSurface(theme) : Colors.transparent,
+              shape: oinkSquircleShape(
+                kRadiusCard,
+                side: selected
+                    ? BorderSide(color: dividerColor(theme), width: 1)
+                    : BorderSide.none,
+              ),
             ),
-          ),
           child: Stack(
             children: <Widget>[
               Padding(
@@ -1227,6 +1389,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -1255,7 +1418,10 @@ class _SettingsBodyState extends State<SettingsBody> {
                     constraints: const BoxConstraints(maxWidth: 600),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-                      child: _groupBody(context, theme),
+                      child: FadeIn(
+                        key: ValueKey<String>('settings-group-${_group.name}'),
+                        child: _groupBody(context, theme),
+                      ),
                     ),
                   ),
                 ),
@@ -1280,9 +1446,13 @@ class _SettingsBodyState extends State<SettingsBody> {
   /// same single constant the body and the entry card use.
   Widget _detailHeader(ThemeData theme) {
     final (String title, String subtitle) = switch (_group) {
-      _SettingsGroup.appearance || _SettingsGroup.transfer => (
-          '外观与传输设置',
-          'Oink UI 风格：柔和灰白层级 · 1px 描边 · 连续超椭圆圆角',
+      _SettingsGroup.appearance => (
+          '外观与动效',
+          '调整明暗主题与界面强调色',
+        ),
+      _SettingsGroup.transfer => (
+          '传输与网络',
+          '设备名称、接收开关、保存位置与手动连接',
         ),
       _SettingsGroup.about => ('关于', '版本 $kAppVersion'),
     };
@@ -1576,18 +1746,28 @@ class _SettingsBodyState extends State<SettingsBody> {
                 Expanded(
                   child: TextField(
                     controller: _aliasController,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _saveAlias(),
                     style: theme.textTheme.bodyMedium,
                     decoration: const InputDecoration(
                       hintText: '例如：书房的台式机',
                       helperText: '修改后立即生效，且不会改变本机指纹',
                       isDense: true,
                       contentPadding:
-                          EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                FilledButton(onPressed: _saveAlias, child: const Text('保存名称')),
+                OinkPressScale(
+                  child: FilledButton(
+                    onPressed: _saveAlias,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                    ),
+                    child: const Text('保存名称'),
+                  ),
+                ),
               ],
             ),
           ],
@@ -1645,6 +1825,8 @@ class _SettingsBodyState extends State<SettingsBody> {
                 Expanded(
                   child: TextField(
                     controller: _directoryController,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _saveDirectory(),
                     style: theme.textTheme.bodySmall,
                     decoration: const InputDecoration(
                       hintText: '例如：D:\\收到文件',
@@ -1656,9 +1838,14 @@ class _SettingsBodyState extends State<SettingsBody> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                FilledButton(
-                  onPressed: _saveDirectory,
-                  child: const Text('更改位置'),
+                OinkPressScale(
+                  child: FilledButton(
+                    onPressed: _saveDirectory,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                    ),
+                    child: const Text('更改位置'),
+                  ),
                 ),
               ],
             ),

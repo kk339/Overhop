@@ -131,8 +131,10 @@ void main() {
   testWidgets('选中态 = 蓝色下划线（切换后跟着走，不是靠颜色堆）', (WidgetTester tester) async {
     await _pump(tester, const Size(600, 800));
 
-    // Selected by default: 全部 carries the slot-coloured bar…
-    expect(_underlineOf(tester, '全部'), statusNetwork);
+    // Selected by default: 全部 carries the theme's active primary colour…
+    final Color primary =
+        Theme.of(tester.element(find.text('全部'))).colorScheme.primary;
+    expect(_underlineOf(tester, '全部'), primary);
     // …and an unselected neighbour carries a transparent one (laid out, so no
     // pixel shifts when the selection moves).
     expect(_underlineOf(tester, '图片'), Colors.transparent);
@@ -140,20 +142,24 @@ void main() {
     await tester.tap(find.text('文档'));
     await tester.pumpAndSettle();
 
-    expect(_underlineOf(tester, '文档'), statusNetwork);
+    expect(_underlineOf(tester, '文档'), primary);
     expect(_underlineOf(tester, '全部'), Colors.transparent);
   });
 
   testWidgets('日期分组各自成一张白卡，组间留白 = kCardGap', (WidgetTester tester) async {
     await _pump(tester, const Size(600, 800));
 
-    // Each group is its own card, filled with the card slot…
+    // Each group is its own squircle card with 1px hairline, filled with cardSurface…
     for (final int day in <int>[2, 1]) {
       expect(_cardOf(day), findsOneWidget);
-      final BoxDecoration decoration =
-          (tester.widget<Container>(_cardOf(day)).decoration! as BoxDecoration);
+      final ShapeDecoration decoration = (tester
+          .widget<Container>(_cardOf(day))
+          .decoration! as ShapeDecoration);
       expect(decoration.color, kCardSurface);
-      expect(decoration.borderRadius, BorderRadius.circular(kRadiusCard));
+      expect(decoration.shape, isA<ContinuousRectangleBorder>());
+      final ContinuousRectangleBorder shape =
+          decoration.shape as ContinuousRectangleBorder;
+      expect(shape.side.width, 1);
     }
 
     // …and the air between two groups is exactly kCardGap: measured from the
@@ -189,7 +195,9 @@ void main() {
     await _pump(tester, const Size(900, 800));
 
     expect(_cardOf(2), findsOneWidget);
-    expect(_underlineOf(tester, '全部'), statusNetwork);
+    final Color primary =
+        Theme.of(tester.element(find.text('全部'))).colorScheme.primary;
+    expect(_underlineOf(tester, '全部'), primary);
     expect(find.text('文档'), findsOneWidget);
   });
 }

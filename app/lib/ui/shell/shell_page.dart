@@ -23,6 +23,7 @@ import '../../controllers/home_controller.dart';
 import '../../controllers/recent_files_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../domain/models.dart';
+import '../appearance.dart';
 import '../scope.dart';
 import '../notices.dart';
 import '../panes/settings_body.dart';
@@ -74,6 +75,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   RecentFilesController? _recentFiles;
   SettingsController? _settings;
   ShareIntake? _shareIntake;
+  AppearanceController? _appearance;
 
   @override
   void didChangeDependencies() {
@@ -137,7 +139,25 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     // running across module switches.
     home.init();
     recentFiles.load();
-    settings.load();
+    final AppearanceController appearance = AppearanceScope.of(context);
+    _appearance = appearance;
+    unawaited(
+      settings.load().then((_) {
+        if (!mounted) {
+          return;
+        }
+        final AppSettings? loaded = settings.settings.valueOrNull;
+        if (loaded != null) {
+          appearance.hydrateFromWire(
+            themeMode: loaded.themeMode,
+            accent: loaded.accent,
+          );
+        }
+        appearance.attachPersistence((String mode, String accent) {
+          unawaited(settings.setAppearance(themeMode: mode, accent: accent));
+        });
+      }),
+    );
   }
 
   /// Surfaces a share notice ("已收到 3 个文件，选择要发给谁") **once**, and asks
@@ -286,6 +306,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _appearance?.attachPersistence(null);
     WidgetsBinding.instance.removeObserver(this);
     _shareIntake?.removeListener(_onShareIntakeChanged);
     _shareIntake?.dispose();

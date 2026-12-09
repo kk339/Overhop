@@ -29,6 +29,8 @@
 /// `lanlink_core` / `lanlink_store`.
 library;
 
+import 'dart:ui' show PathMetric;
+
 import 'package:flutter/material.dart';
 
 import '../../domain/models.dart';
@@ -71,9 +73,13 @@ class DeviceRow extends StatelessWidget {
     super.key,
     required this.device,
     this.selected = false,
+    this.dropArmed = false,
     this.onTap,
     this.onSecondaryTapDown,
     this.carded = false,
+    this.tile = false,
+    this.transferProgress,
+    this.onQuickSend,
   });
 
   /// The merged device view to render.
@@ -81,6 +87,23 @@ class DeviceRow extends StatelessWidget {
 
   /// Whether this row is the shell's current selection.
   final bool selected;
+
+  /// Whether an OS file drag is currently hovering over this desktop row
+  /// ("drop-to-send" armed state). Defaults to `false`, leaving existing trees
+  /// untouched.
+  final bool dropArmed;
+
+  /// Mobile v0.3 nearby online 2-column tile mode (used on real mobile phones
+  /// when [carded] is also `true`). Defaults to `false`.
+  final bool tile;
+
+  /// Optional live transfer progress in `[0.0, 1.0]` rendered as a circular
+  /// ring around the device avatar in [tile] mode.
+  final double? transferProgress;
+
+  /// Optional callback for the 36dp `⚡ 快捷发送` button at the bottom of a
+  /// mobile [tile].
+  final VoidCallback? onQuickSend;
 
   /// Called when the row is tapped, or `null`.
   final VoidCallback? onTap;
@@ -166,6 +189,9 @@ class DeviceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    if (carded && tile) {
+      return _buildMobileTile(context, theme);
+    }
     final String summary = carded ? _cardSummary() : _summary();
     final bool multi = _multiFile.hasMatch((device.lastPreview ?? '').trim());
     final DateTime? at =
@@ -219,7 +245,9 @@ class DeviceRow extends StatelessWidget {
                   AnimatedContainer(
                     duration: kTransitionDuration,
                     width: kSelectionBarWidth,
-                    color: selected ? kSeedColor : Colors.transparent,
+                    color: selected
+                        ? theme.colorScheme.primary
+                        : Colors.transparent,
                   ),
                 Expanded(
                   child: Padding(
@@ -274,7 +302,33 @@ class DeviceRow extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (at != null) ...<Widget>[
+                        if (dropArmed && !carded) ...<Widget>[
+                          const SizedBox(width: 8),
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: device.canSend
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.error,
+                              shape: oinkSquircleShape(8),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              child: Text(
+                                device.canSend ? '松手直发' : '不可接收',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: device.canSend
+                                      ? theme.colorScheme.onPrimary
+                                      : theme.colorScheme.onError,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ] else if (at != null) ...<Widget>[
                           const SizedBox(width: 8),
                           Text(
                             rowTimeText(context.deps.clock.nowUtc(), at),
@@ -322,12 +376,24 @@ class DeviceRow extends StatelessWidget {
             duration: kMotionBase,
             curve: kCurveOutExpo,
             decoration: ShapeDecoration(
-              color: selected ? cardSurface(theme) : Colors.transparent,
+              color: dropArmed
+                  ? (device.canSend
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.error)
+                      .withValues(alpha: 0.10)
+                  : (selected ? cardSurface(theme) : Colors.transparent),
               shape: oinkSquircleShape(
                 14,
-                side: selected
-                    ? BorderSide(color: dividerColor(theme), width: 1)
-                    : BorderSide.none,
+                side: dropArmed
+                    ? BorderSide(
+                        color: device.canSend
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.error,
+                        width: 1.5,
+                      )
+                    : (selected
+                        ? BorderSide(color: dividerColor(theme), width: 1)
+                        : BorderSide.none),
               ),
             ),
             child: Stack(
@@ -396,6 +462,164 @@ class DeviceRow extends StatelessWidget {
         ),
       ),
     ));
+  }
+
+  Widget _buildMobileTile(BuildContext context, ThemeData theme) {
+    final Color primary = theme.colorScheme.primary;
+    final Color iconColor = theme.colorScheme.onSurfaceVariant;
+    final Color ringFill = theme.colorScheme.surfaceContainerHighest;
+    final double? progress = transferProgress?.clamp(0.0, 1.0);
+    final bool transferring = progress != null;
+    final String statusLabel = transferring
+        ? '传输中 ${(progress * 100).round()}%'
+        : (device.canSend ? '在线' : '不可接收');
+    final Color statusColorValue = transferring
+        ? readableAccent(theme)
+        : (device.canSend
+            ? statusColor(MessageStatus.done)
+            : readableDanger(theme));
+
+    final Widget avatar = OinkDeviceAvatar(
+      icon: deviceKindIcon(device.kind),
+      online: device.isOnline,
+      selected: selected,
+      size: transferring ? 36 : 40,
+      radius: transferring ? 11 : 13,
+      fillColor: ringFill,
+      iconColor: iconColor,
+      cutoutColor: cardSurface(theme),
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: cardSurface(theme),
+          shape: oinkSquircleShape(
+            18,
+            side: BorderSide(
+              color: transferring
+                  ? primary.withValues(alpha: 0.45)
+                  : dividerColor(theme),
+              width: 1,
+            ),
+          ),
+        ),
+        child: ClipPath(
+          clipper: ShapeBorderClipper(shape: oinkSquircleShape(18)),
+          child: InkWell(
+            onTap: onTap,
+            child: PressScale(
+              enabled: onTap != null,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 46,
+                          height: 46,
+                          child: transferring
+                              ? CustomPaint(
+                                  painter: _AvatarProgressRingPainter(
+                                    progress: progress,
+                                    trackColor:
+                                        primary.withValues(alpha: 0.16),
+                                    activeColor: readableAccent(theme),
+                                  ),
+                                  child: Center(child: avatar),
+                                )
+                              : Center(child: avatar),
+                        ),
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: statusColorValue.withValues(alpha: 0.12),
+                                shape: oinkSquircleShape(8),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                child: Text(
+                                  statusLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: statusColorValue,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      device.alias,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      device.canSend ? _cardSummary() : notReceivable,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        color: device.canSend
+                            ? theme.colorScheme.onSurfaceVariant
+                            : readableDanger(theme),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 36,
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        key: ValueKey<String>(
+                          'quick-send-${device.fingerprint}',
+                        ),
+                        onPressed: device.canSend ? onQuickSend : null,
+                        icon: const Icon(Icons.bolt_rounded, size: 16),
+                        label: const Text(
+                          '快捷发送',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 36),
+                          shape: oinkSquircleShape(11),
+                          textStyle: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// The gray second line: the `[类型] 文件名` summary, plus — for a device that
@@ -487,4 +711,75 @@ class DeviceRow extends StatelessWidget {
     }
     return '${fileSummaryPrefix(preview)} $preview';
   }
+}
+
+class _AvatarProgressRingPainter extends CustomPainter {
+  const _AvatarProgressRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.activeColor,
+  });
+
+  final double progress;
+  final Color trackColor;
+  final Color activeColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double stroke = 2.4;
+    final Rect rect = (Offset.zero & size).deflate(stroke / 2);
+    final RRect rrect = RRect.fromRectAndRadius(
+      rect,
+      const Radius.circular(14),
+    );
+    final Paint track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = trackColor;
+    final Paint active = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = activeColor;
+    canvas.drawRRect(rrect, track);
+
+    final double r = 14.0.clamp(0.0, rect.shortestSide / 2);
+    final Path perimeter = Path()
+      ..moveTo(rect.center.dx, rect.top)
+      ..lineTo(rect.right - r, rect.top)
+      ..arcToPoint(
+        Offset(rect.right, rect.top + r),
+        radius: Radius.circular(r),
+      )
+      ..lineTo(rect.right, rect.bottom - r)
+      ..arcToPoint(
+        Offset(rect.right - r, rect.bottom),
+        radius: Radius.circular(r),
+      )
+      ..lineTo(rect.left + r, rect.bottom)
+      ..arcToPoint(
+        Offset(rect.left, rect.bottom - r),
+        radius: Radius.circular(r),
+      )
+      ..lineTo(rect.left, rect.top + r)
+      ..arcToPoint(
+        Offset(rect.left + r, rect.top),
+        radius: Radius.circular(r),
+      )
+      ..close();
+    final double clamped = progress.clamp(0.06, 1.0);
+    for (final PathMetric metric in perimeter.computeMetrics()) {
+      canvas.drawPath(
+        metric.extractPath(0, metric.length * clamped),
+        active,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AvatarProgressRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.activeColor != activeColor;
 }

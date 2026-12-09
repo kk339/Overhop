@@ -50,6 +50,7 @@ import '../theme.dart';
 import '../widgets/oink_widgets.dart';
 import '../widgets/device_row.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/fade_in.dart';
 import '../widgets/fast_menu.dart';
 import '../widgets/loading_state.dart';
 import 'shell_controller.dart';
@@ -234,34 +235,45 @@ class _DetailPaneState extends State<DetailPane> {
         if (widget.showBack) _tabBar(context),
         const Divider(height: 1, thickness: 1),
         Expanded(
-          child: widget.controller.rightTab == RightTab.timeline
-              ? ConversationThread(
-                  // A fresh key per conversation gives each thread a fresh State
-                  // (the source-existence probe is per-conversation).
-                  key: ValueKey<String>('messages-$conversationId'),
-                  controller: conversation,
-                  peer: peer,
-                  sharedPaths: shareDraft?.paths ?? const <String>[],
-                  onSharedSent: widget.shareIntake?.consumeDraft,
-                  onSharedDiscarded: widget.shareIntake?.discardDraft,
-                  onRetargetDraft: widget.onRetargetDraft,
-                )
-              // The wall, in the pane (0.2.72). Keyed per conversation for the
-              // same reason the thread is: its `State` holds the 图片 / 视频 / 文件
-              // selection and that conversation's disk verdicts, neither of
-              // which may leak into the next device.
-              : DeviceMediaWall(
-                  key: ValueKey<String>('media-$conversationId'),
-                  // No `peer`: since 0.2.72 a card's header is the **file name**,
-                  // not 来源 — the wall is scoped to this one conversation, so the
-                  // peer name on every card said the same thing 40 times, while
-                  // the file name was nowhere.
-                  conversationId: conversationId,
-                  // Re-read + re-probe when the history moves: while this was a
-                  // pushed page it could afford to be built once.
-                  listen: conversation,
-                  onRevealMessage: _revealMessage,
-                ),
+          child: FadeIn(
+            key: ValueKey<String>(
+              'right-${widget.controller.rightTab.name}-$conversationId',
+            ),
+            offset: widget.showBack
+                ? Offset(
+                    widget.controller.rightTab == RightTab.media ? 18 : -18,
+                    0,
+                  )
+                : const Offset(0, 6),
+            child: widget.controller.rightTab == RightTab.timeline
+                ? ConversationThread(
+                    // A fresh key per conversation gives each thread a fresh State
+                    // (the source-existence probe is per-conversation).
+                    key: ValueKey<String>('messages-$conversationId'),
+                    controller: conversation,
+                    peer: peer,
+                    sharedPaths: shareDraft?.paths ?? const <String>[],
+                    onSharedSent: widget.shareIntake?.consumeDraft,
+                    onSharedDiscarded: widget.shareIntake?.discardDraft,
+                    onRetargetDraft: widget.onRetargetDraft,
+                  )
+                // The wall, in the pane (0.2.72). Keyed per conversation for the
+                // same reason the thread is: its `State` holds the 图片 / 视频 / 文件
+                // selection and that conversation's disk verdicts, neither of
+                // which may leak into the next device.
+                : DeviceMediaWall(
+                    key: ValueKey<String>('media-$conversationId'),
+                    // No `peer`: since 0.2.72 a card's header is the **file name**,
+                    // not 来源 — the wall is scoped to this one conversation, so the
+                    // peer name on every card said the same thing 40 times, while
+                    // the file name was nowhere.
+                    conversationId: conversationId,
+                    // Re-read + re-probe when the history moves: while this was a
+                    // pushed page it could afford to be built once.
+                    listen: conversation,
+                    onRevealMessage: _revealMessage,
+                  ),
+          ),
         ),
       ],
     );
@@ -545,14 +557,23 @@ class _DetailPaneState extends State<DetailPane> {
     final String? choice = await showFastMenu(
       context,
       position: fastMenuAnchorOf(context),
+      alignRight: true,
       // 36 under a mouse, 48 under a finger — the split `attachment_menu.dart`
       // already uses (48 is a *touch* floor, not a desktop one).
       rowHeight: context.deps.platform.isMobile ? kMinInteractiveDimension : 36,
       items: const <FastMenuItem>[
-        FastMenuItem(value: 'archive', label: '归档会话'),
+        FastMenuItem(
+          value: 'archive',
+          label: '归档会话',
+          icon: Icons.archive_outlined,
+        ),
         // 0.2.41 — 多选: the entry the phone asked for (its bubbles have no
         // right-click), and the same menu exists on the desktop's header.
-        FastMenuItem(value: 'multiSelect', label: '多选'),
+        FastMenuItem(
+          value: 'multiSelect',
+          label: '多选',
+          icon: Icons.checklist_rounded,
+        ),
       ],
     );
     // Dismissed (barrier / Esc) ⇒ nothing happens at all.
@@ -590,26 +611,16 @@ class _DetailPaneState extends State<DetailPane> {
   /// segment is open.
   Widget _tabBar(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Row(
-        children: <Widget>[
-          for (final RightTab tab in RightTab.values) ...<Widget>[
-            ChoiceChip(
-              label: Text(tab.label),
-              selected: widget.controller.rightTab == tab,
-              onSelected: (bool selected) => widget.controller.setRightTab(tab),
-              // docs/19 §8-①: the reference's tabs carry **no checkmark** and
-              // **no outline** — selection reads from the fill alone. Both used to
-              // come from `ChoiceChip`'s **defaults** (`showCheckmark: true` plus
-              // the outlined shape), which is why searching for `Icons.check` /
-              // `Icons.done` found nothing: the tick is drawn by the chip itself,
-              // not by an icon we pass in.
-              showCheckmark: false,
-              side: BorderSide.none,
-            ),
-            const SizedBox(width: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: OinkSegmented<RightTab>(
+          value: widget.controller.rightTab,
+          options: <(RightTab, String)>[
+            for (final RightTab tab in RightTab.values) (tab, tab.label),
           ],
-        ],
+          onChanged: widget.controller.setRightTab,
+        ),
       ),
     );
   }
@@ -664,35 +675,69 @@ class _DetailPaneState extends State<DetailPane> {
 
   Widget _fileModule(BuildContext context) {
     final RecentFileItem? item = _selectedRecentFile();
+    final Widget content;
     if (item == null) {
-      return const EmptyState(
+      content = const EmptyState(
         title: '选一个文件查看详情',
         message: '在左侧列表中点击任一文件',
         icon: Icons.insert_drive_file_outlined,
       );
+    } else {
+      final String? path = item.file.localPath;
+      final PlatformPorts platform = context.deps.platform;
+      content = FileDetail(
+        fileName: item.file.fileName,
+        size: item.file.size,
+        mime: item.file.mime,
+        path: path,
+        direction: item.direction,
+        at: item.messageCreatedAt,
+        conversationLabel: _conversationLabel(item.deviceFingerprint),
+        onOpenConversation: () =>
+            _openOwningConversation(context, item.deviceFingerprint),
+        // The open/reveal actions are gated by the *same* `sourceMissing` the
+        // middle pane shows, so a gone file can never be opened here (F26).
+        available: !item.sourceMissing,
+        // Mobile offers 「打开 / 分享」, desktop keeps 「打开文件 / 打开所在位置」
+        // — the same intent, a different landing per platform (M5 §E).
+        isMobile: platform.isMobile,
+        onOpen: path == null ? null : () => unawaited(platform.openFile(path)),
+        onReveal: path == null
+            ? null
+            : () => unawaited(platform.revealInFolder(path)),
+        onShare:
+            path == null ? null : () => unawaited(_shareFile(context, path)),
+      );
     }
-    final String? path = item.file.localPath;
-    final PlatformPorts platform = context.deps.platform;
-    return FileDetail(
-      fileName: item.file.fileName,
-      size: item.file.size,
-      mime: item.file.mime,
-      path: path,
-      direction: item.direction,
-      at: item.messageCreatedAt,
-      conversationLabel: _conversationLabel(item.deviceFingerprint),
-      onOpenConversation: () =>
-          _openOwningConversation(context, item.deviceFingerprint),
-      // The open/reveal actions are gated by the *same* `sourceMissing` the
-      // middle pane shows, so a gone file can never be opened here (F26).
-      available: !item.sourceMissing,
-      // Mobile offers 「打开 / 分享」, desktop keeps 「打开文件 / 打开所在位置」
-      // — the same intent, a different landing per platform (M5 §E).
-      isMobile: platform.isMobile,
-      onOpen: path == null ? null : () => unawaited(platform.openFile(path)),
-      onReveal:
-          path == null ? null : () => unawaited(platform.revealInFolder(path)),
-      onShare: path == null ? null : () => unawaited(_shareFile(context, path)),
+    if (widget.showBack) {
+      return content;
+    }
+    final ThemeData theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: kPaneHeaderHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '文件详情',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Divider(height: 1, thickness: 1, color: dividerColor(theme)),
+        Expanded(child: content),
+      ],
     );
   }
 

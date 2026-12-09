@@ -43,6 +43,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lanlink_app/domain/models.dart';
+import 'package:lanlink_app/ui/widgets/fast_menu.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';
@@ -286,13 +287,13 @@ void main() {
     // there is no selection, so 「复制文字」 is expected here — coming from the
     // region, which is exactly the point. The full matrix (message menu / range
     // toolbar / file menu) is `text_bubble_menu_test.dart`.
-    expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget,
+    expect(find.byType(OinkMenuSurface), findsOneWidget,
         reason: 'the right click belongs to the one SelectionArea above the list');
     expect(find.text('复制文字'), findsOneWidget,
         reason: 'served by the region\'s builder, not by a bubble gesture');
     expect(
       find.descendant(
-        of: find.byType(AdaptiveTextSelectionToolbar),
+        of: find.byType(OinkMenuSurface),
         matching: find.text('复制'),
       ),
       findsNothing,

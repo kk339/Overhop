@@ -13,6 +13,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// The four ordered self-help steps shown when no device is discovered.
 const List<String> kTroubleshootHints = <String>[
   '确认对方的 lanlink 应用已经打开',
@@ -42,32 +44,78 @@ class TroubleshootHints extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Color muted = theme.colorScheme.onSurfaceVariant;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(title, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (int i = 0; i < hints.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '${i + 1}. ',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+    final Color line = dividerColor(theme);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 380),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.surfaceContainer,
+          shape: oinkSquircleShape(
+            14,
+            side: BorderSide(color: line, width: 1),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                title,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
                 ),
-                Expanded(
-                  child: Text(
-                    hints[i],
-                    style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+              ),
+              const SizedBox(height: 10),
+              for (int i = 0; i < hints.length; i++)
+                Padding(
+                  padding: EdgeInsets.only(bottom: i == hints.length - 1 ? 0 : 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Container(
+                        width: 20,
+                        height: 20,
+                        margin: const EdgeInsets.only(top: 1),
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(
+                          color: cardSurface(theme),
+                          shape: oinkSquircleShape(
+                            6,
+                            side: BorderSide(color: line, width: 1),
+                          ),
+                        ),
+                        child: Text(
+                          '${i + 1}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: muted,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          hints[i],
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }

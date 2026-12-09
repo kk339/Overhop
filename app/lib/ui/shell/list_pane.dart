@@ -22,17 +22,26 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../controllers/conversation_controller.dart';
 import '../../controllers/home_controller.dart';
 import '../../controllers/recent_files_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
 import '../../domain/peer_discovery.dart';
+import '../../domain/platform_ports.dart';
+import '../../domain/session_repository.dart';
+import '../../domain/text_limits.dart';
 import '../widgets/local_info_sheet.dart';
+import '../widgets/oink_widgets.dart';
 import '../format.dart';
+import '../notices.dart';
 import '../panes/archived_list.dart';
 import '../panes/recent_files_list.dart';
 import '../panes/settings_body.dart';
@@ -243,11 +252,20 @@ class ListPane extends StatelessWidget {
     final String? choice = await showFastMenu(
       context,
       position: fastMenuAnchorOf(context),
+      alignRight: true,
       rowHeight: mobile ? kMinInteractiveDimension : _kDesktopMenuRowHeight,
       items: <FastMenuItem>[
-        const FastMenuItem(value: 'rescan', label: '重新扫描'),
+        const FastMenuItem(
+          value: 'rescan',
+          label: '重新扫描',
+          icon: Icons.refresh_rounded,
+        ),
         FastMenuItem(
-            value: 'manualPeer', label: kManualPeerActionLabel, enabled: !full),
+          value: 'manualPeer',
+          label: kManualPeerActionLabel,
+          icon: Icons.add_link_rounded,
+          enabled: !full,
+        ),
       ],
     );
     // Dismissed (barrier / Esc) ⇒ nothing happens at all.
@@ -316,7 +334,7 @@ class ListPane extends StatelessWidget {
 }
 
 /// The middle-pane body of the conversations module: status filter + list.
-class _ConversationsBody extends StatelessWidget {
+class _ConversationsBody extends StatefulWidget {
   const _ConversationsBody({
     required this.home,
     required this.settings,
@@ -345,14 +363,183 @@ class _ConversationsBody extends StatelessWidget {
   final bool carded;
 
   @override
+  State<_ConversationsBody> createState() => _ConversationsBodyState();
+}
+
+class _ConversationsBodyState extends State<_ConversationsBody>
+    with WidgetsBindingObserver {
+  final FocusNode _searchFocusNode = FocusNode();
+  StreamSubscription<RepoEvent>? _repoSub;
+  Timer? _progressPoll;
+  String? _clipboardText;
+  String? _dismissedClipboardText;
+  bool _probedClipboard = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.carded && context.deps.platform.isMobile) {
+      if (!_probedClipboard) {
+        _probedClipboard = true;
+        unawaited(_probeMobileClipboard());
+      }
+      _repoSub ??= context.deps.repo.events.listen((RepoEvent _) {
+        _syncMobileProgressPoll(rebuild: true);
+      });
+      _syncMobileProgressPoll(rebuild: false);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ConversationsBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.carded && !widget.carded) {
+      unawaited(_repoSub?.cancel());
+      _repoSub = null;
+      _progressPoll?.cancel();
+      _progressPoll = null;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        widget.carded &&
+        context.deps.platform.isMobile) {
+      unawaited(_probeMobileClipboard());
+      _syncMobileProgressPoll(rebuild: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_repoSub?.cancel());
+    _progressPoll?.cancel();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  bool _hasActiveMobileTransfer() {
+    if (!mounted || !widget.carded || !context.deps.platform.isMobile) {
+      return false;
+    }
+    final List<PeerDevice> devices =
+        widget.home.cards.valueOrNull ?? const <PeerDevice>[];
+    for (final PeerDevice device in devices) {
+      if (device.isOnline && _transferProgressFor(context, device) != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _syncMobileProgressPoll({required bool rebuild}) {
+    if (!mounted) {
+      return;
+    }
+    final bool active = _hasActiveMobileTransfer();
+    if (!active) {
+      _progressPoll?.cancel();
+      _progressPoll = null;
+    } else {
+      _progressPoll ??= Timer.periodic(
+        const Duration(seconds: 1),
+        (Timer _) => _syncMobileProgressPoll(rebuild: true),
+      );
+    }
+    if (rebuild) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _probeMobileClipboard() async {
+    try {
+      final ClipboardData? data =
+          await Clipboard.getData(Clipboard.kTextPlain);
+      final String text = data?.text?.trim() ?? '';
+      if (!mounted) {
+        return;
+      }
+      if (text.isEmpty || text == _dismissedClipboardText) {
+        if (_clipboardText != null) {
+          setState(() => _clipboardText = null);
+        }
+        return;
+      }
+      if (text != _clipboardText) {
+        setState(() => _clipboardText = text);
+      }
+    } catch (_) {
+      // Clipboard access can be restricted on backgrounded mobile shells;
+      // silently skip rather than showing noise.
+    }
+  }
+
+  PeerDevice? _firstOnlineDialablePeer() {
+    final List<PeerDevice> devices =
+        widget.home.cards.valueOrNull ?? const <PeerDevice>[];
+    for (final PeerDevice device in devices) {
+      if (device.isOnline && device.canSend) {
+        return device;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _quickSendClipboard(PeerDevice target, String text) async {
+    unawaited(HapticFeedback.selectionClick());
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (utf8.encode(text).length > kMaxTextBytes) {
+      showTransientNoticeOn(
+        messenger,
+        '剪贴板内容过长（超过 ${kMaxTextBytes ~/ 1024}KB），无法直接发送',
+      );
+      return;
+    }
+    final ShellController shellController = widget.controller;
+    final orchestrator = context.deps.orchestrator;
+    final String nonce = context.deps.ids.newId();
+    setState(() {
+      _dismissedClipboardText = text;
+      _clipboardText = null;
+    });
+    shellController.selectPeer(target);
+    try {
+      await orchestrator.sendText(peer: target, text: text, nonce: nonce);
+      showTransientNoticeOn(
+        messenger,
+        '已发送剪贴板内容到 ${target.alias}',
+        bottomInset: kComposerNoticeInset,
+      );
+    } catch (error) {
+      showTransientNoticeOn(
+        messenger,
+        '发送剪贴板内容失败：$error',
+        bottomInset: kComposerNoticeInset,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     // `home.warning` (e.g. the Android multicast lock) is a discovery problem
     // too, and the banner's retry re-runs `discovery.start()` — which retakes
     // the lock — so it is folded in here as well as the rail indicator.
-    final String? error = home.error ?? home.warning;
+    final String? error = widget.home.error ?? widget.home.warning;
     final bool showSearch =
-        !collapsibleSearch || controller.conversationSearchVisible;
-    return Column(
+        !widget.collapsibleSearch || widget.controller.conversationSearchVisible;
+    final bool isRealMobile = widget.carded && context.deps.platform.isMobile;
+    final PeerDevice? clipboardTarget =
+        isRealMobile && _clipboardText != null ? _firstOnlineDialablePeer() : null;
+    final Widget column = Column(
       children: <Widget>[
         // The **network** layer, directly under the top bar (docs/18 §5.1
         // 候选①). Phone only — the wide / compact panes never draw it, so their
@@ -365,14 +552,126 @@ class _ConversationsBody extends StatelessWidget {
         // the user's own artwork (source: `stick/极简三角方案2_多端流转环/icon.svg`)
         // — which replaces the coloured-square stand-in this file used to draw
         // because no logo existed back then.
-        if (carded) NetworkStatusRow(status: home.discoveryStatus),
+        if (widget.carded)
+          NetworkStatusRow(status: widget.home.discoveryStatus),
+        if (clipboardTarget != null && _clipboardText != null)
+          _clipboardQuickSendCard(context, clipboardTarget, _clipboardText!),
         if (error != null)
           // E10 / A2-14: the persistent banner stays visible in the middle pane
           // (the left rail also shows its error dot, design §2.4).
-          ErrorBanner(message: error, onRetry: home.retryDiscovery),
+          ErrorBanner(message: error, onRetry: widget.home.retryDiscovery),
         if (showSearch) _searchField(context),
         Expanded(child: _list(context)),
       ],
+    );
+    if (widget.carded || context.deps.platform.isMobile) {
+      return column;
+    }
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
+          _searchFocusNode.requestFocus();
+        },
+      },
+      child: column,
+    );
+  }
+
+  /// Mobile v0.3 top clipboard quick-send card: appears under `NetworkStatusRow`
+  /// when the clipboard holds non-empty text and at least one peer is online.
+  Widget _clipboardQuickSendCard(
+    BuildContext context,
+    PeerDevice target,
+    String text,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color primary = theme.colorScheme.primary;
+    final Color accentFg = readableAccent(theme);
+    final String preview = text.replaceAll(RegExp(r'\s+'), ' ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(kListRowPadding, 4, kListRowPadding, 6),
+      child: DecoratedBox(
+        key: const ValueKey<String>('mobile-clipboard-quick-send'),
+        decoration: ShapeDecoration(
+          color: primary.withValues(alpha: isDark ? 0.16 : 0.08),
+          shape: oinkSquircleShape(
+            14,
+            side: BorderSide(
+              color: primary.withValues(alpha: isDark ? 0.30 : 0.22),
+              width: 1,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.content_paste_rounded, size: 18, color: accentFg),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      '剪贴板快发 · ${target.alias}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: accentFg,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              OinkPressScale(
+                child: FilledButton(
+                  key: const ValueKey<String>('mobile-clipboard-send-btn'),
+                  onPressed: () => unawaited(_quickSendClipboard(target, text)),
+                  style: FilledButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: oinkSquircleShape(10),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: const Text('发送'),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: '忽略',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                iconSize: 18,
+                onPressed: () => setState(() {
+                  _dismissedClipboardText = text;
+                  _clipboardText = null;
+                }),
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -415,7 +714,8 @@ class _ConversationsBody extends StatelessWidget {
             ),
           ),
           child: TextField(
-            onChanged: controller.setConversationQuery,
+            focusNode: _searchFocusNode,
+            onChanged: widget.controller.setConversationQuery,
             // 36dp 的框里 `isDense` 会让内容贴顶让基线偏上 —— 显式居中，
             // 否则 hint 会压在框的上沿（2026-12-02 用户截图指出）。
             textAlignVertical: TextAlignVertical.center,
@@ -457,11 +757,11 @@ class _ConversationsBody extends StatelessWidget {
 
   Widget _list(BuildContext context) {
     // A2-2: loading is a distinct state, never the empty one.
-    if (home.cards.isLoading) {
+    if (widget.home.cards.isLoading) {
       return const LoadingState();
     }
     final List<PeerDevice> devices =
-        home.cards.valueOrNull ?? const <PeerDevice>[];
+        widget.home.cards.valueOrNull ?? const <PeerDevice>[];
     if (devices.isEmpty) {
       // A2-1: guidance + the four P0-10 troubleshooting hints + (0.2.54) the
       // escape hatch for a network that eats both discovery legs.
@@ -474,7 +774,7 @@ class _ConversationsBody extends StatelessWidget {
         child: EmptyState.devices(footer: _emptyFooter(context)),
       );
     }
-    final String query = controller.conversationQuery.trim().toLowerCase();
+    final String query = widget.controller.conversationQuery.trim().toLowerCase();
     final List<PeerDevice> visible = <PeerDevice>[
       for (final PeerDevice device in devices)
         if (query.isEmpty || device.alias.toLowerCase().contains(query)) device,
@@ -486,24 +786,11 @@ class _ConversationsBody extends StatelessWidget {
         icon: Icons.search_off,
       );
     }
-    if (carded) {
-      // The phone list (docs/18 §2.1): cards separated by **air**, never by a
-      // 1px line. Purely additive — the `ListView.builder` below is untouched,
-      // so the wide / compact rendering keeps its exact tree (docs/18 §2.0).
-      //
-      // 0.2.68 — the phone gets the reference's **group heads** too (`在线设备` /
-      // `离线 · 自动排队`, the count on the right). Same rule as the desktop: a
-      // list that is entirely online or entirely offline gets **no** head (there
-      // is nothing to tell apart), and that path is byte-for-byte the
-      // `ListView.separated` it was.
-      //
-      // **No right-click menu anywhere in this branch (0.2.75).** A touch screen
-      // has no secondary button, and a long press on a device card would compete
-      // with the row's own tap (the phone's entry to 归档会话 is the shell's ⋮ /
-      // the conversation header's ⋮, which already carry it). So these rows — and
-      // the ones in the headed branch below — pass **no** `onSecondaryTapDown`,
-      // and `DeviceRow` then inserts no `GestureDetector` at all: the card tree
-      // stays byte-for-byte what it was.
+    if (widget.carded) {
+      if (context.deps.platform.isMobile) {
+        return _mobileNearbyList(context, visible);
+      }
+      // The narrow-desktop card list (docs/18 §2.1): cards separated by air.
       final int onlineCount = visible.where((PeerDevice d) => d.isOnline).length;
       final int offlineCount = visible.length - onlineCount;
       if (onlineCount == 0 || offlineCount == 0) {
@@ -513,9 +800,9 @@ class _ConversationsBody extends StatelessWidget {
               const SizedBox(height: kCardGap),
           itemBuilder: (BuildContext context, int index) => DeviceRow(
             device: visible[index],
-            selected:
-                controller.selectedFingerprint == visible[index].fingerprint,
-            onTap: () => controller.selectPeer(visible[index]),
+            selected: widget.controller.selectedFingerprint ==
+                visible[index].fingerprint,
+            onTap: () => widget.controller.selectPeer(visible[index]),
             carded: true,
           ),
         );
@@ -553,8 +840,8 @@ class _ConversationsBody extends StatelessWidget {
         add(
           DeviceRow(
             device: device,
-            selected: controller.selectedFingerprint == device.fingerprint,
-            onTap: () => controller.selectPeer(device),
+            selected: widget.controller.selectedFingerprint == device.fingerprint,
+            onTap: () => widget.controller.selectPeer(device),
             carded: true,
           ),
         );
@@ -574,17 +861,8 @@ class _ConversationsBody extends StatelessWidget {
     if (onlineCount == 0 || offlineCount == 0) {
       return ListView.builder(
         itemCount: visible.length,
-        itemBuilder: (BuildContext context, int index) {
-          final PeerDevice device = visible[index];
-          return DeviceRow(
-            device: device,
-            selected: controller.selectedFingerprint == device.fingerprint,
-            onTap: () => controller.selectPeer(device),
-            onSecondaryTapDown: (TapDownDetails details) => unawaited(
-              _openDeviceMenu(context, device, details.globalPosition),
-            ),
-          );
-        },
+        itemBuilder: (BuildContext context, int index) =>
+            _desktopDeviceRow(context, visible[index]),
       );
     }
     final List<Widget> rows = <Widget>[];
@@ -600,18 +878,303 @@ class _ConversationsBody extends StatelessWidget {
         rows.add(_groupHead(context, '离线', offlineCount));
         offlineHeaded = true;
       }
-      rows.add(
-        DeviceRow(
-          device: device,
-          selected: controller.selectedFingerprint == device.fingerprint,
-          onTap: () => controller.selectPeer(device),
-          onSecondaryTapDown: (TapDownDetails details) => unawaited(
-            _openDeviceMenu(context, device, details.globalPosition),
+      rows.add(_desktopDeviceRow(context, device));
+    }
+    return ListView(children: rows);
+  }
+
+  /// Mobile v0.3 nearby device grid: online peers render as 2-column squircle
+  /// tiles with a 36dp `⚡ 快捷发送` button and optional live progress ring;
+  /// offline peers stay as compact full-width cards below `离线 · 自动排队`.
+  Widget _mobileNearbyList(BuildContext context, List<PeerDevice> visible) {
+    final List<PeerDevice> online = <PeerDevice>[
+      for (final PeerDevice d in visible)
+        if (d.isOnline) d,
+    ];
+    final List<PeerDevice> offline = <PeerDevice>[
+      for (final PeerDevice d in visible)
+        if (!d.isOnline) d,
+    ];
+    final List<Widget> items = <Widget>[];
+    if (online.isNotEmpty) {
+      items.add(_cardGroupHead(context, '附近在线设备', online.length));
+      items.add(const SizedBox(height: 8));
+      for (int i = 0; i < online.length; i += 2) {
+        if (i > 0) {
+          items.add(const SizedBox(height: 10));
+        }
+        final PeerDevice left = online[i];
+        final PeerDevice? right = i + 1 < online.length ? online[i + 1] : null;
+        items.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: kListRowPadding),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: DeviceRow(
+                    device: left,
+                    selected:
+                        widget.controller.selectedFingerprint == left.fingerprint,
+                    carded: true,
+                    tile: true,
+                    transferProgress: _transferProgressFor(context, left),
+                    onTap: () => widget.controller.selectPeer(left),
+                    onQuickSend: () =>
+                        unawaited(_openQuickSendSheet(context, left)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: right != null
+                      ? DeviceRow(
+                          device: right,
+                          selected: widget.controller.selectedFingerprint ==
+                              right.fingerprint,
+                          carded: true,
+                          tile: true,
+                          transferProgress:
+                              _transferProgressFor(context, right),
+                          onTap: () => widget.controller.selectPeer(right),
+                          onQuickSend: () =>
+                              unawaited(_openQuickSendSheet(context, right)),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
           ),
+        );
+      }
+    }
+    if (offline.isNotEmpty) {
+      if (items.isNotEmpty) {
+        items.add(const SizedBox(height: 14));
+      }
+      items.add(_cardGroupHead(context, '离线 · 自动排队', offline.length));
+      for (final PeerDevice device in offline) {
+        items.add(const SizedBox(height: kCardGap));
+        items.add(
+          DeviceRow(
+            device: device,
+            selected: widget.controller.selectedFingerprint == device.fingerprint,
+            onTap: () => widget.controller.selectPeer(device),
+            carded: true,
+          ),
+        );
+      }
+    }
+    return ListView(
+      padding: const EdgeInsets.only(top: 4, bottom: 16),
+      children: items,
+    );
+  }
+
+  double? _transferProgressFor(BuildContext context, PeerDevice device) {
+    final String? convId = device.conversationId;
+    if (convId == null) {
+      return null;
+    }
+    final SessionRepository repo = context.deps.repo;
+    final List<ChatMessage> history;
+    try {
+      history = repo.history(convId);
+    } catch (_) {
+      return null;
+    }
+    int bytesDone = 0;
+    int bytesTotal = 0;
+    bool active = false;
+    for (final ChatMessage msg in history) {
+      if (msg.status != MessageStatus.transferring &&
+          msg.status != MessageStatus.awaitingConfirm) {
+        continue;
+      }
+      active = true;
+      for (final FileAttachment file in repo.filesOf(msg.id)) {
+        final TransferProgress? p = repo.transferOf(file.id);
+        if (p != null && p.error == null) {
+          bytesDone += p.bytesDone;
+          bytesTotal += p.bytesTotal;
+        } else if (file.size > 0) {
+          bytesTotal += file.size;
+        }
+      }
+    }
+    if (!active) {
+      return null;
+    }
+    return bytesTotal > 0 ? (bytesDone / bytesTotal).clamp(0.0, 1.0) : 0.0;
+  }
+
+  Future<void> _openQuickSendSheet(
+    BuildContext context,
+    PeerDevice device,
+  ) async {
+    unawaited(HapticFeedback.selectionClick());
+    final PlatformPorts platform = context.deps.platform;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final String? action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: cardSurface(Theme.of(context)),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext sheetContext) {
+        final ThemeData theme = Theme.of(sheetContext);
+        final Color accentFg = readableAccent(theme);
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.30),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 12),
+                  child: Text(
+                    '快捷发送给 ${device.alias}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (platform.supportsPickMedia)
+                  ListTile(
+                    key: const ValueKey<String>('quick-send-media'),
+                    leading: Icon(
+                      Icons.photo_library_outlined,
+                      color: accentFg,
+                    ),
+                    title: const Text('照片或视频'),
+                    subtitle: const Text('从系统相册选取'),
+                    shape: oinkSquircleShape(14),
+                    onTap: () => Navigator.of(sheetContext).pop('media'),
+                  ),
+                ListTile(
+                  key: const ValueKey<String>('quick-send-file'),
+                  leading: Icon(
+                    Icons.insert_drive_file_outlined,
+                    color: accentFg,
+                  ),
+                  title: const Text('发送文件'),
+                  subtitle: const Text('文档、安装包或任意文件'),
+                  shape: oinkSquircleShape(14),
+                  onTap: () => Navigator.of(sheetContext).pop('file'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (action == null || !mounted) {
+      return;
+    }
+    final ShellController shellController = widget.controller;
+    shellController.selectPeer(device);
+    if (shellController.conversationController == null) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final ConversationController? conversation =
+        shellController.conversationController;
+    if (conversation == null) {
+      return;
+    }
+    try {
+      if (action == 'media') {
+        await conversation.pickAndSendMedia(peer: device);
+      } else if (action == 'file') {
+        await conversation.pickAndSend(peer: device, kind: FileKind.any);
+      }
+    } catch (error) {
+      showTransientNoticeOn(
+        messenger,
+        '发送失败：$error',
+        bottomInset: kComposerNoticeInset,
+      );
+    }
+  }
+
+  Widget _desktopDeviceRow(BuildContext context, PeerDevice device) {
+    final bool selected =
+        widget.controller.selectedFingerprint == device.fingerprint;
+    if (context.deps.platform.isMobile) {
+      return DeviceRow(
+        device: device,
+        selected: selected,
+        onTap: () => widget.controller.selectPeer(device),
+        onSecondaryTapDown: (TapDownDetails details) => unawaited(
+          _openDeviceMenu(context, device, details.globalPosition),
         ),
       );
     }
-    return ListView(children: rows);
+    return _DeviceRowDropTarget(
+      device: device,
+      selected: selected,
+      onTap: () => widget.controller.selectPeer(device),
+      onSecondaryTapDown: (TapDownDetails details) => unawaited(
+        _openDeviceMenu(context, device, details.globalPosition),
+      ),
+      onDropFiles: (List<String> paths) => _dropOnDevice(context, device, paths),
+    );
+  }
+
+  Future<void> _dropOnDevice(
+    BuildContext context,
+    PeerDevice device,
+    List<String> rawPaths,
+  ) async {
+    if (rawPaths.isEmpty) {
+      return;
+    }
+    if (!device.canSend) {
+      showTransientNotice(context, '对方当前不可接收');
+      return;
+    }
+    final PlatformPorts platform = context.deps.platform;
+    final List<String> files = <String>[];
+    int folderCount = 0;
+    for (final String path in rawPaths) {
+      if (await platform.isDirectory(path)) {
+        folderCount++;
+      } else {
+        files.add(path);
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    widget.controller.selectPeer(device);
+    final ConversationController? conversation =
+        widget.controller.conversationController;
+    if (files.isNotEmpty && conversation != null) {
+      await conversation.sendPaths(peer: device, paths: files);
+    }
+    if (!mounted) {
+      return;
+    }
+    if (folderCount > 0) {
+      showTransientNotice(
+        this.context,
+        '已切换到 ${device.alias}，请将文件夹拖入右侧对话区确认发送',
+      );
+    }
   }
 
   /// Opens a device row's context menu at [position] — the desktop right click.
@@ -642,6 +1205,7 @@ class _ConversationsBody extends StatelessWidget {
         FastMenuItem(
           value: 'archive',
           label: '归档会话',
+          icon: Icons.archive_outlined,
           enabled: device.conversationId != null,
         ),
       ],
@@ -669,7 +1233,7 @@ class _ConversationsBody extends StatelessWidget {
       return;
     }
     context.deps.repo.archiveConversation(conversationId);
-    controller.clearSelection();
+    widget.controller.clearSelection();
   }
 
   /// One 11.5 dp group head above 在线设备 / 离线 (spec §2-B).
@@ -787,13 +1351,67 @@ class _ConversationsBody extends StatelessWidget {
   Future<void> _connectManualPeer(BuildContext context) =>
       openManualPeerDialog(
         context,
-        add: home.addManualPeer,
-        reload: settings.load,
+        add: widget.home.addManualPeer,
+        reload: widget.settings.load,
         // This device's own address, so the dialog can show it (0.2.58): on a
         // desktop this is the only place it can be read at all.
-        localAddress: home.discoveryStatus.selfAddress,
-        localPort: home.discoveryStatus.selfPort,
+        localAddress: widget.home.discoveryStatus.selfAddress,
+        localPort: widget.home.discoveryStatus.selfPort,
       );
+}
+
+/// Desktop per-row [DropTarget] that arms [DeviceRow.dropArmed] while a file
+/// hovers over the row and dispatches [onDropFiles] on release.
+class _DeviceRowDropTarget extends StatefulWidget {
+  const _DeviceRowDropTarget({
+    required this.device,
+    required this.selected,
+    required this.onTap,
+    required this.onSecondaryTapDown,
+    required this.onDropFiles,
+  });
+
+  final PeerDevice device;
+  final bool selected;
+  final VoidCallback onTap;
+  final void Function(TapDownDetails) onSecondaryTapDown;
+  final Future<void> Function(List<String> paths) onDropFiles;
+
+  @override
+  State<_DeviceRowDropTarget> createState() => _DeviceRowDropTargetState();
+}
+
+class _DeviceRowDropTargetState extends State<_DeviceRowDropTarget> {
+  bool _armed = false;
+
+  void _setArmed(bool value) {
+    if (_armed == value || !mounted) {
+      return;
+    }
+    setState(() => _armed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DropTarget(
+      onDragEntered: (DropEventDetails _) => _setArmed(true),
+      onDragExited: (DropEventDetails _) => _setArmed(false),
+      onDragDone: (DropDoneDetails details) {
+        _setArmed(false);
+        final List<String> paths = <String>[
+          for (final file in details.files) file.path,
+        ];
+        unawaited(widget.onDropFiles(paths));
+      },
+      child: DeviceRow(
+        device: widget.device,
+        selected: widget.selected,
+        dropArmed: _armed,
+        onTap: widget.onTap,
+        onSecondaryTapDown: widget.onSecondaryTapDown,
+      ),
+    );
+  }
 }
 
 /// The address to print on the phone's status line, or `null` when there is
@@ -839,9 +1457,14 @@ class NetworkStatusRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final Color color = status.phase == DiscoveryPhase.running
-        ? statusNetwork
+    final bool isDark = theme.brightness == Brightness.dark;
+    final bool running = status.phase == DiscoveryPhase.running;
+    final Color color = running
+        ? readableAccent(theme)
         : statusNetworkOff(theme);
+    final Color pillFill = running
+        ? theme.colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.10)
+        : statusNetworkOff(theme).withValues(alpha: 0.10);
     final IconData icon = switch (status.phase) {
       DiscoveryPhase.running => Icons.wifi,
       DiscoveryPhase.starting => Icons.wifi_find,
@@ -902,7 +1525,7 @@ class NetworkStatusRow extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: ShapeDecoration(
-                    color: color.withValues(alpha: 0.10),
+                    color: pillFill,
                     shape: const StadiumBorder(),
                   ),
                   child: Row(

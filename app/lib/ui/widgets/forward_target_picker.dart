@@ -45,7 +45,9 @@ import 'package:flutter/material.dart';
 import '../../domain/models.dart';
 import '../../domain/selectors.dart';
 import '../scope.dart';
+import '../theme.dart';
 import 'device_row.dart';
+import 'oink_widgets.dart';
 
 /// The 转发 sheet's title — the wording of the door that existed first
 /// (0.2.41). Kept as a constant so the share intake can pass its own title
@@ -91,15 +93,55 @@ Future<List<PeerDevice>> showForwardTargetPicker(
   if (targets.isEmpty) {
     await showDialog<void>(
       context: context,
-      builder: (BuildContext dialogContext) => SimpleDialog(
-        title: Text(title),
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-            child: Text(emptyMessage),
+      builder: (BuildContext dialogContext) {
+        final ThemeData theme = Theme.of(dialogContext);
+        return AlertDialog(
+          title: Text(title),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: theme.colorScheme.surfaceContainer,
+                    shape: oinkSquircleShape(
+                      11,
+                      side: BorderSide(color: dividerColor(theme), width: 1),
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Icon(
+                      Icons.devices_other_rounded,
+                      size: 19,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    emptyMessage,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
+          actions: <Widget>[
+            OinkPressScale(
+              child: FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('知道了'),
+              ),
+            ),
+          ],
+        );
+      },
     );
     return const <PeerDevice>[];
   }
@@ -174,46 +216,123 @@ class _ForwardTargetDialogState extends State<_ForwardTargetDialog> {
   String _presenceOf(PeerDevice device) =>
       device.isOnline ? '在线' : '离线 · 会排队，等它上线再发';
 
-  /// One row in **single-select** mode: a tap is the whole interaction.
-  Widget _chooserRow(PeerDevice device, ThemeData theme) => ListTile(
-        // The same key in both modes on purpose: "a row means the same thing in
-        // both doors", and the tests address a device the same way either way.
-        key: ValueKey<String>('forward-target-${device.fingerprint}'),
-        onTap: () => Navigator.of(context).pop(<PeerDevice>[device]),
-        leading: Icon(
-          deviceKindIcon(device.kind),
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-        title: Text(
-          _nameOf(device),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(_presenceOf(device)),
-      );
+  /// Renders one device row for either single-select chooser or multi-select
+  /// forward mode, sharing avatar, presence styling, hover/selection squircle,
+  /// and press feedback.
+  Widget _deviceRow(
+    PeerDevice device,
+    ThemeData theme, {
+    required bool single,
+  }) {
+    final bool picked = !single && _isPicked(device);
+    final Color cardBg = cardSurface(theme);
+    final Color selectedBg = selectionFill(theme);
+    final Color rowBg = picked ? selectedBg : Colors.transparent;
+    final Color cutout =
+        picked ? Color.alphaBlend(selectedBg, cardBg) : cardBg;
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
 
-  /// One row in **multi-select** mode (the 转发 form).
-  Widget _checkboxRow(PeerDevice device, ThemeData theme) =>
-      CheckboxListTile(
-        key: ValueKey<String>('forward-target-${device.fingerprint}'),
-        value: _isPicked(device),
-        // Offline devices stay **tappable**: the send is queued and the
-        // outbox pump delivers it later (Q9). Disabling the row would
-        // silently remove the one ability that makes an offline peer
-        // useful — see this file's header, rule 2.
-        onChanged: (bool? _) => _toggle(device),
-        controlAffinity: ListTileControlAffinity.leading,
-        secondary: Icon(
-          deviceKindIcon(device.kind),
-          color: theme.colorScheme.onSurfaceVariant,
+    return OinkPressScale(
+      child: Material(
+        color: rowBg,
+        shape: oinkSquircleShape(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          // The same key in both modes on purpose: "a row means the same thing
+          // in both doors", and the tests address a device the same way either
+          // way.
+          key: ValueKey<String>('forward-target-${device.fingerprint}'),
+          // Offline devices stay **tappable**: the send is queued and the
+          // outbox pump delivers it later (Q9).
+          onTap: single
+              ? () => Navigator.of(context).pop(<PeerDevice>[device])
+              : () => _toggle(device),
+          hoverColor: hoverFill(theme),
+          splashFactory: NoSplash.splashFactory,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: <Widget>[
+                if (!single) ...<Widget>[
+                  AnimatedContainer(
+                    duration: reduced ? Duration.zero : kMotionFast,
+                    curve: kSpringSoft,
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: picked
+                          ? theme.colorScheme.primary
+                          : Colors.transparent,
+                      border: Border.all(
+                        color: picked
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.outline,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: picked
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 13,
+                            color: theme.colorScheme.onPrimary,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                OinkDeviceAvatar(
+                  icon: deviceKindIcon(device.kind),
+                  online: device.isOnline,
+                  cutoutColor: cutout,
+                  size: 36,
+                  radius: 11,
+                  selected: picked,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        _nameOf(device),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _presenceOf(device),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: device.isOnline
+                              ? statusDeviceOn
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (single) ...<Widget>[
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-        title: Text(
-          _nameOf(device),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(_presenceOf(device)),
-      );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -222,38 +341,55 @@ class _ForwardTargetDialogState extends State<_ForwardTargetDialog> {
     final bool anyPicked = _picked.isNotEmpty;
     return AlertDialog(
       title: Text(widget.title),
-      contentPadding: const EdgeInsets.only(top: 12, bottom: 8),
-      content: SizedBox(
-        width: 360,
-        child: ListView(
-          shrinkWrap: true,
-          children: <Widget>[
-            for (final PeerDevice device in widget.devices)
-              if (single)
-                _chooserRow(device, theme)
-              else
-                _checkboxRow(device, theme),
-          ],
+      contentPadding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380, maxHeight: 360),
+        child: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: widget.devices.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 4),
+                  itemBuilder: (BuildContext context, int index) => _deviceRow(
+                    widget.devices[index],
+                    theme,
+                    single: single,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Divider(height: 1, thickness: 1, color: dividerColor(theme)),
+            ],
+          ),
         ),
       ),
       actions: <Widget>[
-        TextButton(
-          key: const ValueKey<String>('forward-cancel'),
-          onPressed: () => Navigator.of(context).pop(const <PeerDevice>[]),
-          child: const Text('取消'),
+        OinkPressScale(
+          child: TextButton(
+            key: const ValueKey<String>('forward-cancel'),
+            onPressed: () => Navigator.of(context).pop(const <PeerDevice>[]),
+            child: const Text('取消'),
+          ),
         ),
         // Single-select has **no confirm button**: the row tap already answered,
         // and a 转发（N） button here would be a second, meaningless way to say
         // the same thing (see this file's header, rule 1).
         if (!single)
-          FilledButton(
-            key: const ValueKey<String>('forward-confirm'),
-            // ★ Disabled at zero picks. This is the whole of criterion 4: there is
-            // no button that can turn "I did not choose" into a send.
-            onPressed: anyPicked
-                ? () => Navigator.of(context).pop(_pickedDevices)
-                : null,
-            child: Text('转发（${_picked.length}）'),
+          OinkPressScale(
+            enabled: anyPicked,
+            child: FilledButton(
+              key: const ValueKey<String>('forward-confirm'),
+              // ★ Disabled at zero picks. This is the whole of criterion 4:
+              // there is no button that can turn "I did not choose" into a send.
+              onPressed: anyPicked
+                  ? () => Navigator.of(context).pop(_pickedDevices)
+                  : null,
+              child: Text('转发（${_picked.length}）'),
+            ),
           ),
       ],
     );

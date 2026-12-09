@@ -20,14 +20,19 @@
 /// `dart:ffi` / `lanlink_core` / `lanlink_store`.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../controllers/recent_files_controller.dart';
+import '../../domain/drag_out.dart';
 import '../../domain/models.dart';
 import '../../domain/selectors.dart';
 import '../format.dart';
+import '../scope.dart';
 import '../shell/shell_controller.dart';
 import '../theme.dart';
+import '../widgets/drag_out_region.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/file_tile.dart';
 import '../widgets/loading_state.dart';
@@ -96,7 +101,7 @@ class RecentFilesList extends StatelessWidget {
     return Column(
       children: <Widget>[
         _searchField(context),
-        _tabs(),
+        _tabs(context),
         const Divider(height: 1),
         Expanded(
           child: visible.isEmpty
@@ -145,25 +150,38 @@ class RecentFilesList extends StatelessWidget {
         ),
       );
 
-  /// The category row, as **underline tabs** (docs/18 §3.2) — the reference's
-  /// selected tab is bold with a bar under it, not a filled chip.
+  /// The category row, as **underline tabs** (docs/18 §3.2) with locked
+  /// `FontWeight.w500` so switching tabs never shifts widths.
   ///
-  /// A [Wrap], **not** a horizontal scroller: on a phone the seven tabs line up
-  /// in **one row** (what the reference shows), but in a **narrow pane** — the
-  /// 320px middle column of a compact window — they wrap onto a second line
-  /// rather than pushing the last ones out of reach. That reachability is not
-  /// cosmetic: `tester.tap(find.text('文档'))` fails when the seventh tab sits
-  /// outside the pane, and it also means a real user could not pick the last
-  /// category at all. The previous `ChoiceChip`s wrapped, so this keeps that
-  /// behaviour and only changes the skin.
-  Widget _tabs() => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: kListRowPadding),
-        child: Wrap(
-          children: <Widget>[
-            for (final FileKind kind in _tabOrder) _tab(kind),
-          ],
+  /// On mobile (`isMobile`), renders a single-line horizontal scrollable strip
+  /// so 360dp / 390dp phones never wrap an orphan `文档` tab onto a second line.
+  /// On desktop, keeps [Wrap] so every tab stays directly clickable with a mouse
+  /// inside the 320px compact middle pane without requiring horizontal swipe.
+  Widget _tabs(BuildContext context) {
+    final List<Widget> tabs = <Widget>[
+      for (final FileKind kind in _tabOrder) _tab(kind),
+    ];
+    if (context.deps.platform.isMobile) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: kListRowPadding),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: tabs,
+          ),
         ),
       );
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: kListRowPadding),
+        child: Wrap(children: tabs),
+      ),
+    );
+  }
 
   Widget _tab(FileKind kind) => Builder(
         builder: (BuildContext context) {
@@ -181,7 +199,9 @@ class RecentFilesList extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: selected ? statusNetwork : Colors.transparent,
+                      color: selected
+                          ? theme.colorScheme.primary
+                          : Colors.transparent,
                       width: 2,
                     ),
                   ),
@@ -193,7 +213,7 @@ class RecentFilesList extends StatelessWidget {
                     color: selected
                         ? theme.colorScheme.onSurface
                         : theme.colorScheme.onSurfaceVariant,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -232,9 +252,12 @@ class RecentFilesList extends StatelessWidget {
           _groupHeader(context, date, items.length),
           Container(
             key: ValueKey<String>('recent-card-$date'),
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: cardSurface(theme),
-              borderRadius: BorderRadius.circular(kRadiusCard),
+              shape: oinkSquircleShape(
+                kRadiusCard,
+                side: BorderSide(color: dividerColor(theme), width: 1),
+              ),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -272,17 +295,15 @@ class RecentFilesList extends StatelessWidget {
   }
 
   Widget _itemTile(BuildContext context, RecentFileItem item) {
-    return Padding(
-      // The row now sits *inside* a card, so the page inset is the card's job;
-      // this vertical padding is the air between two rows (see the UNVERIFIED
-      // note above — the reference's row separation is not a measured fact).
+    final bool canDragOut = context.deps.platform.supportsDragOut &&
+        !item.sourceMissing &&
+        (item.file.localPath?.isNotEmpty ?? false);
+    final Widget tile = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: FileTile(
         fileName: item.file.fileName,
         size: item.file.size,
         mime: item.file.mime,
-        // ★ The wiring the old page missed: hand the path down so an image row
-        // renders a real thumbnail instead of the type-icon fallback.
         path: item.file.localPath,
         unavailable: item.sourceMissing,
         trailing: Text(
@@ -296,6 +317,37 @@ class RecentFilesList extends StatelessWidget {
           messageId: item.messageId,
         ),
       ),
+    );
+    if (!canDragOut) {
+      return tile;
+    }
+    return DragOutRegion(
+      onStart: () {
+        final String? path = item.file.localPath;
+        if (path != null && path.isNotEmpty) {
+          unawaited(
+            context.deps.platform.startDrag(<String>[path]).catchError(
+              (Object _) => DragOutEffect.none,
+            ),
+          );
+        }
+      },
+      builder: (BuildContext context, bool hovered) {
+        if (!hovered) {
+          return tile;
+        }
+        return Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            tile,
+            const Positioned(
+              top: 4,
+              right: 8,
+              child: DragOutGripBadge(),
+            ),
+          ],
+        );
+      },
     );
   }
 }

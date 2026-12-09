@@ -80,6 +80,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../domain/drag_out.dart';
 import '../../domain/models.dart';
 import '../../domain/selectors.dart';
 import '../../domain/source_availability.dart';
@@ -87,33 +88,24 @@ import '../format.dart';
 import '../scope.dart';
 import '../shell/shell_module.dart';
 import '../theme.dart';
+import '../widgets/drag_out_region.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/fast_menu.dart';
 import '../widgets/file_thumbnail.dart';
+import '../widgets/oink_widgets.dart';
 import '../widgets/open_local_path.dart';
 import '../widgets/press_scale.dart';
 
-/// The widest a wall card may get, in logical px (0.2.28).
-///
-/// **Why a cap at all.** Without one, `side` is a function of the surface width
-/// only, so a desktop shows the phone layout blown up — the user's exact words.
-///
-/// **Why 240.** The edge is bounded from below by what a card has to hold: the
-/// 「文件名 / 大小 时间」 block, whose time is `yyyy-MM-dd HH:mm` at `bodyMedium`
-/// (~118 px on the app's real font, ~228 px under the widget-test font, which
-/// is about twice as wide). 240 keeps that line on **one** line with a name
-/// beside it; the bottom of the suggested 200–240 band does not, which is why
-/// the top of it is the value.
-const double kWallCardMaxSide = 240;
+/// Maximum square edge for a compact media tile on desktop (5–6 cols on wide).
+const double kWallCardMaxSide = 128;
 
-/// The gap between two wall cards — and between two grid columns (0.2.28).
-///
-/// 12 logical px: the app's small step (`docs/19`), one and a half seams. It is
-/// also part of the column maths ([_wallColumns]) so the last column lands on
-/// the trailing padding instead of leaving a ragged sliver.
-const double kWallCardGap = 12;
+/// Gap between two compact gallery tiles on desktop.
+const double kWallCardGap = 6;
 
-/// The gap between the source name and the time inside a card's meta line.
+/// Gap between two compact gallery tiles on narrow/phone viewports.
+const double _kPhoneGalleryGap = 4;
+
+/// The gap between the source name and the time inside a file row's meta line.
 const double kMetaLineGap = 8;
 
 /// Which slice of the wall is shown. **Three, not Flix's four**: we have no
@@ -174,6 +166,8 @@ class DeviceMediaWall extends StatefulWidget {
 
 class _DeviceMediaWallState extends State<DeviceMediaWall> {
   _WallFilter _filter = _WallFilter.images;
+  String _query = '';
+  final TextEditingController _searchController = TextEditingController();
 
   /// The wall's **broken state**, judged by the same rule as every other surface
   /// (0.2.48).
@@ -227,6 +221,7 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     widget.listen?.removeListener(_onHistoryChanged);
     super.dispose();
   }
@@ -326,239 +321,259 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
     );
   }
 
-  /// 图片 / 视频 / 文件 — selected = bold + the accent (docs/18 §3.1).
+  /// 图片 / 视频 / 文件 segmented bar + compact inline filename filter.
   Widget _filterRow(ThemeData theme) => Padding(
         padding:
-            const EdgeInsets.fromLTRB(kListRowPadding, 8, kListRowPadding, 4),
-        child: Row(
-          children: <Widget>[
-            for (final _WallFilter filter in _WallFilter.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 20),
-                child: InkWell(
-                  onTap: () => setState(() => _filter = filter),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        filter.label,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: filter == _filter
-                              ? theme.colorScheme.onSurface
-                              : theme.colorScheme.onSurfaceVariant,
-                          fontWeight: filter == _filter
-                              ? FontWeight.w600
-                              : FontWeight.w400,
+            const EdgeInsets.fromLTRB(kListRowPadding, 10, kListRowPadding, 8),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final Widget segmented = OinkSegmented<_WallFilter>(
+              value: _filter,
+              options: const <(_WallFilter, String)>[
+                (_WallFilter.images, '图片'),
+                (_WallFilter.videos, '视频'),
+                (_WallFilter.files, '文件'),
+              ],
+              onChanged: (_WallFilter next) => setState(() => _filter = next),
+            );
+            final Widget searchBox = SizedBox(
+              width: constraints.maxWidth >= 460 ? 200 : double.infinity,
+              height: 36,
+              child: TextField(
+                key: const ValueKey<String>('media-wall-search'),
+                controller: _searchController,
+                onChanged: (String value) => setState(() => _query = value),
+                textAlignVertical: TextAlignVertical.center,
+                style: theme.textTheme.bodySmall,
+                decoration: InputDecoration(
+                  hintText: '筛选文件名',
+                  prefixIcon: const Icon(Icons.search, size: 16),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 32, minHeight: 36),
+                  suffixIconConstraints:
+                      const BoxConstraints.tightFor(width: 32, height: 36),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                  isDense: true,
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '清空',
+                          iconSize: 14,
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        height: 2,
-                        width: filter.label.length * 16,
-                        color: filter == _filter ? accent : Colors.transparent,
-                      ),
-                    ],
-                  ),
                 ),
               ),
-          ],
+            );
+            if (constraints.maxWidth >= 460) {
+              return Row(
+                children: <Widget>[
+                  segmented,
+                  const Spacer(),
+                  searchBox,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                segmented,
+                const SizedBox(height: 8),
+                searchBox,
+              ],
+            );
+          },
         ),
       );
 
-  /// The wall: a **card flow** of squares, each preceded by a grey
-  /// 「文件名 / 大小 时间」 block (§3.1 — the spec corrected "list" to "card
-  /// flow").
-  ///
-  /// Two shapes, chosen by the surface's own width (0.2.28):
-  ///  * **narrow** (`< kNarrowBreakpoint`): the shipped phone shape, **byte for
-  ///    byte** — the edge is still `(width - 2·padding) / 2` and each row still
-  ///    carries one square, which is the "card flow" the wall shipped with and
-  ///    the look the user calls right ("现在手机上的观感是对的"). Not one number
-  ///    moves here — and on a narrow window the pane *is* the window, so the
-  ///    phone's numbers are the phone's numbers.
-  ///  * **wide** (a desktop / compact pane): [_wideWall] — columns derived from
-  ///    the width, edge capped at [kWallCardMaxSide], extra width spent on more
-  ///    files per row instead of on bigger files.
+  /// High-density dual-layout wall:
+  /// * `图片` & `视频`: compact square gallery grid grouped by date (3 cols on
+  ///   narrow/phone, 5–6 cols on desktop), removing verbose above-tile text.
+  /// * `文件`: compact 52dp single-line rows inside hairline [OinkGroup] cards
+  ///   grouped by date so dozens of documents scan effortlessly.
   Widget _wall(BuildContext context, ThemeData theme) {
-    final List<ConversationFileItem> items = _items()
+    final String normalizedQuery = _query.trim().toLowerCase();
+    final List<ConversationFileItem> allInCategory = _items()
         .where((ConversationFileItem item) => _matches(item.file))
         .toList();
-    if (items.isEmpty) {
-      // The pane's own "this conversation has no files" copy — the same sentence
-      // the 文件 tab used to carry, kept in `EmptyState.conversationFiles` so the
-      // two can never drift while both exist.
+    if (allInCategory.isEmpty) {
       return const EmptyState.conversationFiles();
     }
+    final List<ConversationFileItem> items = normalizedQuery.isEmpty
+        ? allInCategory
+        : allInCategory
+            .where((ConversationFileItem item) =>
+                item.file.fileName.toLowerCase().contains(normalizedQuery))
+            .toList();
+    if (items.isEmpty) {
+      return const EmptyState(
+        title: '没有匹配的文件',
+        message: '换个关键词试试',
+        icon: Icons.search_off,
+      );
+    }
+
+    final List<MapEntry<String, List<ConversationFileItem>>> groups =
+        _groupByDay(items);
+
+    if (_filter == _WallFilter.files) {
+      return ListView(
+        padding:
+            const EdgeInsets.fromLTRB(kListRowPadding, 2, kListRowPadding, 24),
+        children: <Widget>[
+          for (final MapEntry<String, List<ConversationFileItem>> group
+              in groups) ...<Widget>[
+            _dateHeader(theme, group.key, group.value.length),
+            OinkGroup(
+              children: <Widget>[
+                for (final ConversationFileItem item in group.value)
+                  _compactFileRow(context, theme, item),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      );
+    }
+
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
+        final bool narrow = constraints.maxWidth < kNarrowBreakpoint;
+        final double gap = narrow ? _kPhoneGalleryGap : kWallCardGap;
         final double available =
             math.max(0, constraints.maxWidth - kListRowPadding * 2);
-        if (constraints.maxWidth < kNarrowBreakpoint) {
-          // ★ The phone path, unchanged. `available / 2` *is*
-          // `(maxWidth - kListRowPadding * 2) / 2` — the same expression the
-          // shipped page used, kept in one place so the two cannot drift.
-          final double side = available / 2;
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(
-                kListRowPadding, 4, kListRowPadding, 24),
-            itemCount: items.length,
-            itemBuilder: (BuildContext context, int index) =>
-                _card(context, theme, items[index], side),
-          );
-        }
-        return _wideWall(context, theme, items, available);
-      },
-    );
-  }
+        final int columns = narrow ? 3 : _wallColumns(available);
+        final double side =
+            columns > 0 ? math.max(0, (available - (columns - 1) * gap) / columns) : 0;
 
-  /// How many columns fit in [available] px at a capped card edge (0.2.28).
-  ///
-  /// The rule is Flutter's own (`SliverGridDelegateWithMaxCrossAxisExtent`):
-  /// as many whole columns as the cap allows, rounded **up**, so the extra
-  /// width becomes another column rather than a bigger card. The gap is folded
-  /// into both numerator and denominator, which is what guarantees two things
-  /// at once:
-  ///  * `columns ≥ (available + gap) / (cap + gap)` ⇒ the edge
-  ///    `(available - (columns-1)·gap) / columns` is **≤ cap**, never above it;
-  ///  * the last column ends exactly on the trailing padding — no ragged strip.
-  ///
-  /// A phone never reaches this: its pane is the window, and the narrow branch
-  /// above catches it first.
-  static int _wallColumns(double available) => math.max(
-        2,
-        ((available + kWallCardGap) / (kWallCardMaxSide + kWallCardGap)).ceil(),
-      );
-
-  /// The wide wall: a real grid, computed from the width (0.2.28).
-  ///
-  /// Rows are laid out by hand rather than through `GridView` / `SliverGrid`:
-  /// a grid delegate needs a `childAspectRatio`, i.e. it needs each card's
-  /// height *before* the card is built, and that height is text (the
-  /// 「文件名 / 大小 时间」 block) which moves with the system text scale.
-  /// Getting the ratio wrong is the classic "last row is clipped" bug, so here a
-  /// row is a plain [Row] and its height is whatever its cards turn out to be.
-  ///
-  /// Lazy all the same: the builder is driven by **rows**, so only the rows in
-  /// (and near) the viewport are built — a 500-file wall does not build 500
-  /// thumbnails.
-  Widget _wideWall(
-    BuildContext context,
-    ThemeData theme,
-    List<ConversationFileItem> items,
-    double available,
-  ) {
-    final int columns = _wallColumns(available);
-    final double side = (available - (columns - 1) * kWallCardGap) / columns;
-    final int rows = (items.length + columns - 1) ~/ columns;
-    return ListView.builder(
-      padding:
-          const EdgeInsets.fromLTRB(kListRowPadding, 4, kListRowPadding, 24),
-      itemCount: rows,
-      itemBuilder: (BuildContext context, int row) {
-        final int first = row * columns;
-        return Row(
-          // Top-aligned: every card starts with its meta line, and a row whose
-          // cells grew to different heights must not push a card's header down
-          // out of the row's rhythm.
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            for (int column = 0; column < columns; column++) ...<Widget>[
-              if (column > 0) const SizedBox(width: kWallCardGap),
-              // `Expanded` rather than a fixed width: the cells then divide the
-              // row's *actual* width, so `n·side + (n-1)·gap` can never drift
-              // past the row by a rounding error and paint an overflow stripe.
-              Expanded(
-                child: first + column < items.length
-                    ? _card(context, theme, items[first + column], side)
-                    : const SizedBox.shrink(),
+        return CustomScrollView(
+          slivers: <Widget>[
+            for (final MapEntry<String, List<ConversationFileItem>> group
+                in groups) ...<Widget>[
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  kListRowPadding,
+                  2,
+                  kListRowPadding,
+                  0,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: _dateHeader(theme, group.key, group.value.length),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  kListRowPadding,
+                  0,
+                  kListRowPadding,
+                  12,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: gap,
+                    crossAxisSpacing: gap,
+                    childAspectRatio: 1.0,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int index) => _galleryTile(
+                      context,
+                      theme,
+                      group.value[index],
+                      side,
+                    ),
+                    childCount: group.value.length,
+                  ),
+                ),
               ),
             ],
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
           ],
         );
       },
     );
   }
 
+  static int _wallColumns(double available) => math.max(
+        3,
+        ((available + kWallCardGap) / (kWallCardMaxSide + kWallCardGap)).ceil(),
+      );
+
+  List<MapEntry<String, List<ConversationFileItem>>> _groupByDay(
+    List<ConversationFileItem> items,
+  ) {
+    final DateTime now = context.deps.clock.nowUtc().toLocal();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime yesterday = today.subtract(const Duration(days: 1));
+    final Map<String, List<ConversationFileItem>> buckets =
+        <String, List<ConversationFileItem>>{};
+    for (final ConversationFileItem item in items) {
+      final DateTime local = item.messageCreatedAt.toLocal();
+      final DateTime day = DateTime(local.year, local.month, local.day);
+      final String label;
+      if (day == today) {
+        label = '今天';
+      } else if (day == yesterday) {
+        label = '昨天';
+      } else {
+        label =
+            '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+      }
+      buckets.putIfAbsent(label, () => <ConversationFileItem>[]).add(item);
+    }
+    return buckets.entries.toList(growable: false);
+  }
+
+  Widget _dateHeader(ThemeData theme, String label, int count) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
+        child: Row(
+          children: <Widget>[
+            Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '$count 项',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+
   bool _matches(FileAttachment file) {
     final FileClass kind = classifyFile(file.fileName, mime: file.mime);
     return switch (_filter) {
       _WallFilter.images => kind == FileClass.image,
       _WallFilter.videos => kind == FileClass.video,
-      // "文件" is everything that is not an image or a video — the wall is about
-      // files, so documents / audio / archives all belong here.
       _WallFilter.files => kind != FileClass.image && kind != FileClass.video,
     };
   }
 
-  /// One wall card: the 「文件名 / 大小 时间」 block, then the square (0.2.59 adds
-  /// the three gestures to the square **only** — the meta block above it stays
-  /// text you can read, not a third hit target competing with the card).
-  Widget _card(
-    BuildContext context,
-    ThemeData theme,
-    ConversationFileItem item,
-    double side,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        // 「文件名」 over 「大小  时间」 — **exactly as wide as the square below
-        // it** (0.2.59, two lines since 0.2.72).
-        //
-        // The defect: this `Padding` had no width, the `Column` is
-        // `CrossAxisAlignment.start`, and the wall's list gives its children the
-        // **tight** row width. So the line measured the whole row — 570 on a
-        // 600-wide phone whose card is 285, and up to 1370 on a desktop whose
-        // cards are capped at 240 — and the time floated far to the right of the
-        // card it belongs to. On the desktop it was the obvious one.
-        //
-        // `SizedBox(width: side)` is the whole fix and it changes **nothing
-        // else**: the square's edge, the column count and the 240 cap are
-        // untouched, and [_metaLine] keeps its own `LayoutBuilder` +
-        // `FittedBox(scaleDown)` order of sacrifice — the time is still never
-        // ellipsised, it is scaled down if a narrow card cannot hold it at full
-        // size (at 180 px the real-font `yyyy-MM-dd HH:mm` is ~118 px and fits
-        // outright; the widget-test font is ~2× wider and takes the scale path).
-        SizedBox(
-          width: side,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 6),
-            child: _metaLine(theme, item),
-          ),
-        ),
-        _cardSurface(context, theme, item, side),
-      ],
+  void _startDragOut(BuildContext context, FileAttachment file) {
+    final String? path = file.localPath;
+    if (path == null || path.isEmpty) {
+      return;
+    }
+    unawaited(
+      context.deps.platform.startDrag(<String>[path]).catchError(
+        (Object _) => DragOutEffect.none,
+      ),
     );
   }
 
-  /// The square itself — the thumb / 损毁 card **and** its three gestures.
-  ///
-  /// **Why this layer.** The gestures belong to the painted square and to
-  /// nothing else: the 「文件名 / 大小 时间」 block above is a caption, and making
-  /// the whole `Column` tappable would give the card a hit area larger than the
-  /// thing the user sees. So the `GestureDetector` wraps exactly the
-  /// `side × side` box, which is the same box the reference shows as "the file".
-  ///
-  /// **Why `HitTestBehavior.opaque`.** The box's *child* is a thumbnail or a
-  /// centred glyph; neither fills the square (a `Center` + `Icon` hits only the
-  /// glyph's bounds, and a decode failure falls back to a small type icon). With
-  /// the default `deferToChild` a tap on the empty margin of a card would land
-  /// on the page behind it — i.e. a card that looks clickable and is not.
-  ///
-  /// **All three handlers are registered on every platform**, deliberately:
-  /// `onLongPressStart` is what a finger produces and `onSecondaryTapDown` what
-  /// a mouse does, and a touch-screen Windows device legitimately produces both.
-  /// Splitting them by `platform.isMobile` would add a second place where "what
-  /// is a phone" is decided, for no behaviour the user could observe.
-  /// `onLongPressStart` (not `onLongPress`) because the menu opens **at the
-  /// finger**, exactly like the right-click opens at the cursor.
-  ///
-  /// **A broken card stays tappable**: this handler never consults [_isBroken].
-  /// [openLocalPath] is the one place that decides what "cannot open" means and
-  /// says it out loud (「文件已不在原位置，无法打开」) — the same answer the
-  /// timeline gives. [_isBroken] keeps its single job: choosing between the
-  /// thumbnail and the 损毁 card.
-  Widget _cardSurface(
+  /// Compact 1:1 gallery tile for photos & videos.
+  Widget _galleryTile(
     BuildContext context,
     ThemeData theme,
     ConversationFileItem item,
@@ -566,80 +581,323 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
   ) {
     final FileAttachment file = item.file;
     final bool broken = _isBroken(file);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      // 单击 → 打开, through the one shared implementation (the timeline's), so
-      // the surfaces cannot drift apart.
-      onTap: () => unawaited(openLocalPath(
-        context,
-        path: file.localPath,
-        sources: _sources,
-        onRepaint: () => setState(() {}),
-      )),
-      // 长按 (phone) / 右键 (desktop) → 打开 · 转到消息.
-      onLongPressStart: (LongPressStartDetails details) =>
-          unawaited(_showCardMenu(context, item, details.globalPosition)),
-      onSecondaryTapDown: (TapDownDetails details) =>
-          unawaited(_showCardMenu(context, item, details.globalPosition)),
-      // The square dips to 97 % while a pointer is held on it (`PressScale`).
-      // Inside the `GestureDetector`, so all three gestures above still own
-      // their events — the wrapper is a Listener and never enters the arena.
-      child: PressScale(
-        child: Container(
-          width: side,
-          height: side,
-          decoration: BoxDecoration(
-            color: cardSurface(theme),
-            borderRadius: BorderRadius.circular(kRadiusCard),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: broken
-              // ★ 损毁态: the white card + a centred orange torn-page glyph.
-              // The colour comes from the `dangerBroken` slot — the spec created
-              // that slot for exactly this state, so it is not a hex written here.
-              ? Center(
-                  child: Icon(Icons.broken_image_outlined,
-                      size: side * 0.22, color: dangerBroken),
-                )
-              : FileThumbnail(
-                  fileName: file.fileName,
-                  mime: file.mime,
-                  path: file.localPath,
-                  unavailable: false,
-                  edge: side,
-                  radius: kRadiusCard,
-                  preserveAspect: false,
+    final bool canDragOut = context.deps.platform.supportsDragOut && !broken;
+    final bool isVideo =
+        classifyFile(file.fileName, mime: file.mime) == FileClass.video;
+    final String sizeText = file.size < 0 ? '' : fileSizeText(file.size);
+
+    return DragOutRegion(
+      onStart: canDragOut ? () => _startDragOut(context, file) : null,
+      builder: (BuildContext context, bool hovered) {
+        return Tooltip(
+          message: sizeText.isEmpty
+              ? file.fileName
+              : '${file.fileName} ($sizeText)',
+          waitDuration: const Duration(milliseconds: 500),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => unawaited(openLocalPath(
+              context,
+              path: file.localPath,
+              sources: _sources,
+              onRepaint: () => setState(() {}),
+            )),
+            onLongPressStart: (LongPressStartDetails details) =>
+                unawaited(_showCardMenu(context, item, details.globalPosition)),
+            onSecondaryTapDown: (TapDownDetails details) =>
+                unawaited(_showCardMenu(context, item, details.globalPosition)),
+            child: PressScale(
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: cardSurface(theme),
+                    shape: oinkSquircleShape(
+                      10,
+                      side: BorderSide(
+                        color: hovered
+                            ? theme.colorScheme.primary
+                            : dividerColor(theme),
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  child: ClipPath(
+                    clipper: ShapeBorderClipper(shape: oinkSquircleShape(10)),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        if (broken)
+                          Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              size: math.max(20, side * 0.28),
+                              color: dangerBroken,
+                            ),
+                          )
+                        else
+                          FileThumbnail(
+                            fileName: file.fileName,
+                            mime: file.mime,
+                            path: file.localPath,
+                            unavailable: false,
+                            edge: math.max(64, side),
+                            radius: 0,
+                            preserveAspect: false,
+                          ),
+                        if (isVideo && !broken)
+                          Positioned(
+                            right: 5,
+                            bottom: 5,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xA60F172A),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  const Icon(
+                                    Icons.play_arrow_rounded,
+                                    size: 11,
+                                    color: Colors.white,
+                                  ),
+                                  if (sizeText.isNotEmpty) ...<Widget>[
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      sizeText,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (hovered)
+                          Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: <Color>[
+                                    Color(0x550F172A),
+                                    Color(0x180F172A),
+                                    Color(0xC00F172A),
+                                  ],
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(5),
+                                child: Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: <Widget>[
+                                        if (canDragOut)
+                                          const DragOutGripBadge(label: '拖出')
+                                        else
+                                          const SizedBox.shrink(),
+                                        if (widget.onRevealMessage != null)
+                                          GestureDetector(
+                                            onTap: () => widget
+                                                .onRevealMessage!(item.messageId),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 5,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0x990F172A),
+                                                borderRadius:
+                                                    BorderRadius.circular(5),
+                                              ),
+                                              child: const Text(
+                                                '↗',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    Text(
+                                      file.fileName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-        ),
-      ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Compact 52dp single-line row for non-media files (`文件` tab).
+  Widget _compactFileRow(
+    BuildContext context,
+    ThemeData theme,
+    ConversationFileItem item,
+  ) {
+    final FileAttachment file = item.file;
+    final bool broken = _isBroken(file);
+    final bool canDragOut = context.deps.platform.supportsDragOut && !broken;
+    final String sizeText = file.size < 0 ? '' : fileSizeText(file.size);
+    final String timeText = dateTimeText(item.messageCreatedAt);
+
+    return DragOutRegion(
+      onStart: canDragOut ? () => _startDragOut(context, file) : null,
+      builder: (BuildContext context, bool hovered) {
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => unawaited(openLocalPath(
+            context,
+            path: file.localPath,
+            sources: _sources,
+            onRepaint: () => setState(() {}),
+          )),
+          onLongPressStart: (LongPressStartDetails details) =>
+              unawaited(_showCardMenu(context, item, details.globalPosition)),
+          onSecondaryTapDown: (TapDownDetails details) =>
+              unawaited(_showCardMenu(context, item, details.globalPosition)),
+          child: PressScale(
+            child: Container(
+              height: 52,
+              color: hovered ? hoverFill(theme) : Colors.transparent,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: <Widget>[
+                  if (broken)
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: dangerBroken.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.broken_image_outlined,
+                        size: 18,
+                        color: dangerBroken,
+                      ),
+                    )
+                  else
+                    FileThumbnail(
+                      fileName: file.fileName,
+                      mime: file.mime,
+                      path: file.localPath,
+                      unavailable: false,
+                      edge: 34,
+                      radius: 8,
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          file.fileName,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: broken
+                                ? theme.colorScheme.onSurfaceVariant
+                                : theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Row(
+                          children: <Widget>[
+                            if (sizeText.isNotEmpty) ...<Widget>[
+                              Text(
+                                sizeText,
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(width: kMetaLineGap),
+                            ],
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  timeText,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (hovered && canDragOut) ...<Widget>[
+                    const SizedBox(width: 8),
+                    const DragOutGripBadge(),
+                  ],
+                  if (hovered && widget.onRevealMessage != null) ...<Widget>[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: '转到消息',
+                      iconSize: 16,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () =>
+                          widget.onRevealMessage!(item.messageId),
+                      icon: Icon(
+                        Icons.near_me_outlined,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
   /// The card's secondary menu: 「打开」 then 「转到消息」 (0.2.59).
-  ///
-  /// Written the way the rest of the app writes a context menu
-  /// (`widgets/attachment_menu.dart`): the **position is given by the gesture**
-  /// (long-press start / secondary tap down) and `showFastMenu` flips and clamps
-  /// it, so no `RenderBox` has to be measured here. Row height is the same
-  /// split that menu uses — 48 under a finger, 36 under a mouse — because 48 is
-  /// a *touch* floor and five-to-nine 48-px rows read as a long airy strip with
-  /// a mouse.
-  ///
-  /// **Both rows really do something** (the repo's one hard rule about menus):
-  ///  * 「打开」 — [openLocalPath], the same call as the single tap. It is
-  ///    **greyed out** when this card is already drawn as 损毁, which is a
-  ///    statement about *this* menu only: it cannot work, and the codebase's
-  ///    rule (docs/19 §9.6) is "an entry that could not work is greyed out or not
-  ///    built". Note the card's own tap is **not** greyed — it answers with
-  ///    「文件已不在原位置」 instead, so the user still gets the reason. The
-  ///    enabled flag is [_isBroken]'s verdict, i.e. the **same** one that decided
-  ///    to paint the 损毁 card, so the two can never disagree (a fresh `exists`
-  ///    probe here would let a card look healthy while its 打开 row was dead).
-  ///  * 「转到消息」 — hands the owning message's id to [onRevealMessage]. The
-  ///    wall does not know (and must not know) what the pane does with it:
-  ///    `ConversationController.requestReveal` owns that, and the pane that
-  ///    mounts this segment is what calls it. `ConversationFileItem.messageId`
-  ///    is already on the item — no lookup, no second query.
   Future<void> _showCardMenu(
     BuildContext context,
     ConversationFileItem item,
@@ -651,21 +909,21 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
       context,
       position: position,
       rowHeight: mobile ? kMinInteractiveDimension : 36,
-      // Order is fixed (and asserted by a test): 打开 is what the card's own tap
-      // does, so it leads; 转到消息 is the segment-level trip, so it follows.
       items: <FastMenuItem>[
-        FastMenuItem(value: 'open', label: '打开', enabled: !_isBroken(file)),
-        // A host that cannot honour the reveal (a wall mounted without
-        // [onRevealMessage]) gets the row greyed, never a dead click.
+        FastMenuItem(
+          value: 'open',
+          label: '打开',
+          icon: Icons.open_in_new_rounded,
+          enabled: !_isBroken(file),
+        ),
         FastMenuItem(
           value: 'reveal',
           label: '转到消息',
+          icon: Icons.chat_bubble_outline_rounded,
           enabled: widget.onRevealMessage != null,
         ),
       ],
     );
-    // Dismissed (a tap on the barrier / Esc) ⇒ nothing happened at all: no
-    // notice, no navigation, no state change.
     if (choice == null || !context.mounted) {
       return;
     }
@@ -678,130 +936,7 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
           onRepaint: () => setState(() {}),
         );
       case 'reveal':
-        // The wall's whole answer: hand the message id to the pane that owns the
-        // segment (`detail_pane.dart` → 时间线 + `requestReveal`). A host that
-        // passed nothing cannot honour it, so the row is drawn disabled rather
-        // than as a click that does nothing.
         widget.onRevealMessage?.call(item.messageId);
     }
-  }
-
-  /// The card's meta block — **two lines**, as the reference draws it:
-  ///
-  /// ```text
-  /// ring_glow_sheet.png            (the file's own name)
-  /// 42.1 MB                18:21   (size left, time right)
-  /// ```
-  ///
-  /// **Line 1 is the file name (0.2.72), not 来源.** Three reasons, and the first
-  /// is the one that decided it: (1) the reference's cards read *file name /
-  /// size / time*; (2) the wall is already **scoped to one conversation**, so the
-  /// source line was the same peer name on nearly every card — pure redundancy;
-  /// (3) the file name is the only answer to "which file is this?", and until
-  /// now it was answerable only from the thumbnail (a wall of `image_001.png` …
-  /// `image_040.png` was unusable). **No second line for the source**: an extra
-  /// row would make the card three lines tall for one piece of information the
-  /// pane's header already carries twice (peer name + segment).
-  ///
-  /// **Why no `Tooltip(message: '来自 <别名>')` either.** A truncated name needs
-  /// *its own* text back, not the peer's — and a tooltip on the name would answer
-  /// with 「来自 小k」 instead. Recovering the visible one («这个文件叫什么») at
-  /// the cost of the invisible one is a bad trade; the 时间线 still shows the
-  /// full name on every attachment row.
-  ///
-  /// **The size line (0.2.72).** The wall only ever drew 来源 + 时间, so the flat
-  /// 文件 list (which the segmented control replaced) was the only place a size
-  /// appeared. `FileAttachment.size` is the same field the timeline's rows and
-  /// the 最近文件 list already print, through the same `fileSizeText`, so the
-  /// three surfaces cannot disagree about how big a file is. An **unknown** size
-  /// (`-1` on the wire, `fileSizeText`'s own "unknown" input) draws **no size
-  /// segment at all** — an empty `Text` in the same `Expanded` slot, so the time
-  /// keeps its right edge and the cards still line up; a genuine `0` prints
-  /// `0 B` (that is a fact, not a gap).
-  ///
-  /// **The time is the one thing that may not be cut (0.2.28).** A wide card is
-  /// at most [kWallCardMaxSide] wide while `dateTimeText` is `yyyy-MM-dd HH:mm`
-  /// — ~118 px on the real font but ~228 px under the widget-test font, so on a
-  /// narrow column the two cannot simply share a `Row` (that is a
-  /// `RenderFlex overflow`, and ellipsising the time is what the round forbids).
-  /// The order of sacrifice is therefore explicit:
-  ///
-  ///  1. the **size** (and, on the line above, the **file name**) gives up all
-  ///     of its space first (`Expanded` + ellipsis), which is also what keeps
-  ///     大小 and 时间 pinned to opposite ends;
-  ///  2. if even the time alone would not fit, it is **scaled down** by
-  ///     `FittedBox(scaleDown)` — the paragraph is still laid out at its
-  ///     intrinsic width and only the *paint* shrinks, so the whole string is
-  ///     drawn, on one line, never truncated.
-  ///
-  /// The `LayoutBuilder` is what makes the row's parts add up to exactly the
-  /// row's width: the time is capped at `maxWidth - gap`, so the size's share
-  /// can go to zero but the sum cannot exceed the constraint.
-  Widget _metaLine(
-    ThemeData theme,
-    ConversationFileItem item,
-  ) {
-    final TextStyle? style = theme.textTheme.bodyMedium
-        ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    // `-1` is the wire's "unknown" (`FileAttachment.size`), and `fileSizeText`
-    // answers 「未知大小」 for it — a sentence this card has no room for and no
-    // use for: the row simply drops the segment (`''`, never `0 B`).
-    final int bytes = item.file.size;
-    final String size = bytes < 0 ? '' : fileSizeText(bytes);
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double timeMaxWidth =
-            math.max(0, constraints.maxWidth - kMetaLineGap);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            // Line 1 — the file name. `maxLines: 1` + `softWrap: false` +
-            // ellipsis: a long name shortens, it never wraps the card's header
-            // onto a second line (the card's height must stay stable, or the
-            // grid's rows stop lining up). Same style as the size/time line
-            // below — a name is not a heading here.
-            Text(
-              item.file.fileName,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
-            const SizedBox(height: 2),
-            // Line 2 — 大小 (left) and 时间 (right). The `Expanded` keeps the
-            // time hard against the trailing edge even when there is no size:
-            // the empty `Text` still occupies its slot, so every card's time
-            // sits on the same vertical line.
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    size,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  ),
-                ),
-                const SizedBox(width: kMetaLineGap),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: timeMaxWidth),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      dateTimeText(item.messageCreatedAt),
-                      maxLines: 1,
-                      softWrap: false,
-                      style: style,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    );
   }
 }

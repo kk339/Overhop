@@ -44,6 +44,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'widgets/oink_widgets.dart';
 
 /// Standalone 「使用帮助」 page pushed from the 关于 page.
 class HelpPage extends StatelessWidget {
@@ -54,99 +55,128 @@ class HelpPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
+      backgroundColor: surfaceList(theme),
       // A pushed page: the AppBar's back arrow is the way out, so no custom
       // leading widget and no extra "close" affordance.
-      appBar: AppBar(title: const Text('使用帮助')),
+      appBar: AppBar(
+        title: const Text('使用帮助'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: dividerColor(theme)),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: <Widget>[
-          _step(
-            theme,
-            1,
-            '让两台设备处于同一局域网',
-            '连接同一个 WiFi 即可。没有路由器时，可让其中一台开启热点，'
-                '另一台连接该热点。',
-          ),
-          _step(
-            theme,
-            2,
-            '首次发送需对方确认',
-            '选择文件与目标设备后，发送方进入等待确认状态；对方点击「接受」后开始传输。'
-                '对方开启自动接收时不再询问。',
-          ),
-          _step(
-            theme,
-            3,
-            '接收开关与常驻通知',
-            '接收开关关闭时，其他设备发来的文件会被直接拒绝，对方看到「被拒绝」。'
-                '该开关保存上次的状态。\n'
-                '手机端会常驻一条通知，用于保持息屏或切到后台后不掉线；'
-                '该通知与传输进度无关。通知未显示时，请检查通知权限'
-                '（Android 13 及以上需允许通知）。',
-          ),
-          _step(
-            theme,
-            4,
-            '收到的文件位置',
-            '默认接收位置如下，可在「设置」中修改：\n'
-                '· Windows：%LOCALAPPDATA%\\lanlink\\received\n'
-                '· 手机：Download/lanlink（文件管理器和相册可见）',
-          ),
-          _step(
-            theme,
-            5,
-            '日志位置',
-            '日志文件为 lanlink.log，第一行记录日志自身的完整路径。\n'
-                '手机端另存一份到 /Android/data/<包名>/files/lanlink.log，'
-                '可通过文件管理器或 USB 取出。',
-          ),
-          _step(
-            theme,
-            6,
-            '传输速度',
-            '速度由链路决定：网线 > 5GHz WiFi > 2.4GHz WiFi。'
-                '出现 2–3 MB/s 通常表示连接在 2.4GHz 或信号较弱；'
-                '切换至 5GHz 或使用网线可明显提升。',
+          Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: OinkGroup(
+                children: <Widget>[
+                  _step(
+                    theme,
+                    1,
+                    '让两台设备处于同一局域网',
+                    '连接同一个 WiFi 即可。没有路由器时，可让其中一台开启热点，'
+                        '另一台连接该热点。',
+                  ),
+                  _step(
+                    theme,
+                    2,
+                    '首次发送需对方确认',
+                    '选择文件与目标设备后，发送方进入等待确认状态；对方点击「接受」后开始传输。'
+                        '对方开启自动接收时不再询问。',
+                  ),
+                  _step(
+                    theme,
+                    3,
+                    '接收开关与常驻通知',
+                    '接收开关关闭时，其他设备发来的文件会被直接拒绝，对方看到「被拒绝」。'
+                        '该开关保存上次的状态。\n'
+                        '手机端会常驻一条通知，用于保持息屏或切到后台后不掉线；'
+                        '该通知与传输进度无关。通知未显示时，请检查通知权限'
+                        '（Android 13 及以上需允许通知）。',
+                  ),
+                  _step(
+                    theme,
+                    4,
+                    '收到的文件位置',
+                    '默认接收位置如下，可在「设置」中修改：\n'
+                        '· Windows：%LOCALAPPDATA%\\lanlink\\received\n'
+                        '· 手机：Download/lanlink（文件管理器和相册可见）',
+                  ),
+                  _step(
+                    theme,
+                    5,
+                    '日志位置',
+                    '日志文件为 lanlink.log，第一行记录日志自身的完整路径。\n'
+                        '手机端另存一份到 /Android/data/<包名>/files/lanlink.log，'
+                        '可通过文件管理器或 USB 取出。',
+                  ),
+                  _step(
+                    theme,
+                    6,
+                    '传输速度',
+                    '速度由链路决定：网线 > 5GHz WiFi > 2.4GHz WiFi。'
+                        '出现 2–3 MB/s 通常表示连接在 2.4GHz 或信号较弱；'
+                        '切换至 5GHz 或使用网线可明显提升。',
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  /// A numbered step: a filled brand-coloured index, then title over body.
-  ///
-  /// Kept byte-for-byte in behaviour from the 关于 page's `_step` (same radius 11,
-  /// same [kSeedColor] fill, same 12px gap after each step) so the move is a
-  /// change of location, not of appearance.
+  /// A numbered step: a filled brand-coloured squircle badge, then title over
+  /// body.
   Widget _step(ThemeData theme, int index, String title, String body) =>
       Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            CircleAvatar(
-              radius: 11,
-              backgroundColor: kSeedColor,
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.primary,
+                shape: oinkSquircleShape(7),
+              ),
               child: Text(
                 '$index',
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onPrimary,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
                     title,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                    ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     body,
-                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      height: 1.6,
+                    ),
                   ),
                 ],
               ),

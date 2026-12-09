@@ -31,11 +31,14 @@ import 'package:flutter/services.dart';
 
 import '../../domain/folder_tree.dart';
 import '../../domain/models.dart';
+import '../../domain/source_availability.dart';
 import '../format.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets/attachment_menu.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/fast_menu.dart';
+import '../widgets/open_local_path.dart';
 import '../widgets/type_icon.dart';
 
 /// The width at which the two meta columns appear (`docs/22` §5.3).
@@ -84,6 +87,8 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
   /// routes would give the user two ways to go "back" that disagree.
   List<String> _path = const <String>[];
 
+  final SourceAvailability _sources = SourceAvailability();
+
   String get _rootName => widget.message.folderName ?? '';
 
   @override
@@ -111,6 +116,14 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: dividerColor(theme),
+            ),
+          ),
           // No ⋯ on the right: every entry it could hold (rename / delete the
           // folder / batch download) is on the round's "not doing" list.
         ),
@@ -121,8 +134,11 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 _breadcrumb(context, theme),
-                if (wide) _columnHeader(theme),
-                if (wide) const Divider(height: 1, thickness: 1),
+                const Divider(height: 1, thickness: 1),
+                if (wide) ...<Widget>[
+                  _columnHeader(theme),
+                  const Divider(height: 1, thickness: 1),
+                ],
                 Expanded(
                   child: entries.isEmpty
                       ? const EmptyState(
@@ -250,10 +266,14 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
   // ── columns + rows ───────────────────────────────────────────────────────
 
   Widget _columnHeader(ThemeData theme) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Row(
           children: <Widget>[
             const Spacer(),
+            SizedBox(
+              width: _sizeWidth,
+              child: Text('大小', style: _metaStyle(theme)),
+            ),
             SizedBox(
               width: _senderWidth,
               child: Text('发送人', style: _metaStyle(theme)),
@@ -269,6 +289,7 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
         ),
       );
 
+  static const double _sizeWidth = 76;
   static const double _senderWidth = 140;
   static const double _timeWidth = 96;
 
@@ -325,6 +346,15 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
               ),
               if (wide) ...<Widget>[
                 SizedBox(
+                  width: _sizeWidth,
+                  child: Text(
+                    size,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _metaStyle(theme),
+                  ),
+                ),
+                SizedBox(
                   width: _senderWidth,
                   child: Text(
                     widget.subtitle,
@@ -338,23 +368,24 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
                   child: Text(time, style: _metaStyle(theme)),
                 ),
               ],
-              // ⤓ = open (the same action as tapping the row), and ⋯ = the
-              // existing attachment menu. Two entries, both already implemented —
-              // no new menu was written for this page (`docs/22` §5.2).
               _action(
                 theme,
-                icon: Icons.download_outlined,
+                icon: entry.isDirectory
+                    ? Icons.chevron_right_rounded
+                    : Icons.open_in_new_rounded,
                 tooltip: entry.isDirectory ? '打开文件夹' : '打开',
                 onPressed: (_) => _activate(entry),
               ),
-              _action(
-                theme,
-                icon: Icons.more_horiz,
-                tooltip: '更多',
-                onPressed: entry.file == null
-                    ? null
-                    : (BuildContext button) => _showMenu(button, entry.file!),
-              ),
+              if (entry.file != null)
+                _action(
+                  theme,
+                  icon: Icons.more_horiz,
+                  tooltip: '更多',
+                  onPressed: (BuildContext button) =>
+                      _showMenu(button, entry.file!),
+                )
+              else
+                const SizedBox(width: kFolderActionSlot),
             ],
           ),
         ),
@@ -363,16 +394,43 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
   }
 
   Widget _leading(ThemeData theme, FolderEntry entry) {
+    final bool isDark = theme.brightness == Brightness.dark;
     if (entry.isDirectory) {
-      // Amber, matching the bubble's folder card: the same object, the same
-      // colour, on both screens.
-      return Icon(Icons.folder, size: 24, color: Colors.amber.shade700);
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.primary.withValues(
+            alpha: isDark ? 0.18 : 0.11,
+          ),
+          shape: oinkSquircleShape(10),
+        ),
+        child: SizedBox(
+          width: 34,
+          height: 34,
+          child: Icon(
+            Icons.folder_rounded,
+            size: 19,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+      );
     }
-    return TypeIcon(
-      fileName: entry.name,
-      mime: entry.file?.mime,
-      size: 24,
-      color: theme.colorScheme.onSurfaceVariant,
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        shape: oinkSquircleShape(10),
+      ),
+      child: SizedBox(
+        width: 34,
+        height: 34,
+        child: Center(
+          child: TypeIcon(
+            fileName: entry.name,
+            mime: entry.file?.mime,
+            size: 19,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 
@@ -417,19 +475,28 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
       });
       return;
     }
-    final String? path = entry.file?.localPath;
-    if (path != null && path.isNotEmpty) {
-      unawaited(context.deps.platform.openFile(path));
-    }
+    unawaited(
+      openLocalPath(
+        context,
+        path: entry.file?.localPath,
+        sources: _sources,
+        onRepaint: () {
+          if (mounted) {
+            setState(() {});
+          }
+        },
+      ),
+    );
   }
 
   /// Opens the **existing** attachment menu under the ⋯ button (`docs/22` §5.2:
   /// reuse it, do not write a second one).
   Future<void> _showMenu(BuildContext button, FileAttachment file) async {
-    final RenderBox? box = button.findRenderObject() as RenderBox?;
-    final Offset position = box == null
-        ? Offset.zero
-        : box.localToGlobal(Offset(box.size.width, box.size.height));
-    await showAttachmentMenu(button, file: file, position: position);
+    await showAttachmentMenu(
+      button,
+      file: file,
+      position: fastMenuAnchorOf(button),
+      alignRight: true,
+    );
   }
 }

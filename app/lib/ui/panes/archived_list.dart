@@ -32,6 +32,7 @@ import '../format.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/oink_widgets.dart';
 
 /// The read-only list of archived threads.
 class ArchivedList extends StatefulWidget {
@@ -100,10 +101,27 @@ class _ArchivedListState extends State<ArchivedList> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: <Widget>[
-        _note(),
-        for (final Conversation conversation in _archived) _row(conversation),
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _note(),
+                const SizedBox(height: 12),
+                OinkGroup(
+                  children: <Widget>[
+                    for (final Conversation conversation in _archived)
+                      _row(conversation),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -112,12 +130,39 @@ class _ArchivedListState extends State<ArchivedList> {
   /// can put a thread back (the old copy claimed restoring was impossible).
   Widget _note() {
     final ThemeData theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Text(
-        '以下会话已归档，历史不会被删除。点「恢复到列表」可把它放回会话列表。',
-        style: theme.textTheme.bodySmall
-            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        shape: oinkSquircleShape(
+          12,
+          side: BorderSide(color: dividerColor(theme), width: 1),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '以下会话已归档，历史不会被删除。点「恢复到列表」可把它放回会话列表。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -142,6 +187,7 @@ class _ArchivedListState extends State<ArchivedList> {
   }
 
   Widget _row(Conversation conversation) {
+    final ThemeData theme = Theme.of(context);
     final bool hovered = _hovered == conversation.id;
     // The row still has no onTap: this page is a list of restore actions, not a
     // way into a thread (an archived thread's 详情 is one 恢复 away). The subtle
@@ -151,26 +197,50 @@ class _ArchivedListState extends State<ArchivedList> {
       onExit: (_) => setState(() => _hovered = null),
       child: AnimatedContainer(
         duration: kTransitionDuration,
-        color: hovered ? hoverFill(Theme.of(context)) : Colors.transparent,
+        color: hovered ? hoverFill(theme) : Colors.transparent,
         child: ListTile(
-          leading: const Icon(Icons.archive_outlined),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              shape: oinkSquircleShape(10),
+            ),
+            child: Icon(
+              Icons.archive_outlined,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           title: Text(
             _titleFor(conversation),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w500),
           ),
           subtitle: Text(
             _subtitleFor(conversation),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           // 0.2.75: the lock is gone — it marked the row "not actionable" while
           // this page had no action at all. The trailing control is now the one
           // action that belongs here.
-          trailing: Tooltip(
-            message: '恢复到列表',
-            child: TextButton(
+          trailing: OinkPressScale(
+            child: OutlinedButton(
               onPressed: () => _restore(conversation),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               child: const Text('恢复到列表'),
             ),
           ),

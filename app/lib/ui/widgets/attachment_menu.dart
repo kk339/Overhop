@@ -8,9 +8,12 @@ import '../../domain/models.dart';
 import '../../domain/platform_ports.dart';
 import '../../domain/selectors.dart' show fileExtension;
 import '../format.dart';
-import '../scope.dart';
 import '../notices.dart';
+import '../scope.dart';
+import '../theme.dart';
 import 'fast_menu.dart';
+import 'oink_widgets.dart';
+import 'type_icon.dart';
 
 /// The context menu for one attachment card.
 ///
@@ -40,6 +43,7 @@ Future<void> showAttachmentMenu(
   BuildContext context, {
   required FileAttachment file,
   required Offset position,
+  bool alignRight = false,
   VoidCallback? onDelete,
   VoidCallback? onForward,
 }) async {
@@ -94,10 +98,21 @@ Future<void> showAttachmentMenu(
     context,
     position: position,
     rowHeight: rowHeight,
+    alignRight: alignRight,
     items: <FastMenuItem>[
-      FastMenuItem(value: 'open', label: '打开', enabled: exists),
+      FastMenuItem(
+        value: 'open',
+        label: '打开',
+        icon: Icons.open_in_new_rounded,
+        enabled: exists,
+      ),
       if (!mobile)
-        FastMenuItem(value: 'reveal', label: '打开所在位置', enabled: exists),
+        FastMenuItem(
+          value: 'reveal',
+          label: '打开所在位置',
+          icon: Icons.folder_open_rounded,
+          enabled: exists,
+        ),
       // Sits exactly where the desktop keeps 「打开所在位置」 — it is the same
       // intent ("take me to where this file is"), the phone's landing.
       //
@@ -106,19 +121,38 @@ Future<void> showAttachmentMenu(
       // deleted (or renamed) — same reasoning as 复制文件路径 below. Only the
       // platform/path pair decides whether the row exists at all.
       if (canViewInDownloads)
-        const FastMenuItem(value: 'viewInDownloads', label: '在下载里查看'),
+        const FastMenuItem(
+          value: 'viewInDownloads',
+          label: '在下载里查看',
+          icon: Icons.folder_open_rounded,
+        ),
       const FastMenuItem(
-          value: 'copyName', label: '复制文件名', dividerBefore: true),
+        value: 'copyName',
+        label: '复制文件名',
+        icon: Icons.content_copy_rounded,
+        dividerBefore: true,
+      ),
       // A path is worth copying even when the file is gone (to go looking for
       // it), so this stays enabled whenever we know a path at all.
       FastMenuItem(
-          value: 'copyPath',
-          label: '复制文件路径',
-          enabled: path != null && path.isNotEmpty),
+        value: 'copyPath',
+        label: '复制文件路径',
+        icon: Icons.link_rounded,
+        enabled: path != null && path.isNotEmpty,
+      ),
       if (mobile)
-        FastMenuItem(value: 'share', label: '分享…', enabled: exists),
+        FastMenuItem(
+          value: 'share',
+          label: '分享…',
+          icon: Icons.share_outlined,
+          enabled: exists,
+        ),
       const FastMenuItem(
-          value: 'details', label: '详细信息…', dividerBefore: true),
+        value: 'details',
+        label: '详细信息…',
+        icon: Icons.info_outline_rounded,
+        dividerBefore: true,
+      ),
       // 0.2.46 — 「转发到…」. A **message-level** action (it re-sends the whole
       // message, not this one card), which is why it sits below the divider with
       // 详细信息 / 删除 instead of up among the file actions.
@@ -130,7 +164,12 @@ Future<void> showAttachmentMenu(
       // exactly the "drawn but inert" state the menu is allowed to show, and the
       // reason the row is not simply built-and-broken.
       if (onForward != null)
-        FastMenuItem(value: 'forward', label: '转发到…', enabled: exists),
+        FastMenuItem(
+          value: 'forward',
+          label: '转发到…',
+          icon: Icons.shortcut_rounded,
+          enabled: exists,
+        ),
       // 0.2.36 — 「删除」 deletes the **message**, not the file: the row is here
       // because this menu is the only secondary tap a *file* bubble still owns
       // (a text bubble's right click belongs to the selection layer). Last, in
@@ -138,7 +177,12 @@ Future<void> showAttachmentMenu(
       // in flight) means the row is not built.
       if (onDelete != null)
         const FastMenuItem(
-            value: 'delete', label: '删除', dividerBefore: true),
+          value: 'delete',
+          label: '删除',
+          icon: Icons.delete_outline_rounded,
+          destructive: true,
+          dividerBefore: true,
+        ),
     ],
   );
   if (choice == null || !context.mounted) {
@@ -256,10 +300,19 @@ Future<void> showFolderMessageMenu(
     rowHeight: mobile ? kMinInteractiveDimension : 36,
     items: <FastMenuItem>[
       if (onForward != null)
-        const FastMenuItem(value: 'forward', label: '转发到…'),
+        const FastMenuItem(
+          value: 'forward',
+          label: '转发到…',
+          icon: Icons.shortcut_rounded,
+        ),
       if (onDelete != null)
         const FastMenuItem(
-            value: 'delete', label: '删除', dividerBefore: true),
+          value: 'delete',
+          label: '删除',
+          icon: Icons.delete_outline_rounded,
+          destructive: true,
+          dividerBefore: true,
+        ),
     ],
   );
   if (choice == null || !context.mounted) {
@@ -333,70 +386,243 @@ Future<void> showAttachmentDetails(
 }) async {
   final PlatformPorts platform = context.deps.platform;
   final String? path = file.localPath;
-  final bool exists = path != null && path.isNotEmpty &&
-      await platform.exists(path);
+  final bool exists =
+      path != null && path.isNotEmpty && await platform.exists(path);
   if (!context.mounted) {
     return;
   }
-  final List<(String, String)> rows = <(String, String)>[
+  final String typeLabel = file.mime?.isNotEmpty == true
+      ? file.mime!
+      : (fileExtension(file.fileName).isEmpty
+          ? '未知'
+          : fileExtension(file.fileName).toUpperCase());
+  final List<(String, String)> copyRows = <(String, String)>[
     ('文件名', file.fileName),
-    ('类型', file.mime?.isNotEmpty == true
-        ? file.mime!
-        : (fileExtension(file.fileName).isEmpty
-            ? '未知'
-            : fileExtension(file.fileName).toUpperCase())),
+    ('类型', typeLabel),
     ('大小', fileSizeText(file.size)),
     ('状态', exists ? '文件在位' : '文件已不在原位置'),
     if (path != null && path.isNotEmpty) ('路径', path),
   ];
+  final List<(String, String, bool)> cardRows = <(String, String, bool)>[
+    ('类型', typeLabel, false),
+    ('大小', fileSizeText(file.size), false),
+    if (path != null && path.isNotEmpty) ('路径', path, true),
+  ];
 
   await showDialog<void>(
     context: context,
-    builder: (BuildContext context) => AlertDialog(
+    builder: (BuildContext dialogContext) => _AttachmentDetailsDialog(
+      file: file,
+      exists: exists,
+      copyRows: copyRows,
+      cardRows: cardRows,
+    ),
+  );
+}
+
+class _AttachmentDetailsDialog extends StatefulWidget {
+  const _AttachmentDetailsDialog({
+    required this.file,
+    required this.exists,
+    required this.copyRows,
+    required this.cardRows,
+  });
+
+  final FileAttachment file;
+  final bool exists;
+  final List<(String, String)> copyRows;
+  final List<(String, String, bool)> cardRows;
+
+  @override
+  State<_AttachmentDetailsDialog> createState() =>
+      _AttachmentDetailsDialogState();
+}
+
+class _AttachmentDetailsDialogState extends State<_AttachmentDetailsDialog> {
+  bool _copied = false;
+  Timer? _resetTimer;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copyAll() async {
+    final String text =
+        widget.copyRows.map((r) => '${r.$1}：${r.$2}').join('\n');
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) {
+      return;
+    }
+    _resetTimer?.cancel();
+    setState(() => _copied = true);
+    _resetTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) {
+        setState(() => _copied = false);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color line = dividerColor(theme);
+    final Color statusTint = widget.exists ? statusDeviceOn : dangerBroken;
+
+    return AlertDialog(
       title: const Text('详细信息'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          for (final (String label, String value) in rows)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  SizedBox(
-                    width: 64,
-                    child: Text(
-                      label,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: theme.colorScheme.surfaceContainer,
+                      shape: oinkSquircleShape(
+                        10,
+                        side: BorderSide(color: line, width: 1),
+                      ),
+                    ),
+                    child: SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: Center(
+                        child: TypeIcon(
+                          fileName: widget.file.fileName,
+                          mime: widget.file.mime,
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: SelectableText(
-                      value,
-                      style: Theme.of(context).textTheme.bodySmall,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          widget.file.fileName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: statusTint.withValues(
+                              alpha: isDark ? 0.18 : 0.10,
+                            ),
+                            shape: oinkSquircleShape(7),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              widget.exists ? '文件在位' : '文件已不在原位置',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: statusTint,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-        ],
+              const SizedBox(height: 14),
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: theme.colorScheme.surfaceContainer,
+                  shape: oinkSquircleShape(
+                    14,
+                    side: BorderSide(color: line, width: 1),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    for (int i = 0; i < widget.cardRows.length; i++) ...<Widget>[
+                      if (i > 0) Divider(height: 1, thickness: 1, color: line),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            SizedBox(
+                              width: 48,
+                              child: Text(
+                                widget.cardRows[i].$1,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SelectableText(
+                                widget.cardRows[i].$2,
+                                style: widget.cardRows[i].$3
+                                    ? theme.textTheme.bodySmall?.copyWith(
+                                        fontFamily: 'Consolas',
+                                        fontFamilyFallback: const <String>[
+                                          'monospace',
+                                        ],
+                                        color: theme.colorScheme.onSurface,
+                                      )
+                                    : theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onSurface,
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
       actions: <Widget>[
-        TextButton(
-          onPressed: () => unawaited(() async {
-            final String text = rows.map((r) => '${r.$1}：${r.$2}').join('\n');
-            await Clipboard.setData(ClipboardData(text: text));
-          }()),
-          child: const Text('复制全部'),
+        OinkPressScale(
+          child: OutlinedButton.icon(
+            onPressed: () => unawaited(_copyAll()),
+            icon: Icon(
+              _copied ? Icons.check_rounded : Icons.content_copy_rounded,
+              size: 15,
+            ),
+            label: Text(_copied ? '已复制' : '复制全部'),
+          ),
         ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('关闭'),
+        OinkPressScale(
+          child: FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('关闭'),
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
 }

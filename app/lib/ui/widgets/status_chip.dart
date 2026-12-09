@@ -29,10 +29,16 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = statusColor(status);
+    final ThemeData theme = Theme.of(context);
+    final Color color = switch (status) {
+      MessageStatus.awaitingConfirm ||
+      MessageStatus.transferring =>
+        theme.colorScheme.primary,
+      _ => statusColor(status),
+    };
     final Text label = Text(
       statusText(status),
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+      style: theme.textTheme.labelMedium?.copyWith(
             color: color,
             fontWeight: FontWeight.w500,
           ),

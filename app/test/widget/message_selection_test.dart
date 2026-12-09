@@ -40,6 +40,7 @@ import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/draft_store.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
+import 'package:lanlink_app/ui/widgets/fast_menu.dart';
 import 'package:lanlink_app/ui/widgets/file_tile.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
 
@@ -322,7 +323,7 @@ void main() {
             'must not appear on top of it');
     expect(find.byKey(const ValueKey<String>('fast-menu-copyText')), findsNothing);
     // The selection really happened: the platform toolbar is up…
-    expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget,
+    expect(find.byType(OinkMenuSurface), findsOneWidget,
         reason: 'the copy toolbar is how a phone user copies the selection');
     // …and the selection is copyable through the standard shortcut.
     await _controlC(tester);

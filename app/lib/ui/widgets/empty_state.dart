@@ -12,6 +12,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// A centred icon + title (+ optional message / footer) empty state.
 class EmptyState extends StatelessWidget {
   /// Creates an empty state with explicit copy.
@@ -86,23 +88,45 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 48, color: muted),
-            const SizedBox(height: 12),
+            Container(
+              width: 56,
+              height: 56,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                shape: oinkSquircleShape(
+                  16,
+                  side: BorderSide(color: dividerColor(theme), width: 1),
+                ),
+              ),
+              child: Icon(icon, size: 26, color: muted),
+            ),
+            const SizedBox(height: 14),
             Text(
               title,
-              style: theme.textTheme.titleMedium,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+              ),
               textAlign: TextAlign.center,
             ),
             if (secondary != null) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                secondary,
-                style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-                textAlign: TextAlign.center,
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: Text(
+                  secondary,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: muted,
+                    height: 1.45,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ),
             ],
             if (tail != null) ...<Widget>[
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               tail,
             ],
           ],

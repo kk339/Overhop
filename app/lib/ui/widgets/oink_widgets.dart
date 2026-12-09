@@ -10,19 +10,28 @@
 /// `ui/**`; never `dart:io` / `lanlink_core` / `lanlink_store`.
 library;
 
+import 'dart:math' as math;
+import 'dart:ui' show PathMetric;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../appearance.dart';
 import '../theme.dart';
 
-/// A subtle press-down scale wrapper (0.965 on pointer down, spring release).
+/// A subtle press-down scale wrapper (0.962 on pointer down, spring release).
+///
+/// Respects [MediaQuery.disableAnimationsOf] and resets cleanly if [enabled]
+/// flips to `false` while a pointer is held down.
 class OinkPressScale extends StatefulWidget {
   /// Creates a press-scale wrapper.
   const OinkPressScale({
     super.key,
     required this.child,
     this.enabled = true,
-    this.pressedScale = 0.965,
+    this.pressedScale = 0.962,
+    this.pressDuration = kMotionFast,
+    this.releaseDuration = kMotionBase,
   });
 
   /// The wrapped control.
@@ -33,6 +42,12 @@ class OinkPressScale extends StatefulWidget {
 
   /// Scale factor while pressed.
   final double pressedScale;
+
+  /// Duration when pressing down.
+  final Duration pressDuration;
+
+  /// Duration when releasing back to `1.0`.
+  final Duration releaseDuration;
 
   @override
   State<OinkPressScale> createState() => _OinkPressScaleState();
@@ -49,7 +64,16 @@ class _OinkPressScaleState extends State<OinkPressScale> {
   }
 
   @override
+  void didUpdateWidget(OinkPressScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pressed) {
+      _pressed = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _setPressed(true),
@@ -57,8 +81,10 @@ class _OinkPressScaleState extends State<OinkPressScale> {
       onPointerCancel: (_) => _setPressed(false),
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1.0,
-        duration: kMotionFast,
-        curve: _pressed ? kCurveOutExpo : kCurveSpring,
+        duration: reduced
+            ? Duration.zero
+            : (_pressed ? widget.pressDuration : widget.releaseDuration),
+        curve: _pressed ? kSpringSoft : kSpringBouncy,
         child: widget.child,
       ),
     );
@@ -99,11 +125,14 @@ class _OinkSwitchState extends State<OinkSwitch> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final bool enabled = widget.onChanged != null;
-    final Color trackColor = widget.value
-        ? theme.colorScheme.primary
-        : (theme.brightness == Brightness.dark
-            ? const Color(0xFF343A46)
-            : const Color(0xFFD5D9E2));
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    final Color trackColor = !enabled
+        ? Colors.transparent
+        : (widget.value
+            ? theme.colorScheme.primary
+            : (theme.brightness == Brightness.dark
+                ? const Color(0xFF343A46)
+                : const Color(0xFFD5D9E2)));
 
     final double trackW = widget.compact ? 34 : 44;
     final double trackH = widget.compact ? 20 : 26;
@@ -118,51 +147,60 @@ class _OinkSwitchState extends State<OinkSwitch> {
     return Semantics(
       toggled: widget.value,
       enabled: enabled,
-      child: Opacity(
-        opacity: enabled ? 1.0 : 0.45,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-          onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-          onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-          onTap: enabled ? () => widget.onChanged!(!widget.value) : null,
-          child: SizedBox(
-            width: widget.compact ? 36 : kMinTapTarget,
-            height: widget.compact ? 26 : 34,
-            child: Center(
-              child: AnimatedContainer(
-                duration: kMotionBase,
-                curve: kCurveOutExpo,
-                width: trackW,
-                height: trackH,
-                decoration: BoxDecoration(
-                  color: trackColor,
-                  borderRadius: BorderRadius.circular(trackH / 2),
-                ),
-                child: Stack(
-                  children: <Widget>[
-                    AnimatedPositioned(
-                      duration: kMotionBase,
-                      curve: _pressed ? kCurveOutExpo : kCurveSpring,
-                      left: thumbLeft,
-                      top: inset,
-                      width: thumbW,
-                      height: thumbH,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(thumbH / 2),
-                          boxShadow: const <BoxShadow>[
-                            BoxShadow(
-                              color: Color(0x24000000),
-                              blurRadius: 3,
-                              offset: Offset(0, 1),
-                            ),
-                          ],
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.55,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+            onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.selectionClick();
+                    widget.onChanged!(!widget.value);
+                  }
+                : null,
+            child: SizedBox(
+              width: widget.compact ? 36 : kMinTapTarget,
+              height: widget.compact ? 26 : 34,
+              child: Center(
+                child: AnimatedContainer(
+                  duration: reduced ? Duration.zero : kMotionBase,
+                  curve: kSpringSoft,
+                  width: trackW,
+                  height: trackH,
+                  decoration: BoxDecoration(
+                    color: trackColor,
+                    borderRadius: BorderRadius.circular(trackH / 2),
+                    border: enabled
+                        ? null
+                        : Border.all(
+                            color: theme.colorScheme.outline,
+                            width: 1.5,
+                          ),
+                  ),
+                  child: Stack(
+                    children: <Widget>[
+                      AnimatedPositioned(
+                        duration: reduced ? Duration.zero : kMotionBase,
+                        curve: _pressed ? kSpringSoft : kSpringOink,
+                        left: thumbLeft,
+                        top: inset,
+                        width: thumbW,
+                        height: thumbH,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: enabled
+                                ? Colors.white
+                                : theme.colorScheme.onSurfaceVariant,
+                            borderRadius: BorderRadius.circular(thumbH / 2),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -232,7 +270,8 @@ class OinkTransferProgressBar extends StatelessWidget {
   }
 }
 
-/// One-shot spring pop check badge shown when a transfer reaches `done`.
+/// One-shot spring pop + stroke-drawn check badge shown when a transfer reaches
+/// `done`. Strictly bounded so `pumpAndSettle` always settles.
 class OinkCheckBadge extends StatelessWidget {
   /// Creates a completion check badge.
   const OinkCheckBadge({super.key, this.size = 24});
@@ -242,26 +281,146 @@ class OinkCheckBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.55, end: 1.0),
-      duration: kMotionSlow,
-      curve: kCurveSpring,
-      builder: (BuildContext context, double scale, Widget? child) {
-        return Transform.scale(scale: scale, child: child);
+      tween: Tween<double>(begin: reduced ? 1.0 : 0.0, end: 1.0),
+      duration: reduced ? Duration.zero : kMotionSlow,
+      curve: kSpringBouncy,
+      builder: (BuildContext context, double t, Widget? _) {
+        final double scale = reduced ? 1.0 : (0.72 + 0.28 * t);
+        final double strokeProgress = reduced ? 1.0 : t.clamp(0.0, 1.0);
+        return Transform.scale(
+          scale: scale,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: statusDeviceOn.withValues(alpha: 0.13),
+              shape: BoxShape.circle,
+            ),
+            child: CustomPaint(
+              painter: _CheckStrokePainter(
+                progress: strokeProgress,
+                color: statusDeviceOn,
+                strokeWidth: size * 0.11,
+              ),
+            ),
+          ),
+        );
       },
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: statusDeviceOn.withValues(alpha: 0.13),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          Icons.check_rounded,
-          size: size * 0.62,
-          color: statusDeviceOn,
-        ),
-      ),
+    );
+  }
+}
+
+class _CheckStrokePainter extends CustomPainter {
+  const _CheckStrokePainter({
+    required this.progress,
+    required this.color,
+    required this.strokeWidth,
+  });
+
+  final double progress;
+  final Color color;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) {
+      return;
+    }
+    final Path path = Path()
+      ..moveTo(size.width * 0.27, size.height * 0.52)
+      ..lineTo(size.width * 0.44, size.height * 0.69)
+      ..lineTo(size.width * 0.74, size.height * 0.35);
+
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (final PathMetric metric in path.computeMetrics()) {
+      final Path partial = metric.extractPath(0, metric.length * progress);
+      canvas.drawPath(partial, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CheckStrokePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
+
+/// Damped horizontal shake wrapper for validation errors (strictly bounded).
+///
+/// Increment [shakeCount] to fire a single 360ms damped oscillation and a
+/// subtle [HapticFeedback.mediumImpact].
+class OinkErrorShake extends StatefulWidget {
+  /// Wraps [child] with an error shake triggered whenever [shakeCount] changes.
+  const OinkErrorShake({
+    super.key,
+    required this.shakeCount,
+    required this.child,
+    this.amplitude = 6,
+  });
+
+  /// Monotonically increasing counter; each increment triggers one shake.
+  final int shakeCount;
+
+  /// Peak horizontal displacement in logical pixels.
+  final double amplitude;
+
+  /// The wrapped control (typically a `TextField` or error card).
+  final Widget child;
+
+  @override
+  State<OinkErrorShake> createState() => _OinkErrorShakeState();
+}
+
+class _OinkErrorShakeState extends State<OinkErrorShake>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    );
+  }
+
+  @override
+  void didUpdateWidget(OinkErrorShake oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shakeCount != oldWidget.shakeCount && widget.shakeCount > 0) {
+      HapticFeedback.mediumImpact();
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _controller.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (BuildContext context, Widget? child) {
+        final double t = _controller.value;
+        final double dx = (t == 0 || t == 1)
+            ? 0
+            : math.sin(t * math.pi * 5) * widget.amplitude * (1 - t);
+        return Transform.translate(offset: Offset(dx, 0), child: child);
+      },
     );
   }
 }
@@ -316,6 +475,7 @@ class OinkGroup extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: separated,
           ),
         ),
@@ -378,12 +538,13 @@ class OinkSegmented<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Color line = dividerColor(theme);
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    // Typography weight stays locked at w400 (Oink discipline) so labels never
+    // shift width or jitter when switching segments.
     final TextStyle labelStyle =
         (theme.textTheme.labelMedium ?? const TextStyle(fontSize: 12))
-            .copyWith(fontWeight: FontWeight.w600);
+            .copyWith(fontWeight: FontWeight.w400);
     final TextScaler scaler = MediaQuery.textScalerOf(context);
-    // Measured with the **selected** weight for every option: w600 is the widest
-    // the label will ever be, so the box never jumps sideways on selection.
     final List<double> widths = <double>[
       for (final (T, String) opt in options)
         _measure(opt.$2, labelStyle, scaler) + _segmentInset * 2,
@@ -398,12 +559,10 @@ class OinkSegmented<T> extends StatelessWidget {
       ),
       child: Stack(
         children: <Widget>[
-          // The slider. `IgnorePointer` so it can never eat a tap meant for the
-          // segment it is currently covering.
           if (index >= 0)
             AnimatedPositioned(
-              duration: kMotionBase,
-              curve: kCurveOutExpo,
+              duration: reduced ? Duration.zero : kMotionBase,
+              curve: kSpringOink,
               left: _leftOf(index, widths),
               top: 0,
               width: widths[index],
@@ -424,26 +583,32 @@ class OinkSegmented<T> extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               for (int i = 0; i < options.length; i++)
-                GestureDetector(
-                  onTap: () => onChanged(options[i].$1),
-                  behavior: HitTestBehavior.opaque,
-                  child: SizedBox(
-                    width: widths[i],
-                    height: _segmentHeight,
-                    child: Center(
-                      child: Text(
-                        options[i].$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: labelStyle.copyWith(
-                          color: options[i].$1 == value
-                              ? theme.colorScheme.onSurface
-                              : theme.colorScheme.onSurfaceVariant,
-                          // Not selected ⇒ regular weight: the pill and the
-                          // colour already say "this one", a third signal is noise.
-                          fontWeight: options[i].$1 == value
-                              ? FontWeight.w600
-                              : FontWeight.w400,
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: OinkPressScale(
+                    pressedScale: 0.94,
+                    child: GestureDetector(
+                      onTap: () {
+                        if (options[i].$1 != value) {
+                          HapticFeedback.selectionClick();
+                        }
+                        onChanged(options[i].$1);
+                      },
+                      behavior: HitTestBehavior.opaque,
+                      child: SizedBox(
+                        width: widths[i],
+                        height: _segmentHeight,
+                        child: Center(
+                          child: Text(
+                            options[i].$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: labelStyle.copyWith(
+                              color: options[i].$1 == value
+                                  ? theme.colorScheme.onSurface
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -498,36 +663,39 @@ class AppearanceSettingsSection extends StatelessWidget {
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 10,
-                children: <Widget>[
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text('外观模式', style: theme.textTheme.bodyMedium),
-                      const SizedBox(height: 2),
-                      Text(
-                        '在浅色、深色或跟随系统间切换',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: <Widget>[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text('外观模式', style: theme.textTheme.bodyMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          '在浅色、深色或跟随系统间切换',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  OinkSegmented<ThemeMode>(
-                    value: appearance.themeMode,
-                    options: const <(ThemeMode, String)>[
-                      (ThemeMode.system, '系统'),
-                      (ThemeMode.light, '浅色'),
-                      (ThemeMode.dark, '深色'),
-                    ],
-                    onChanged: appearance.setThemeMode,
-                  ),
-                ],
+                      ],
+                    ),
+                    OinkSegmented<ThemeMode>(
+                      value: appearance.themeMode,
+                      options: const <(ThemeMode, String)>[
+                        (ThemeMode.system, '系统'),
+                        (ThemeMode.light, '浅色'),
+                        (ThemeMode.dark, '深色'),
+                      ],
+                      onChanged: appearance.setThemeMode,
+                    ),
+                  ],
+                ),
               ),
             ),
             Padding(
@@ -543,7 +711,7 @@ class AppearanceSettingsSection extends StatelessWidget {
                       Text(
                         appearance.accent.label,
                         style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
+                          color: readableAccent(theme),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -551,42 +719,57 @@ class AppearanceSettingsSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
+                    spacing: 4,
+                    runSpacing: 4,
                     children: LanlinkAccent.values.map((LanlinkAccent preset) {
                       final bool selected = appearance.accent == preset;
                       return Tooltip(
                         message: preset.label,
-                        child: OinkPressScale(
-                          child: GestureDetector(
-                            onTap: () => appearance.setAccent(preset),
-                            child: AnimatedContainer(
-                              duration: kMotionBase,
-                              curve: kCurveSpring,
-                              width: 30,
-                              height: 30,
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: selected
-                                      ? preset.color
-                                      : Colors.transparent,
-                                  width: 2,
+                        child: Semantics(
+                          selected: selected,
+                          button: true,
+                          label: preset.label,
+                          child: OinkPressScale(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                appearance.setAccent(preset);
+                              },
+                              child: SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: Center(
+                                  child: AnimatedContainer(
+                                    duration: kMotionBase,
+                                    curve: kCurveSpring,
+                                    width: 30,
+                                    height: 30,
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: selected
+                                            ? preset.color
+                                            : Colors.transparent,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: preset.color,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: selected
+                                          ? const Icon(
+                                              Icons.check_rounded,
+                                              size: 13,
+                                              color: Colors.white,
+                                            )
+                                          : null,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: preset.color,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: selected
-                                    ? const Icon(
-                                        Icons.check_rounded,
-                                        size: 13,
-                                        color: Colors.white,
-                                      )
-                                    : null,
                               ),
                             ),
                           ),

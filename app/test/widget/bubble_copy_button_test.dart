@@ -30,6 +30,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lanlink_app/domain/models.dart';
+import 'package:lanlink_app/ui/widgets/fast_menu.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
 import 'package:lanlink_app/ui/widgets/status_chip.dart';
 
@@ -205,7 +206,7 @@ void main() {
             'character — no time, no status, no added quotes');
     expect(find.text('已复制'), findsOneWidget,
         reason: 'the confirmation follows the write, never precedes it');
-    expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing,
+    expect(find.byType(OinkMenuSurface), findsNothing,
         reason: 'pressing the button is not a selection gesture — the layer '
             'above the list must not raise its copy toolbar over a click');
   });

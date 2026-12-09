@@ -10,7 +10,9 @@ library;
 
 import 'package:flutter/material.dart';
 
-/// A full-width error strip with an optional retry button.
+import '../theme.dart';
+
+/// An inset error banner card with an optional retry button.
 class ErrorBanner extends StatelessWidget {
   /// Creates an error banner.
   ///
@@ -21,7 +23,7 @@ class ErrorBanner extends StatelessWidget {
     required this.message,
     this.onRetry,
     this.retryLabel = '重试',
-    this.icon = Icons.error_outline,
+    this.icon = Icons.error_outline_rounded,
   });
 
   /// The human-readable error text.
@@ -40,25 +42,56 @@ class ErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color foreground = isDark ? const Color(0xFFFCA5A5) : dangerAction;
     final VoidCallback? retry = onRetry;
-    return Container(
-      width: double.infinity,
-      color: scheme.errorContainer,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, color: scheme.onErrorContainer),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: scheme.onErrorContainer),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: dangerAction.withValues(alpha: isDark ? 0.16 : 0.08),
+          shape: oinkSquircleShape(
+            12,
+            side: BorderSide(
+              color: dangerAction.withValues(alpha: isDark ? 0.36 : 0.24),
+              width: 1,
             ),
           ),
-          if (retry != null)
-            TextButton(onPressed: retry, child: Text(retryLabel)),
-        ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: <Widget>[
+              Icon(icon, size: 18, color: foreground),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurface,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              if (retry != null) ...<Widget>[
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: retry,
+                  style: TextButton.styleFrom(
+                    foregroundColor: foreground,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(retryLabel),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -36,6 +36,7 @@ import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/draft_store.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
+import 'package:lanlink_app/ui/widgets/fast_menu.dart';
 import 'package:lanlink_app/ui/widgets/file_tile.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
 
@@ -113,7 +114,7 @@ Future<void> _mouseDrag(WidgetTester tester, Offset from, Offset to) async {
 /// The 「复制」 row **inside the selection toolbar** — not the bubble's button,
 /// which carries the same word on purpose (`bubble_copy_button_test.dart`).
 Finder _toolbarCopy() => find.descendant(
-      of: find.byType(AdaptiveTextSelectionToolbar),
+      of: find.byType(OinkMenuSurface),
       matching: find.text('复制'),
     );
 
@@ -218,7 +219,7 @@ void main() {
             'it comes from SelectableRegion, not from this app');
     expect(
       find.descendant(
-        of: find.byType(AdaptiveTextSelectionToolbar),
+        of: find.byType(OinkMenuSurface),
         matching: find.text('全选'),
       ),
       findsOneWidget,
@@ -286,7 +287,7 @@ void main() {
     expect(find.text('复制文字'), findsNothing,
         reason: 'a finger long press is "select this word" now; two meanings for '
             'one gesture is what made selection unreachable');
-    expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+    expect(find.byType(OinkMenuSurface), findsOneWidget);
     expect(copied, isEmpty,
         reason: 'merely selecting must not write the whole body to the clipboard');
     expect(tester.takeException(), isNull);

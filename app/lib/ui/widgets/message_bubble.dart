@@ -86,6 +86,7 @@ import '../format.dart';
 import '../notices.dart';
 import '../scope.dart';
 import '../theme.dart';
+import 'drag_out_region.dart';
 import 'oink_widgets.dart';
 import 'file_thumbnail.dart';
 import 'file_tile.dart';
@@ -1579,26 +1580,51 @@ class MessageBubble extends StatelessWidget {
     if (drag == null) {
       return withMenu;
     }
-    return _DragOutDetector(
+    return DragOutRegion(
       onStart: () => drag(<FileAttachment>[file]),
-      child: withMenu,
+      builder: (BuildContext context, bool hovered) {
+        if (!hovered || message.status != MessageStatus.done) {
+          return withMenu;
+        }
+        return Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            withMenu,
+            const Positioned(
+              top: 4,
+              right: 4,
+              child: DragOutGripBadge(),
+            ),
+          ],
+        );
+      },
     );
   }
 
   /// The **folder card** with the drag-out gesture (0.2.45).
-  ///
-  /// What it hands over is <em>the whole message's</em> attachments (`files`, which
-  /// the caller filled from the store) — not the single file the card's summary
-  /// happens to name: dragging a folder out means taking the folder's files, and
-  /// the caller is the one that drops the ones no longer on disk.
   Widget _folderDragOut(Widget card) {
     final void Function(List<FileAttachment>)? drag = onDragOut;
     if (drag == null) {
       return card;
     }
-    return _DragOutDetector(
+    return DragOutRegion(
       onStart: () => drag(files),
-      child: card,
+      builder: (BuildContext context, bool hovered) {
+        if (!hovered || message.status != MessageStatus.done) {
+          return card;
+        }
+        return Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            card,
+            const Positioned(
+              top: 6,
+              right: 6,
+              child: DragOutGripBadge(),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -2492,92 +2518,6 @@ class _ProgressBarState extends State<_ProgressBar> {
 ///
 /// Three properties, and each one is the answer to a real failure:
 ///
-/// * **It is a pan, not a tap and not a long press.** Those two already mean
-///   something on an attachment row — open the file, open its menu — so a drag
-///   may only start once the pointer has *moved*: down alone does nothing, and a
-///   click that ends where it started never reaches [kDragOutSlop].
-/// * **It fires once.** The OS drag loop ([MessageBubble.onDragOut] →
-///   `PlatformPorts.startDrag` → `DoDragDrop`) is **modal**: while the user drags,
-///   this widget keeps receiving moves, and every one of them would otherwise
-///   start a second, nested drag. [_started] is released only by the next press.
-/// * **The threshold is measured from the press point.** Flutter's pan recogniser
-///   accepts a *mouse* drag after about one pixel, so a threshold taken from the
-///   recogniser's own start would fire on the tremor of a click; from
-///   [DragDownDetails.globalPosition] the number means what [kDragOutSlop] says.
-///
-/// The gesture is mounted only where the caller wired [MessageBubble.onDragOut]
-/// (Windows), and it inserts nothing but a hit-test proxy — no render object that
-/// could move a pixel of the row, which is what keeps the bubble's geometry
-/// contract with 0.2.44 intact.
-class _DragOutDetector extends StatefulWidget {
-  const _DragOutDetector({required this.onStart, required this.child});
-
-  /// Invoked once the pointer has moved past [kDragOutSlop].
-  final VoidCallback onStart;
-
-  /// The attachment's card.
-  final Widget child;
-
-  @override
-  State<_DragOutDetector> createState() => _DragOutDetectorState();
-}
-
-class _DragOutDetectorState extends State<_DragOutDetector> {
-  /// Where the pointer came down (global, so it is comparable to the drag
-  /// updates' `globalPosition`), or `null` between gestures.
-  Offset? _pressOrigin;
-
-  /// Whether this gesture already asked for a drag.
-  bool _started = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      // Default `HitTestBehavior.deferToChild`: the row / card already owns its
-      // own hit area, and making this opaque would let the wrapper absorb presses
-      // the bubble's existing targets (the tile's tap, the card's `InkWell`) are
-      // entitled to.
-      onPanDown: (DragDownDetails details) {
-        _pressOrigin = details.globalPosition;
-        _started = false;
-      },
-      // Both callbacks are consulted, and that is not belt-and-braces: the pan
-      // recogniser reports `onPanStart` on the event that **wins the arena**, so a
-      // move large enough to be accepted in one go (a fast flick, or one synthetic
-      // pointer event) arrives there with everything it has and never sends an
-      // update. Listening only to `onPanUpdate` would drop exactly those drags.
-      onPanStart: (DragStartDetails details) =>
-          _maybeStart(details.globalPosition),
-      onPanUpdate: (DragUpdateDetails details) =>
-          _maybeStart(details.globalPosition),
-      onPanEnd: (DragEndDetails details) => _reset(),
-      onPanCancel: _reset,
-      child: widget.child,
-    );
-  }
-
-  /// Starts the drag once the pointer is [kDragOutSlop] away from the press, and
-  /// never twice for the same press.
-  void _maybeStart(Offset globalPosition) {
-    final Offset? origin = _pressOrigin;
-    if (origin == null || _started) {
-      return;
-    }
-    if ((globalPosition - origin).distance < kDragOutSlop) {
-      return;
-    }
-    // Set **before** the call: the drag loop is modal, so a re-entrant update
-    // would otherwise start a second drag on top of the first.
-    _started = true;
-    widget.onStart();
-  }
-
-  void _reset() {
-    _pressOrigin = null;
-    _started = false;
-  }
-}
-
 /// Three static dots — the reference card's「进行中」mark (0.2.70).
 ///
 /// **Static on purpose.** The three dots at 1.0 / 0.6 / 0.3 are a *state* mark

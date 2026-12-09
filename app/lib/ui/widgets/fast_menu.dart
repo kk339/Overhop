@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// One row of a [showFastMenu] menu.
 class FastMenuItem {
   /// Creates a menu row.
   const FastMenuItem({
     required this.value,
     required this.label,
+    this.icon,
+    this.destructive = false,
     this.enabled = true,
     this.dividerBefore = false,
   });
@@ -16,57 +20,257 @@ class FastMenuItem {
   /// The visible label.
   final String label;
 
+  /// Optional leading outline/rounded icon rendered in a 15 px slot.
+  final IconData? icon;
+
+  /// `true` tints the row (icon, text, and hover pill) with [dangerAction].
+  final bool destructive;
+
   /// `false` renders the row **greyed out and inert** — the caller must disable
   /// an action it cannot perform rather than let a tap do nothing.
   final bool enabled;
 
-  /// Draws a hairline above this row (group separator).
+  /// Draws an inset hairline above this row (group separator; ignored at index 0).
   final bool dividerBefore;
+}
+
+/// One visual row inside [OinkMenuSurface].
+///
+/// Used directly by [showFastMenu] (which attaches `fast-menu-<value>` keys)
+/// and by `ConversationThread._selectionContextMenu` so every desktop context
+/// and popup menu renders with the exact same chrome.
+class OinkMenuRow {
+  /// Creates a menu row for [OinkMenuSurface].
+  const OinkMenuRow({
+    required this.label,
+    this.icon,
+    this.destructive = false,
+    this.enabled = true,
+    this.dividerBefore = false,
+    this.rowKey,
+    this.onTap,
+  });
+
+  /// Visible row text.
+  final String label;
+
+  /// Optional leading icon.
+  final IconData? icon;
+
+  /// `true` highlights the row in [dangerAction].
+  final bool destructive;
+
+  /// Whether this row can be activated.
+  final bool enabled;
+
+  /// Draws an inset hairline above this row when not the first row.
+  final bool dividerBefore;
+
+  /// Optional key placed directly on the row's [InkWell].
+  final Key? rowKey;
+
+  /// Invoked when an enabled row is tapped.
+  final VoidCallback? onTap;
+}
+
+/// The shared Oink desktop/mobile popup menu surface.
+///
+/// Renders a crisp 10 px continuous-curvature squircle with a 1 px hairline
+/// border, dual-layer ambient+contact shadow, 5 px outer inset padding so
+/// 7 px hover pills float cleanly inside the frame, optional aligned 15 px
+/// leading icon slots, and [dangerAction] styling for destructive actions.
+class OinkMenuSurface extends StatelessWidget {
+  /// Creates the shared menu surface.
+  const OinkMenuSurface({
+    super.key,
+    required this.rows,
+    required this.rowHeight,
+  });
+
+  /// Menu rows in display order.
+  final List<OinkMenuRow> rows;
+
+  /// Fixed height of each row (36 px on desktop, 48 px on mobile).
+  final double rowHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color line = dividerColor(theme);
+    final Color borderColor =
+        isDark ? Colors.white.withValues(alpha: 0.12) : line;
+    final bool hasAnyIcon = rows.any((OinkMenuRow r) => r.icon != null);
+    final Color normalHover = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFF111827).withValues(alpha: 0.06);
+    final Color destructiveHover =
+        dangerAction.withValues(alpha: isDark ? 0.18 : 0.10);
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: cardSurface(theme),
+        shape: oinkSquircleShape(
+          10,
+          side: BorderSide(color: borderColor, width: 1),
+        ),
+        shadows: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.10),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.06),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        shape: oinkSquircleShape(10),
+        clipBehavior: Clip.antiAlias,
+        child: IntrinsicWidth(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 148, maxWidth: 260),
+            child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (int i = 0; i < rows.length; i++) ...<Widget>[
+                    if (i > 0 && rows[i].dividerBefore)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Container(height: 1, color: line),
+                      ),
+                    _buildRow(
+                      theme: theme,
+                      row: rows[i],
+                      hasAnyIcon: hasAnyIcon,
+                      normalHover: normalHover,
+                      destructiveHover: destructiveHover,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRow({
+    required ThemeData theme,
+    required OinkMenuRow row,
+    required bool hasAnyIcon,
+    required Color normalHover,
+    required Color destructiveHover,
+  }) {
+    final bool isEnabled = row.enabled && row.onTap != null;
+    final Color dangerFg = readableDanger(theme);
+    final Color disabledColor =
+        theme.colorScheme.onSurface.withValues(alpha: 0.38);
+    final Color textColor = !isEnabled
+        ? disabledColor
+        : (row.destructive ? dangerFg : theme.colorScheme.onSurface);
+    final Color iconColor = !isEnabled
+        ? disabledColor
+        : (row.destructive ? dangerFg : theme.colorScheme.onSurfaceVariant);
+    final Color hoverTint = row.destructive ? destructiveHover : normalHover;
+
+    return InkWell(
+      key: row.rowKey,
+      onTap: isEnabled ? row.onTap : null,
+      borderRadius: BorderRadius.circular(7),
+      splashFactory: NoSplash.splashFactory,
+      hoverColor: hoverTint,
+      focusColor: hoverTint,
+      highlightColor: hoverTint,
+      child: SizedBox(
+        height: rowHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: <Widget>[
+              if (hasAnyIcon) ...<Widget>[
+                if (row.icon != null)
+                  Icon(row.icon, size: 15, color: iconColor)
+                else
+                  const SizedBox(width: 15),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  row.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: (theme.textTheme.bodyMedium ?? const TextStyle())
+                      .copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: textColor,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A context menu that **appears like a desktop menu**, not like a Material one.
 ///
-/// Why this exists instead of `showMenu`: `showMenu`'s route is private and its
-/// duration is fixed at **300 ms** with a *size* transition that grows the menu
-/// out of the tap point. Microsoft's Fluent motion table asks for far less —
-/// "direct entrance" is **cubic-bezier(0, 0, 0, 1) at 167 ms**, "minimal" is an
-/// **83 ms** fade — and a 300 ms grow reads as sluggish on a mouse (docs/19 §9.7).
-///
-/// This route: **160 ms in / 100 ms out**, fade + a 0.96→1 scale, on the Fluent
-/// curve. Positioning is a [SingleChildLayoutDelegate] so the menu flips up near
-/// the bottom edge and clamps to the screen — the same behaviour `showMenu` has.
-///
-/// **One menu, everywhere.** The four top-bar `⋮` buttons used to be Material
-/// `PopupMenuButton`s (300 ms, framework styling) while the file bubble's
-/// right-click menu was this one — two menus in one app, which is what the user
-/// saw as "菜单丑". They all call this now, so the file menu and the `⋮` menu
-/// are the same pixels and the same animation.
+/// 160 ms in / 100 ms out, fade + 0.94→1.0 scale anchored to the menu's opening
+/// corner on [kSpringSoft]. Positioning uses [OinkMenuPositionDelegate] so the
+/// menu right-aligns for trailing `⋮` buttons, opens above composer controls
+/// when requested, flips near screen edges, and clamps cleanly within an 8 px
+/// viewport margin.
 Future<String?> showFastMenu(
   BuildContext context, {
   required Offset position,
   required List<FastMenuItem> items,
   required double rowHeight,
+  bool alignRight = false,
+  bool preferAbove = false,
 }) {
   return Navigator.of(context, rootNavigator: true).push<String>(
-    _FastMenuRoute(position: position, items: items, rowHeight: rowHeight),
+    _FastMenuRoute(
+      position: position,
+      items: items,
+      rowHeight: rowHeight,
+      alignRight: alignRight,
+      preferAbove: preferAbove,
+    ),
   );
 }
 
-/// The anchor [showFastMenu] wants for a **button** (a top-bar `⋮`): the global
-/// bottom-right corner of [context]'s own box.
+/// The anchor [showFastMenu] wants for a trailing button (e.g. top-bar `⋮`):
+/// the global bottom-right corner of [context]'s own box plus [verticalGap].
 ///
-/// [showFastMenu] wants a screen coordinate for the menu's top-left. A trailing
-/// edge button hands over its **bottom-right** instead: the menu then starts at
-/// the button's right edge, which is past the screen's 8 px margin, so the
-/// layout delegate pulls it back and the menu ends up hugging the same trail as
-/// the button — a dropdown, not a popup in the middle of the bar.
-///
-/// The caller passes the context of the button's own subtree (a `Builder`
-/// immediately around the `IconButton`), never the page's: the page's box is the
-/// whole pane and would anchor the menu at the pane's corner.
-Offset fastMenuAnchorOf(BuildContext context) {
+/// Pair with `alignRight: true` on [showFastMenu] so the menu hugs the button's
+/// right edge instead of spilling past it into an adjacent pane.
+Offset fastMenuAnchorOf(BuildContext context, {double verticalGap = 4}) {
   final RenderBox box = context.findRenderObject()! as RenderBox;
-  return box.localToGlobal(box.size.bottomRight(Offset.zero));
+  return box.localToGlobal(box.size.bottomRight(Offset(0, verticalGap)));
+}
+
+/// The anchor [showFastMenu] wants for a bottom-bar button (e.g. composer `📎`):
+/// the global top-left corner of [context]'s own box minus [verticalGap].
+///
+/// Pair with `preferAbove: true` on [showFastMenu].
+Offset fastMenuAboveAnchorOf(BuildContext context, {double verticalGap = 4}) {
+  final RenderBox box = context.findRenderObject()! as RenderBox;
+  return box.localToGlobal(Offset(0, -verticalGap));
 }
 
 class _FastMenuRoute extends PopupRoute<String> {
@@ -74,11 +278,15 @@ class _FastMenuRoute extends PopupRoute<String> {
     required this.position,
     required this.items,
     required this.rowHeight,
+    required this.alignRight,
+    required this.preferAbove,
   });
 
   final Offset position;
   final List<FastMenuItem> items;
   final double rowHeight;
+  final bool alignRight;
+  final bool preferAbove;
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 160);
@@ -95,117 +303,108 @@ class _FastMenuRoute extends PopupRoute<String> {
   @override
   String? get barrierLabel => '关闭菜单';
 
+  double _estimatedHeight() {
+    int dividers = 0;
+    for (int i = 1; i < items.length; i++) {
+      if (items[i].dividerBefore) {
+        dividers++;
+      }
+    }
+    return 10.0 + items.length * rowHeight + dividers * 9.0;
+  }
+
+  Alignment _scaleAlignmentFor(Size screenSize) {
+    const double margin = OinkMenuPositionDelegate.margin;
+    const double approxWidth = 180;
+    final double height = _estimatedHeight();
+
+    final bool opensLeft =
+        alignRight || (position.dx + approxWidth > screenSize.width - margin);
+    final bool opensAbove = preferAbove
+        ? (position.dy - height >= margin)
+        : (position.dy + height > screenSize.height - margin);
+
+    return Alignment(
+      opensLeft ? 1.0 : -1.0,
+      opensAbove ? 1.0 : -1.0,
+    );
+  }
+
   @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) =>
-      CustomSingleChildLayout(
-        delegate: _FastMenuLayout(position),
-        child: _FastMenuBody(items: items, rowHeight: rowHeight),
-      );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
   ) {
-    // MS Fluent "direct entrance": cubic-bezier(0, 0, 0, 1), 167 ms on a desktop
-    // menu. We use the same curve at 160 ms, and a 4% scale so it reads as
-    // "appeared here" without the heavy size animation `showMenu` uses.
-    final Animation<double> curved = CurvedAnimation(
-      parent: animation,
-      curve: const Cubic(0, 0, 0, 1),
-      reverseCurve: const Cubic(0, 0, 0, 1),
-    );
-    return FadeTransition(
-      opacity: curved,
-      child: ScaleTransition(
-        scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _FastMenuBody extends StatelessWidget {
-  const _FastMenuBody({required this.items, required this.rowHeight});
-
-  final List<FastMenuItem> items;
-  final double rowHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return Material(
-      color: theme.brightness == Brightness.dark
-          ? const Color(0xFF2C2D31)
-          : Colors.white,
-      borderRadius: BorderRadius.circular(8),
-      clipBehavior: Clip.antiAlias,
-      elevation: 8,
-      // **IntrinsicWidth**: a menu hugs its widest label (docs/19 §9.9). The
-      // previous `minWidth 156 / maxWidth 280` plus a `stretch` Column always
-      // resolved to **280** -- measured 280x198 (desktop) and 280x258 (phone) --
-      // which on a 375-wide phone is 75% of the screen. With the intrinsic width
-      // the same menu measures ~156 and the widest label ("打开所在位置") still fits.
-      child: IntrinsicWidth(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 156, maxWidth: 280),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final FastMenuItem item in items) ...<Widget>[
-                if (item.dividerBefore)
-                  Divider(height: 9, thickness: 1, color: theme.dividerColor),
-                InkWell(
-                  // Keyed so a test can measure the row and read its enabled state
-                  // without reaching into private widgets.
-                  key: ValueKey<String>('fast-menu-${item.value}'),
-                  onTap: item.enabled
-                      ? () => Navigator.of(context).pop(item.value)
-                      : null,
-                  child: SizedBox(
-                    height: rowHeight,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: item.enabled
-                                ? theme.colorScheme.onSurface
-                                : theme.disabledColor,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+    final Widget surface = OinkMenuSurface(
+      rowHeight: rowHeight,
+      rows: <OinkMenuRow>[
+        for (final FastMenuItem item in items)
+          OinkMenuRow(
+            rowKey: ValueKey<String>('fast-menu-${item.value}'),
+            label: item.label,
+            icon: item.icon,
+            destructive: item.destructive,
+            enabled: item.enabled,
+            dividerBefore: item.dividerBefore,
+            onTap: item.enabled
+                ? () => Navigator.of(context).pop(item.value)
+                : null,
           ),
+      ],
+    );
+
+    final Widget animated;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      animated = surface;
+    } else {
+      final Animation<double> curved = CurvedAnimation(
+        parent: animation,
+        curve: kSpringSoft,
+        reverseCurve: Curves.easeIn,
+      );
+      animated = FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          alignment: _scaleAlignmentFor(MediaQuery.sizeOf(context)),
+          child: surface,
         ),
+      );
+    }
+
+    return CustomSingleChildLayout(
+      delegate: OinkMenuPositionDelegate(
+        anchor: position,
+        alignRight: alignRight,
+        preferAbove: preferAbove,
       ),
+      child: animated,
     );
   }
 }
 
-/// Places the menu at the tap point, flipping and clamping so it never leaves
-/// the screen. The child is measured first, so the flip is exact.
-class _FastMenuLayout extends SingleChildLayoutDelegate {
-  _FastMenuLayout(this.anchor);
+/// Places an [OinkMenuSurface] at [anchor], supporting right-alignment,
+/// prefer-above placement, edge flipping, and 8 px screen margin clamping.
+class OinkMenuPositionDelegate extends SingleChildLayoutDelegate {
+  /// Creates the menu layout delegate.
+  const OinkMenuPositionDelegate({
+    required this.anchor,
+    this.alignRight = false,
+    this.preferAbove = false,
+  });
 
+  /// Screen-space anchor coordinate.
   final Offset anchor;
 
-  static const double _margin = 8;
+  /// When `true`, aligns the menu's right edge to [anchor].dx.
+  final bool alignRight;
+
+  /// When `true`, places the menu above [anchor].dy if space permits.
+  final bool preferAbove;
+
+  /// Minimum clearance from all four viewport edges.
+  static const double margin = 8;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -213,25 +412,36 @@ class _FastMenuLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    double left = anchor.dx;
-    double top = anchor.dy;
-    if (left + childSize.width > size.width - _margin) {
-      left = size.width - childSize.width - _margin;
+    final double maxLeft = size.width - childSize.width - margin;
+    final double maxTop = size.height - childSize.height - margin;
+
+    double left = alignRight ? anchor.dx - childSize.width : anchor.dx;
+    if (!alignRight && left + childSize.width > size.width - margin) {
+      left = size.width - childSize.width - margin;
     }
-    if (top + childSize.height > size.height - _margin) {
-      // Flip above the cursor: a menu that runs off the bottom edge is the one
-      // case where "open downwards" is simply wrong.
+
+    double top;
+    if (preferAbove) {
       top = anchor.dy - childSize.height;
+      if (top < margin) {
+        top = anchor.dy;
+      }
+    } else {
+      top = anchor.dy;
+      if (top + childSize.height > size.height - margin) {
+        top = anchor.dy - childSize.height;
+      }
     }
-    final double maxLeft = (size.width - childSize.width - _margin);
-    final double maxTop = (size.height - childSize.height - _margin);
+
     return Offset(
-      left.clamp(_margin, maxLeft < _margin ? _margin : maxLeft),
-      top.clamp(_margin, maxTop < _margin ? _margin : maxTop),
+      left.clamp(margin, maxLeft < margin ? margin : maxLeft),
+      top.clamp(margin, maxTop < margin ? margin : maxTop),
     );
   }
 
   @override
-  bool shouldRelayout(_FastMenuLayout oldDelegate) =>
-      oldDelegate.anchor != anchor;
+  bool shouldRelayout(OinkMenuPositionDelegate oldDelegate) =>
+      oldDelegate.anchor != anchor ||
+      oldDelegate.alignRight != alignRight ||
+      oldDelegate.preferAbove != preferAbove;
 }

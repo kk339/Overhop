@@ -53,6 +53,7 @@ import 'package:flutter/services.dart';
 
 import '../format.dart';
 import '../theme.dart';
+import 'oink_widgets.dart';
 
 /// Shows the 手动添加设备 dialog and answers the input the user accepted.
 ///
@@ -163,6 +164,9 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
   /// The sentence shown under the field when the last attempt failed.
   String? _problem;
 
+  /// Incremented on each validation/connect error to fire [OinkErrorShake].
+  int _errorShakeCount = 0;
+
   /// True once the address has really reached the clipboard (0.2.58).
   bool _copiedAddress = false;
 
@@ -248,87 +252,156 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
     setState(() {
       _busy = false;
       _problem = problem;
+      _errorShakeCount++;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
     final String? address = _realLocalAddress;
     return AlertDialog(
       title: const Text(kManualPeerDialogTitle),
       content: SizedBox(
         width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            // 本机地址 first, and above the input: the user is here because they
-            // have a *second* machine open, and this is the half of the exchange
-            // they can only produce here (0.2.58).
-            if (address != null) ...<Widget>[
-              _localAddressBlock(theme, address),
-              const SizedBox(height: 16),
-            ],
-            TextField(
-              key: const ValueKey<String>('manual-peer-input'),
-              controller: _field,
-              autofocus: true,
-              enabled: !_busy,
-              // A raw number and a colon: the keyboard that offers digits, `.`
-              // and `:` is the URL one, not the prose one.
-              keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (String _) => _submit(),
-              decoration: const InputDecoration(
-                labelText: '对方地址',
-                hintText: '192.168.1.23 或 192.168.1.23:49494',
-                border: OutlineInputBorder(),
-                isDense: true,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              // 本机地址 first, and above the input: the user is here because
+              // they have a *second* machine open, and this is the half of the
+              // exchange they can only produce here (0.2.58).
+              if (address != null) ...<Widget>[
+                _localAddressBlock(theme, address),
+                const SizedBox(height: 16),
+              ],
+              Padding(
+                padding: const EdgeInsets.only(left: 2, bottom: 6),
+                child: Text(
+                  '对方地址',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ),
-            ),
-            // No address, no block — and **no invented one**. The line says what
-            // to do about it instead of printing a plausible `192.168.1.x`, which
-            // would be the one failure the user cannot detect.
-            if (address == null) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                kManualPeerLocalAddressMissing,
-                key: const ValueKey<String>('manual-peer-local-address-missing'),
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              OinkErrorShake(
+                shakeCount: _errorShakeCount,
+                child: TextField(
+                  key: const ValueKey<String>('manual-peer-input'),
+                  controller: _field,
+                  autofocus: true,
+                  enabled: !_busy,
+                  // A raw number and a colon: the keyboard that offers digits,
+                  // `.` and `:` is the URL one, not the prose one.
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (String _) => _submit(),
+                  decoration: const InputDecoration(
+                    hintText: '192.168.1.23 或 192.168.1.23:49494',
+                  ),
+                ),
               ),
+              // No address, no block — and **no invented one**. The line says
+              // what to do about it instead of printing a plausible
+              // `192.168.1.x`, which would be the one failure the user cannot
+              // detect.
+              if (address == null) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(
+                  kManualPeerLocalAddressMissing,
+                  key: const ValueKey<String>(
+                    'manual-peer-local-address-missing',
+                  ),
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ],
+              if (_problem != null) ...<Widget>[
+                const SizedBox(height: 12),
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: dangerAction.withValues(
+                      alpha: isDark ? 0.16 : 0.08,
+                    ),
+                    shape: oinkSquircleShape(
+                      10,
+                      side: BorderSide(
+                        color: dangerAction.withValues(
+                          alpha: isDark ? 0.30 : 0.22,
+                        ),
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Padding(
+                          padding: EdgeInsets.only(top: 1),
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 16,
+                            color: dangerAction,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _problem!,
+                            key: const ValueKey<String>('manual-peer-problem'),
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: dangerAction),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ],
-            if (_problem != null) ...<Widget>[
-              const SizedBox(height: 12),
-              Text(
-                _problem!,
-                key: const ValueKey<String>('manual-peer-problem'),
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.error),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
       actions: <Widget>[
-        TextButton(
-          key: const ValueKey<String>('manual-peer-cancel'),
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+        OinkPressScale(
+          enabled: !_busy,
+          child: TextButton(
+            key: const ValueKey<String>('manual-peer-cancel'),
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
         ),
-        FilledButton(
-          key: const ValueKey<String>('manual-peer-connect'),
-          // Disabled while a probe is in flight — a second tap must not start a
-          // second dial.
-          onPressed: _busy ? null : _submit,
-          child: _busy
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('连接'),
+        OinkPressScale(
+          enabled: !_busy,
+          child: FilledButton(
+            key: const ValueKey<String>('manual-peer-connect'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(84, 38),
+            ),
+            // Disabled while a probe is in flight — a second tap must not start
+            // a second dial.
+            onPressed: _busy ? null : _submit,
+            child: _busy
+                ? SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  )
+                : const Text('连接'),
+          ),
         ),
       ],
     );
@@ -356,12 +429,15 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
         widget.localPort?.toString() ?? kManualPeerLocalPortMissing;
     return Container(
       key: const ValueKey<String>('manual-peer-local-address'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
+      decoration: ShapeDecoration(
         // A tint of the dialog's own surface, not a fixed hex: it has to follow
         // light/dark like the rest of the sheet family.
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(kRadiusCard),
+        color: theme.colorScheme.surfaceContainer,
+        shape: oinkSquircleShape(
+          14,
+          side: BorderSide(color: dividerColor(theme), width: 1),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -390,7 +466,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
               ),
             ],
           ),
-          Divider(height: 1, thickness: 1, color: theme.colorScheme.outlineVariant),
+          Divider(height: 1, thickness: 1, color: dividerColor(theme)),
           Row(
             children: <Widget>[
               Text(
@@ -438,7 +514,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
   }) =>
       IconButton(
         key: key,
-        tooltip: kManualPeerCopyLabel,
+        tooltip: copied ? '已复制' : kManualPeerCopyLabel,
         iconSize: 20,
         padding: EdgeInsets.zero,
         icon: Icon(

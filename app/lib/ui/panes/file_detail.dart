@@ -26,6 +26,7 @@ import '../format.dart';
 import '../theme.dart';
 import '../widgets/fade_in.dart';
 import '../widgets/file_thumbnail.dart';
+import '../widgets/oink_widgets.dart';
 import '../widgets/type_icon.dart';
 
 /// The detail view of one selected recent file.
@@ -99,130 +100,266 @@ class FileDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final Color line = dividerColor(theme);
     final String? location = path;
     final bool canPreview = available &&
         location != null &&
         location.isNotEmpty &&
         classifyFile(fileName, mime: mime) == FileClass.image;
     final Widget preview = canPreview
-        ? FileThumbnail(
-            fileName: fileName,
-            mime: mime,
-            path: location,
-            edge: _previewEdge,
-            radius: kRadiusCard,
-            // The large preview must not distort: keep the source ratio within
-            // the 320×320 cap (PRD §5) — same rule as a bubble's single image.
-            preserveAspect: true,
-            // On a phone the preview itself is tap-to-open (M5 §D); the desktop
-            // keeps its non-tappable preview (the 打开文件 button remains).
-            onTap: isMobile && available ? onOpen : null,
+        ? DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: ShapeDecoration(
+              shape: oinkSquircleShape(
+                14,
+                side: BorderSide(color: line, width: 1),
+              ),
+            ),
+            child: ClipPath(
+              clipper: ShapeBorderClipper(shape: oinkSquircleShape(14)),
+              child: FileThumbnail(
+                fileName: fileName,
+                mime: mime,
+                path: location,
+                edge: _previewEdge,
+                radius: 14,
+                // The large preview must not distort: keep the source ratio
+                // within the 320×320 cap (PRD §5) — same rule as a bubble's
+                // single image.
+                preserveAspect: true,
+                // On a phone the preview itself is tap-to-open (M5 §D); the
+                // desktop keeps its non-tappable preview (the 打开文件 button
+                // remains).
+                onTap: isMobile && available ? onOpen : null,
+              ),
+            ),
           )
-        : TypeIcon(
-            fileName: fileName,
-            mime: mime,
-            size: 96,
-            color: theme.colorScheme.onSurfaceVariant,
+        : Container(
+            width: 120,
+            height: 120,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: theme.colorScheme.surfaceContainer,
+              shape: oinkSquircleShape(
+                22,
+                side: BorderSide(color: line, width: 1),
+              ),
+            ),
+            child: TypeIcon(
+              fileName: fileName,
+              mime: mime,
+              size: 48,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           );
 
     return FadeIn(
       child: Material(
         type: MaterialType.transparency,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Center(child: preview),
-              const SizedBox(height: 20),
-              Text(
-                fileName,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                fileSizeText(size),
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${directionText(direction)} · ${dateTimeText(at)}',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 16),
-              _conversationRow(context),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  FilledButton.icon(
-                    onPressed: available ? onOpen : null,
-                    icon: const Icon(Icons.open_in_new),
-                    label: Text(isMobile ? '打开' : '打开文件'),
-                  ),
-                  // The secondary intent ("do something else with this file")
-                  // lands differently per platform (M5 §E): a phone has no
-                  // "folder to reveal", so it shares; a desktop keeps reveal.
-                  if (isMobile)
-                    OutlinedButton.icon(
-                      onPressed: available ? onShare : null,
-                      icon: const Icon(Icons.share),
-                      label: const Text('分享'),
-                    )
-                  else
-                    OutlinedButton.icon(
-                      onPressed: available ? onReveal : null,
-                      icon: const Icon(Icons.folder_outlined),
-                      label: const Text('打开所在位置'),
+                  Center(child: preview),
+                  const SizedBox(height: 10),
+                  Text(
+                    fileName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  OinkGroup(
+                    children: <Widget>[
+                      _metaRow(
+                        theme,
+                        label: '文件大小',
+                        value: fileSizeText(size),
+                      ),
+                      _metaRow(
+                        theme,
+                        label: '传输记录',
+                        value: '${directionText(direction)} · ${dateTimeText(at)}',
+                      ),
+                      _conversationRow(context),
+                    ],
+                  ),
+                  if (!available) ...<Widget>[
+                    const SizedBox(height: 10),
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: dangerBroken.withValues(
+                          alpha:
+                              theme.brightness == Brightness.dark ? 0.14 : 0.08,
+                        ),
+                        shape: oinkSquircleShape(
+                          12,
+                          side: BorderSide(
+                            color: dangerBroken.withValues(
+                              alpha: theme.brightness == Brightness.dark
+                                  ? 0.32
+                                  : 0.22,
+                            ),
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              size: 18,
+                              color: dangerBroken,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '源文件已不在原位置，无法打开或分享',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurface,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      OinkPressScale(
+                        enabled: available && onOpen != null,
+                        child: FilledButton.icon(
+                          onPressed: available ? onOpen : null,
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                          label: Text(isMobile ? '打开' : '打开文件'),
+                        ),
+                      ),
+                      // The secondary intent ("do something else with this
+                      // file") lands differently per platform (M5 §E): a phone
+                      // has no "folder to reveal", so it shares; a desktop
+                      // keeps reveal.
+                      if (isMobile)
+                        OinkPressScale(
+                          enabled: available && onShare != null,
+                          child: OutlinedButton.icon(
+                            onPressed: available ? onShare : null,
+                            icon: const Icon(Icons.share, size: 18),
+                            label: const Text('分享'),
+                          ),
+                        )
+                      else
+                        OinkPressScale(
+                          enabled: available && onReveal != null,
+                          child: OutlinedButton.icon(
+                            onPressed: available ? onReveal : null,
+                            icon: const Icon(Icons.folder_outlined, size: 18),
+                            label: const Text('打开所在位置'),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  Widget _metaRow(
+    ThemeData theme, {
+    required String label,
+    required String value,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: <Widget>[
+            Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
   /// The "所属会话" line (tappable when a callback is supplied).
   Widget _conversationRow(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final VoidCallback? onTap = onOpenConversation;
-    final Widget row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Icon(
-          Icons.forum_outlined,
-          size: 18,
-          color: theme.colorScheme.onSurfaceVariant,
+    final Widget content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.forum_outlined,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '所属会话：$conversationLabel',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.primary),
+              ),
+            ),
+            if (onTap != null) ...<Widget>[
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ],
         ),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            '所属会话：$conversationLabel',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: theme.colorScheme.primary),
-          ),
-        ),
-      ],
+      ),
     );
     if (onTap == null) {
-      return row;
+      return content;
     }
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(kRadiusThumb),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: row,
-      ),
+      customBorder: oinkSquircleShape(10),
+      child: content,
     );
   }
 }

@@ -358,55 +358,71 @@ class NavRail extends StatelessWidget {
     // in this toggle's tooltip. So the visible part is now icon + state, and the
     // explanation is one hover away.
     final Widget tappable = collapsed
-        ? InkWell(
-            onTap: enabled
-                ? () => unawaited(settings.setAccepting(!accepting))
-                : null,
-            child: SizedBox(
-              height: 44,
-              child: Center(child: icon),
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: OinkPressScale(
+              enabled: enabled,
+              pressedScale: 0.96,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  customBorder: oinkSquircleShape(kRadiusNavItem),
+                  onTap: enabled
+                      ? () => unawaited(settings.setAccepting(!accepting))
+                      : null,
+                  child: SizedBox(
+                    height: 44,
+                    child: Center(child: icon),
+                  ),
+                ),
+              ),
             ),
           )
         : Padding(
             padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-            child: Material(
-              color: cardSurface(theme),
-              shape: oinkSquircleShape(
-                14,
-                side: BorderSide(color: dividerColor(theme), width: 1),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: enabled
-                    ? () => unawaited(settings.setAccepting(!accepting))
-                    : null,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: color,
-                            fontWeight: FontWeight.w500,
+            child: OinkPressScale(
+              enabled: enabled,
+              pressedScale: 0.98,
+              child: Material(
+                color: cardSurface(theme),
+                shape: oinkSquircleShape(
+                  kRadiusNavItem,
+                  side: BorderSide(color: dividerColor(theme), width: 1),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  customBorder: oinkSquircleShape(kRadiusNavItem),
+                  onTap: enabled
+                      ? () => unawaited(settings.setAccepting(!accepting))
+                      : null,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: color,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      OinkSwitch(
-                        value: accepting,
-                        compact: true,
-                        onChanged: enabled
-                            ? (bool v) => unawaited(settings.setAccepting(v))
-                            : null,
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        OinkSwitch(
+                          value: accepting,
+                          compact: true,
+                          onChanged: enabled
+                              ? (bool v) => unawaited(settings.setAccepting(v))
+                              : null,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -632,41 +648,62 @@ class NavRail extends StatelessWidget {
   /// receiving warning (e.g. the Android multicast lock) via [HomeController.warning].
   Widget _errorIndicator(BuildContext context, ThemeData theme) {
     final String message = home.error ?? home.warning ?? '';
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color foreground = isDark ? const Color(0xFFFCA5A5) : dangerAction;
+    final Color tint = dangerAction.withValues(alpha: isDark ? 0.16 : 0.10);
     final Widget body = collapsed
-        ? Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: statusColor(MessageStatus.failed),
-              shape: BoxShape.circle,
-            ),
-          )
-        : Row(
-            children: <Widget>[
-              Container(
-                width: 10,
-                height: 10,
+        ? SizedBox(
+            height: 36,
+            child: Center(
+              child: Container(
+                width: 9,
+                height: 9,
                 decoration: BoxDecoration(
                   color: statusColor(MessageStatus.failed),
                   shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '设备发现异常',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium,
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: statusColor(MessageStatus.failed),
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '设备发现异常',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           );
     return Tooltip(
       message: message.isEmpty ? '设备发现异常' : message,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: collapsed ? Center(child: body) : body,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        // Material (not DecoratedBox + ShapeDecoration) so nav_rail_capsule_test
+        // keeps seeing only the one active-module slider fill.
+        child: Material(
+          color: tint,
+          shape: oinkSquircleShape(10),
+          clipBehavior: Clip.antiAlias,
+          child: body,
+        ),
       ),
     );
   }

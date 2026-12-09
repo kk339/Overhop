@@ -74,9 +74,11 @@ import '../widgets/device_row.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/fade_in.dart';
+import '../widgets/fast_menu.dart';
 import '../widgets/loading_state.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/missing_files_note.dart';
+import '../widgets/oink_widgets.dart';
 import '../widgets/open_local_path.dart';
 import 'folder_browse_page.dart';
 
@@ -435,6 +437,10 @@ class _ConversationThreadState extends State<ConversationThread>
   /// build, so the map stays the size of the conversation.
   final Map<String, GlobalKey> _rowKeys = <String, GlobalKey>{};
 
+  /// Message highlighted by a completed 「转到消息」 reveal pulse (bounded).
+  String? _highlightedMessageId;
+  int _highlightToken = 0;
+
   @override
   void initState() {
     super.initState();
@@ -775,6 +781,10 @@ class _ConversationThreadState extends State<ConversationThread>
           return;
         }
         _revealingId = null;
+        setState(() {
+          _highlightedMessageId = messageId;
+          _highlightToken++;
+        });
         return;
       }
       final double? offset = _estimateOffsetFor(messageId);
@@ -1028,25 +1038,103 @@ class _ConversationThreadState extends State<ConversationThread>
 
   bool _dragging = false;
 
+  /// Desktop clipboard files / screenshots staged via `Ctrl+V` (Phase 3).
+  /// Shown in a sleek `剪贴板待发` preview bar above the composer so the user
+  /// sees what was pasted before sending.
+  List<String> _clipboardDraftPaths = const <String>[];
+
   @override
   Widget build(BuildContext context) {
     final Widget body = _threadBody(context);
-    // Dropping is a desktop gesture — a phone has nothing to drag from, so the
-    // target is not even mounted there (no dead surface).
+    // Dropping and desktop keyboard shortcuts are desktop-only gestures —
+    // a phone has nothing to drag from or press Ctrl+V on, so the wrappers
+    // are not even mounted there.
     if (context.deps.platform.isMobile) {
       return body;
     }
-    return DropTarget(
-      onDragEntered: (DropEventDetails _) => _setDragging(true),
-      onDragExited: (DropEventDetails _) => _setDragging(false),
-      onDragDone: (DropDoneDetails details) => unawaited(_dropFiles(details)),
-      child: Stack(
-        children: <Widget>[
-          body,
-          if (_dragging) Positioned.fill(child: _dropOverlay(context)),
-        ],
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: _handleThreadKey,
+      child: DropTarget(
+        onDragEntered: (DropEventDetails _) => _setDragging(true),
+        onDragExited: (DropEventDetails _) => _setDragging(false),
+        onDragDone: (DropDoneDetails details) => unawaited(_dropFiles(details)),
+        child: Stack(
+          children: <Widget>[
+            body,
+            if (_dragging) Positioned.fill(child: _dropOverlay(context)),
+          ],
+        ),
       ),
     );
+  }
+
+  /// Desktop thread-wide shortcuts:
+  /// * `Esc` exits multi-select mode;
+  /// * `Ctrl+V` / `Cmd+V` probes the OS clipboard for copied files or a
+  ///   screenshot image (`readClipboardFiles`) and stages them above the
+  ///   composer without blocking ordinary text paste.
+  KeyEventResult _handleThreadKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        widget.controller.selecting) {
+      widget.controller.cancelSelecting();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyV &&
+        (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed) &&
+        !widget.controller.selecting &&
+        widget.peer.canSend) {
+      unawaited(_probeClipboardFiles());
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _probeClipboardFiles() async {
+    final List<String> paths =
+        await context.deps.platform.readClipboardFiles();
+    if (!mounted || paths.isEmpty) {
+      return;
+    }
+    setState(() {
+      _clipboardDraftPaths = List<String>.unmodifiable(paths);
+      _sendError = null;
+    });
+  }
+
+  Future<void> _sendClipboardDraft() async {
+    final List<String> paths = _clipboardDraftPaths;
+    if (paths.isEmpty || _preparing || !widget.peer.canSend) {
+      return;
+    }
+    setState(() {
+      _preparing = true;
+      _pickProgress = null;
+      _copyDone = true;
+      _sendError = null;
+    });
+    try {
+      await widget.controller.sendPaths(peer: widget.peer, paths: paths);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _clipboardDraftPaths = const <String>[]);
+      await _probeSources();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _sendError = '发送失败：$error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _preparing = false;
+          _pickProgress = null;
+        });
+      }
+    }
   }
 
   void _setDragging(bool value) {
@@ -1232,6 +1320,8 @@ class _ConversationThreadState extends State<ConversationThread>
                 // bubble, and that stays reachable the moment the mode ends.
                 if (!selecting && widget.sharedPaths.isNotEmpty)
                   _shareDraftRow(context),
+                if (!selecting && _clipboardDraftPaths.isNotEmpty)
+                  _clipboardDraftRow(context),
                 // Bottom-most of the auxiliary rows, i.e. directly above the
                 // composer — "输入框上方" without pushing the timeline up by a
                 // fixed amount: it is a sibling in this `Column`, so it only
@@ -1709,9 +1799,45 @@ class _ConversationThreadState extends State<ConversationThread>
     // is off this returns [body] untouched, which is what keeps every geometry
     // baseline in the suite byte-identical.
     final Widget row = _withSelectionRing(message, body);
+    final Widget decoratedRow = _withRevealHighlight(message.id, row);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: row,
+      child: decoratedRow,
+    );
+  }
+
+  /// One-shot bounded accent pulse drawn behind a row revealed via 「转到消息」.
+  Widget _withRevealHighlight(String messageId, Widget child) {
+    if (_highlightedMessageId != messageId) {
+      return child;
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    final Color primary = Theme.of(context).colorScheme.primary;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<String>('reveal-highlight-$messageId-$_highlightToken'),
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOut,
+      onEnd: () {
+        if (mounted && _highlightedMessageId == messageId) {
+          setState(() => _highlightedMessageId = null);
+        }
+      },
+      child: child,
+      builder: (BuildContext context, double t, Widget? content) {
+        // Quick fade-in to peak at t=0.25, then smooth decay to 0 at t=1.0.
+        final double intensity =
+            t < 0.25 ? (t / 0.25) : ((1.0 - t) / 0.75).clamp(0.0, 1.0);
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            color: primary.withValues(alpha: 0.14 * intensity),
+            shape: oinkSquircleShape(18),
+          ),
+          child: content,
+        );
+      },
     );
   }
 
@@ -1734,39 +1860,61 @@ class _ConversationThreadState extends State<ConversationThread>
     final bool selectable = widget.controller.canSelect(message);
     final bool selected = widget.controller.isSelected(message.id);
     final ThemeData theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        SizedBox(
-          width: 32,
-          child: selectable
-              ? IconButton(
-                  key: ValueKey<String>('select-ring-${message.id}'),
-                  tooltip: selected ? '取消选择' : '选择',
-                  padding: EdgeInsets.zero,
-                  iconSize: 22,
-                  onPressed: () => widget.controller.toggleSelected(message),
-                  icon: Icon(
-                    selected
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                    color: selected
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
-                )
-              : const SizedBox.shrink(),
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    return MouseRegion(
+      cursor: selectable ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: AnimatedContainer(
+        duration: reduced ? Duration.zero : kMotionFast,
+        curve: kSpringSoft,
+        decoration: ShapeDecoration(
+          color: selected ? selectionFill(theme) : Colors.transparent,
+          shape: oinkSquircleShape(12),
         ),
-        Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: selectable
-                ? () => widget.controller.toggleSelected(message)
-                : null,
-            child: IgnorePointer(child: child),
-          ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            SizedBox(
+              width: 40,
+              child: Center(
+                child: selectable
+                    ? IconButton(
+                        key: ValueKey<String>('select-ring-${message.id}'),
+                        tooltip: selected ? '取消选择' : '选择',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 36,
+                          height: 36,
+                        ),
+                        iconSize: 22,
+                        onPressed: () =>
+                            widget.controller.toggleSelected(message),
+                        icon: Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: selected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: selectable
+                    ? () => widget.controller.toggleSelected(message)
+                    : null,
+                child: Opacity(
+                  opacity: selectable ? 1.0 : 0.55,
+                  child: IgnorePointer(child: child),
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -1843,6 +1991,8 @@ class _ConversationThreadState extends State<ConversationThread>
     SelectableRegionState state,
   ) {
     final ChatMessage? target = _findMessage(_selectionMessageId);
+    final double rowHeight =
+        context.deps.platform.isMobile ? kMinInteractiveDimension : 36;
 
     // ── no selection: the whole message is the subject ────────────────────
     if (_selectionText.isEmpty) {
@@ -1867,77 +2017,135 @@ class _ConversationThreadState extends State<ConversationThread>
         return const SizedBox.shrink();
       }
       final String body = target.textBody ?? '';
-      return AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: state.contextMenuAnchors,
-        buttonItems: <ContextMenuButtonItem>[
-          if (body.isNotEmpty)
-            ContextMenuButtonItem(
-              label: '复制文字',
-              onPressed: () {
-                // Flutter's overlay, so Flutter closes it: a menu left hanging
-                // over what it just acted on is a menu about nothing.
-                ContextMenuController.removeAny();
-                unawaited(copyMessageText(context, text: body));
-              },
-            ),
-          // 0.2.46 — **one gesture, one message, every device.** Until this
-          // release forwarding was only reachable through 「⋯ → 多选 → 勾选 →
-          // 转发」, so the cheapest way to send one line to a second machine was
-          // a four-tap detour through a mode the user did not want. The entry is
-          // here — the message's own menu — because that is exactly the subject:
-          // *this* message, to devices the picker then asks about.
-          //
-          // Only drawn when there is a body: an empty text row has nothing to
-          // forward, and the project rule is that an affordance which cannot
-          // work is not drawn.
-          if (body.isNotEmpty)
-            ContextMenuButtonItem(
-              label: '转发到…',
-              onPressed: () {
-                ContextMenuController.removeAny();
-                unawaited(_forwardMessage(target));
-              },
-            ),
-          if (widget.controller.canDelete(target))
-            ContextMenuButtonItem(
-              label: '删除消息',
-              onPressed: () {
-                ContextMenuController.removeAny();
-                _delete(target);
-              },
-            ),
-          // 0.2.41 — the desktop's way into multi-select. It lives here because a
-          // desktop has no ⋯ menu on the bubble, and this menu is already "the
-          // message's own menu" (0.2.38).
-          ContextMenuButtonItem(
-            label: '多选',
-            onPressed: () {
+      final List<OinkMenuRow> rows = <OinkMenuRow>[
+        if (body.isNotEmpty)
+          OinkMenuRow(
+            label: '复制文字',
+            icon: Icons.content_copy_rounded,
+            onTap: () {
+              // Flutter's overlay, so Flutter closes it: a menu left hanging
+              // over what it just acted on is a menu about nothing.
               ContextMenuController.removeAny();
-              widget.controller.startSelecting();
+              unawaited(copyMessageText(context, text: body));
             },
           ),
-        ],
+        // 0.2.46 — **one gesture, one message, every device.**
+        if (body.isNotEmpty)
+          OinkMenuRow(
+            label: '转发到…',
+            icon: Icons.shortcut_rounded,
+            onTap: () {
+              ContextMenuController.removeAny();
+              unawaited(_forwardMessage(target));
+            },
+          ),
+        if (widget.controller.canDelete(target))
+          OinkMenuRow(
+            label: '删除消息',
+            icon: Icons.delete_outline_rounded,
+            destructive: true,
+            onTap: () {
+              ContextMenuController.removeAny();
+              _delete(target);
+            },
+          ),
+        // 0.2.41 — the desktop's way into multi-select.
+        OinkMenuRow(
+          label: '多选',
+          icon: Icons.checklist_rounded,
+          onTap: () {
+            ContextMenuController.removeAny();
+            widget.controller.startSelecting();
+          },
+        ),
+      ];
+      return _buildTextContextMenuOverlay(
+        anchor: state.contextMenuAnchors.primaryAnchor,
+        rowHeight: rowHeight,
+        rows: rows,
       );
     }
 
-    // ── a selection exists: Flutter's toolbar, plus our one extra row ─────
-    final List<ContextMenuButtonItem> items =
-        List<ContextMenuButtonItem>.of(state.contextMenuButtonItems);
-    if (target != null && widget.controller.canDelete(target)) {
-      items.add(
-        ContextMenuButtonItem(
+    // ── a selection exists: unified Oink menu with Flutter's actions + 删除消息 ──
+    final List<OinkMenuRow> rows = <OinkMenuRow>[
+      for (final ContextMenuButtonItem item in state.contextMenuButtonItems)
+        () {
+          final String label =
+              AdaptiveTextSelectionToolbar.getButtonLabel(context, item);
+          return OinkMenuRow(
+            label: label,
+            icon: _iconForSelectionItem(item, label),
+            enabled: item.onPressed != null,
+            onTap: item.onPressed == null
+                ? null
+                : () {
+                    item.onPressed!();
+                    ContextMenuController.removeAny();
+                  },
+          );
+        }(),
+      if (target != null && widget.controller.canDelete(target))
+        OinkMenuRow(
           label: '删除消息',
-          onPressed: () {
+          icon: Icons.delete_outline_rounded,
+          destructive: true,
+          dividerBefore: true,
+          onTap: () {
             ContextMenuController.removeAny();
             _delete(target);
           },
         ),
-      );
+    ];
+    if (rows.isEmpty) {
+      return const SizedBox.shrink();
     }
-    return AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: state.contextMenuAnchors,
-      buttonItems: items,
+    return _buildTextContextMenuOverlay(
+      anchor: state.contextMenuAnchors.primaryAnchor,
+      rowHeight: rowHeight,
+      rows: rows,
     );
+  }
+
+  Widget _buildTextContextMenuOverlay({
+    required Offset anchor,
+    required double rowHeight,
+    required List<OinkMenuRow> rows,
+  }) =>
+      CustomSingleChildLayout(
+        delegate: OinkMenuPositionDelegate(anchor: anchor),
+        child: OinkMenuSurface(
+          key: const ValueKey<String>('oink-text-context-menu'),
+          rowHeight: rowHeight,
+          rows: rows,
+        ),
+      );
+
+  IconData? _iconForSelectionItem(ContextMenuButtonItem item, String label) {
+    switch (item.type) {
+      case ContextMenuButtonType.copy:
+        return Icons.content_copy_rounded;
+      case ContextMenuButtonType.selectAll:
+        return Icons.select_all_rounded;
+      case ContextMenuButtonType.cut:
+        return Icons.content_cut_rounded;
+      case ContextMenuButtonType.paste:
+        return Icons.content_paste_rounded;
+      case ContextMenuButtonType.delete:
+        return Icons.delete_outline_rounded;
+      case ContextMenuButtonType.lookUp:
+      case ContextMenuButtonType.searchWeb:
+      case ContextMenuButtonType.share:
+      case ContextMenuButtonType.liveTextInput:
+      case ContextMenuButtonType.custom:
+        break;
+    }
+    return switch (label) {
+      '复制' => Icons.content_copy_rounded,
+      '全选' => Icons.select_all_rounded,
+      '剪切' => Icons.content_cut_rounded,
+      '粘贴' => Icons.content_paste_rounded,
+      _ => null,
+    };
   }
 
   /// The visible message with [messageId], or `null`.
@@ -2078,29 +2286,41 @@ class _ConversationThreadState extends State<ConversationThread>
   Widget _preparingRow(BuildContext context, PreparingSend preparing) {
     final ThemeData theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Semantics(
           liveRegion: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const SizedBox(
-                width: 12,
-                height: 12,
-                child: CircularProgressIndicator(strokeWidth: 2),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: theme.colorScheme.surfaceContainer,
+              shape: oinkSquircleShape(
+                12,
+                side: BorderSide(color: dividerColor(theme), width: 1),
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  preparing.label,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                  overflow: TextOverflow.ellipsis,
-                ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      preparing.label,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -2133,64 +2353,111 @@ class _ConversationThreadState extends State<ConversationThread>
     final List<String> paths = widget.sharedPaths;
     final bool canSend = widget.peer.canSend && !_preparing;
     final VoidCallback? onRetarget = widget.onRetargetDraft;
+    final Color line = dividerColor(theme);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.surfaceContainer,
+          shape: oinkSquircleShape(
+            14,
+            side: BorderSide(color: line, width: 1),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Icon(
-                Icons.swap_horiz,
-                size: 16,
-                color: theme.colorScheme.onSurfaceVariant,
+              Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.swap_horiz_rounded,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _shareDraftLabel(paths),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  OinkPressScale(
+                    enabled: !_preparing,
+                    child: TextButton(
+                      onPressed: !_preparing
+                          ? () => widget.onSharedDiscarded?.call()
+                          : null,
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.onSurfaceVariant,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: const Text('取消'),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  OinkPressScale(
+                    enabled: canSend,
+                    child: TextButton(
+                      onPressed:
+                          canSend ? () => unawaited(_sendShared()) : null,
+                      style: TextButton.styleFrom(
+                        backgroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
+                        disabledBackgroundColor:
+                            theme.colorScheme.onSurface.withValues(alpha: 0.12),
+                        disabledForegroundColor:
+                            theme.colorScheme.onSurface.withValues(alpha: 0.38),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: oinkSquircleShape(10),
+                      ),
+                      child: const Text('发送'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _shareDraftLabel(paths),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              if (onRetarget != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: OinkPressScale(
+                      enabled: !_preparing,
+                      child: OutlinedButton(
+                        key: const ValueKey<String>('share-draft-retarget'),
+                        // Gated on `!_preparing` (not `canSend`) so a share draft
+                        // pointed at a non-receivable peer can still be retargeted.
+                        onPressed: !_preparing ? onRetarget : null,
+                        style: OutlinedButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize:
+                              const Size(0, kShareDraftRetargetHeight),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          side: BorderSide(color: line),
+                          foregroundColor: theme.colorScheme.onSurfaceVariant,
+                          textStyle: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: kShareDraftRetargetFontSize,
+                          ),
+                        ),
+                        child: const Text('改发到…'),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              TextButton(
-                onPressed: canSend ? () => unawaited(_sendShared()) : null,
-                child: const Text('发送'),
-              ),
-              TextButton(
-                onPressed:
-                    canSend ? () => widget.onSharedDiscarded?.call() : null,
-                child: const Text('取消'),
-              ),
             ],
           ),
-          if (onRetarget != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8, bottom: 4),
-                child: OutlinedButton(
-                  key: const ValueKey<String>('share-draft-retarget'),
-                  // Same guard as 发送 / 取消: while a send is being prepared the
-                  // draft is already being read, so its target may not change.
-                  onPressed: canSend ? onRetarget : null,
-                  style: OutlinedButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(0, kShareDraftRetargetHeight),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    side: BorderSide(color: theme.colorScheme.outlineVariant),
-                    foregroundColor: theme.colorScheme.onSurfaceVariant,
-                    textStyle: theme.textTheme.labelSmall
-                        ?.copyWith(fontSize: kShareDraftRetargetFontSize),
-                  ),
-                  child: const Text('改发到…'),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -2222,6 +2489,94 @@ class _ConversationThreadState extends State<ConversationThread>
   String _shareTargetName() {
     final String alias = widget.peer.alias;
     return alias.isEmpty ? shortFingerprint(widget.peer.fingerprint) : alias;
+  }
+
+  /// The `剪贴板待发` row staged by desktop `Ctrl+V` when the OS clipboard holds
+  /// files or a screenshot image (Phase 3).
+  Widget _clipboardDraftRow(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final List<String> paths = _clipboardDraftPaths;
+    final bool canSend = widget.peer.canSend && !_preparing;
+    final String label = paths.length == 1
+        ? '剪贴板待发 · ${_baseNameOf(paths.first)}'
+        : '剪贴板待发 · ${paths.length} 个文件';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      child: DecoratedBox(
+        key: const ValueKey<String>('clipboard-draft-bar'),
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.primary.withValues(
+            alpha: isDark ? 0.16 : 0.08,
+          ),
+          shape: oinkSquircleShape(
+            14,
+            side: BorderSide(
+              color: theme.colorScheme.primary.withValues(alpha: 0.28),
+              width: 1,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                Icons.content_paste_go_rounded,
+                size: 16,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              OinkPressScale(
+                enabled: !_preparing,
+                child: TextButton(
+                  key: const ValueKey<String>('clipboard-draft-cancel'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.onSurfaceVariant,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: _preparing
+                      ? null
+                      : () => setState(
+                            () => _clipboardDraftPaths = const <String>[],
+                          ),
+                  child: const Text('取消'),
+                ),
+              ),
+              const SizedBox(width: 4),
+              OinkPressScale(
+                enabled: canSend,
+                child: FilledButton(
+                  key: const ValueKey<String>('clipboard-draft-send'),
+                  onPressed:
+                      canSend ? () => unawaited(_sendClipboardDraft()) : null,
+                  style: FilledButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: oinkSquircleShape(10),
+                  ),
+                  child: const Text('发送'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// Sends the staged share through the normal path, then clears the draft.
@@ -2292,54 +2647,83 @@ class _ConversationThreadState extends State<ConversationThread>
     required bool retrying,
   }) {
     final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color dangerFg = readableDanger(theme);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-      child: Row(
-        children: <Widget>[
-          // Same footprint either way (16 px), so the label does not jump
-          // sideways when the run starts.
-          SizedBox(
-            width: 16,
-            height: 16,
-            child: retrying
-                ? const Padding(
-                    padding: EdgeInsets.all(2),
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(
-                    Icons.error_outline,
-                    size: 16,
-                    color: theme.colorScheme.error,
-                  ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              retrying ? '正在重新发送…' : '$count 条没有发送成功',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: dangerAction.withValues(alpha: isDark ? 0.16 : 0.08),
+          shape: oinkSquircleShape(
+            14,
+            side: BorderSide(
+              color: dangerAction.withValues(alpha: isDark ? 0.30 : 0.22),
+              width: 1,
             ),
           ),
-          TextButton(
-            // `null` disables the button *and* the ink, which is what makes a
-            // second tap in the same frame a genuine no-op.
-            onPressed: retrying ? null : () => unawaited(_retryAll()),
-            child: const Text('全部重试'),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 2, 0),
+          child: Row(
+            children: <Widget>[
+              // Same footprint either way (16 px), so the label does not jump
+              // sideways when the run starts.
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: retrying
+                    ? Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(dangerFg),
+                        ),
+                      )
+                    : Icon(
+                        Icons.error_outline_rounded,
+                        size: 16,
+                        color: dangerFg,
+                      ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  retrying ? '正在重新发送…' : '$count 条没有发送成功',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              OinkPressScale(
+                enabled: !retrying,
+                child: TextButton(
+                  // `null` disables the button *and* the ink, which is what
+                  // makes a second tap in the same frame a genuine no-op.
+                  style: TextButton.styleFrom(
+                    foregroundColor: dangerFg,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: retrying ? null : () => unawaited(_retryAll()),
+                  child: const Text('全部重试'),
+                ),
+              ),
+              IconButton(
+                tooltip: '忽略',
+                icon: const Icon(Icons.close_rounded),
+                iconSize: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+                // No `VisualDensity.compact` on purpose: the density adjustment
+                // shrinks the box below Material's 48 dp floor, and a 320 dp
+                // phone is exactly where a 40 dp ✕ gets missed.
+                onPressed: retrying ? null : _dismissUnsent,
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: '忽略',
-            icon: const Icon(Icons.close),
-            iconSize: 20,
-            // No `VisualDensity.compact` on purpose: the density adjustment
-            // shrinks the box below Material's 48 dp floor, and a 320 dp phone
-            // is exactly where a 40 dp ✕ gets missed. The default 48×48 costs
-            // the label ~10 dp of width and nothing else (measured in
-            // `test/widget/retry_all_test.dart`, criterion 4).
-            onPressed: retrying ? null : _dismissUnsent,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -2393,32 +2777,48 @@ class _ConversationThreadState extends State<ConversationThread>
   Widget _selectionBar(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final int count = widget.controller.selectedCount;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        children: <Widget>[
-          TextButton(
-            key: const ValueKey<String>('selection-cancel'),
-            onPressed: widget.controller.cancelSelecting,
-            child: const Text('取消'),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                '已选 $count 条',
-                key: const ValueKey<String>('selection-count'),
-                style: theme.textTheme.titleSmall,
+    return ColoredBox(
+      color: cardSurface(theme),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          children: <Widget>[
+            OinkPressScale(
+              child: TextButton(
+                key: const ValueKey<String>('selection-cancel'),
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.onSurfaceVariant,
+                ),
+                onPressed: widget.controller.cancelSelecting,
+                child: const Text('取消'),
               ),
             ),
-          ),
-          TextButton(
-            key: const ValueKey<String>('selection-all'),
-            // Always enabled: 全选 with everything already picked is harmless, and a
-            // disabled 全选 on an empty thread reads as a broken button.
-            onPressed: widget.controller.selectAll,
-            child: const Text('全选'),
-          ),
-        ],
+            Expanded(
+              child: Center(
+                child: Text(
+                  '已选 $count 条',
+                  key: const ValueKey<String>('selection-count'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            OinkPressScale(
+              child: TextButton(
+                key: const ValueKey<String>('selection-all'),
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.primary,
+                ),
+                // Always enabled: 全选 with everything already picked is
+                // harmless, and a disabled 全选 on an empty thread reads as a
+                // broken button.
+                onPressed: widget.controller.selectAll,
+                child: const Text('全选'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2430,32 +2830,63 @@ class _ConversationThreadState extends State<ConversationThread>
   /// does not change height as the user picks and unpicks.
   Widget _selectionToolbar(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
     final bool enabled = widget.controller.selectedCount > 0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      child: Row(
-        children: <Widget>[
-          Expanded(
+    final Widget buttons = Row(
+      children: <Widget>[
+        Expanded(
+          child: OinkPressScale(
+            enabled: enabled,
             child: FilledButton.tonalIcon(
               key: const ValueKey<String>('selection-delete'),
               onPressed: enabled ? () => _deleteSelected(context) : null,
-              icon: const Icon(Icons.delete_outline, size: 20),
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
               label: const Text('删除'),
               style: FilledButton.styleFrom(
-                foregroundColor: theme.colorScheme.error,
+                backgroundColor:
+                    dangerAction.withValues(alpha: isDark ? 0.18 : 0.10),
+                foregroundColor: readableDanger(theme),
+                shape: oinkSquircleShape(12),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: OinkPressScale(
+            enabled: enabled,
             child: FilledButton.tonalIcon(
               key: const ValueKey<String>('selection-forward'),
               onPressed: enabled ? () => _forwardSelected(context) : null,
-              icon: const Icon(Icons.forward, size: 20),
+              icon: const Icon(Icons.shortcut_rounded, size: 18),
               label: const Text('转发'),
+              style: FilledButton.styleFrom(
+                backgroundColor: selectionFill(theme),
+                foregroundColor: theme.colorScheme.primary,
+                shape: oinkSquircleShape(12),
+              ),
             ),
           ),
-        ],
+        ),
+      ],
+    );
+    return ColoredBox(
+      color: cardSurface(theme),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            if (constraints.maxWidth > 480) {
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: buttons,
+                ),
+              );
+            }
+            return buttons;
+          },
+        ),
       ),
     );
   }
@@ -2641,6 +3072,9 @@ class _ConversationThreadState extends State<ConversationThread>
               ),
             ),
             child: Row(
+              crossAxisAlignment: context.deps.platform.isMobile
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.center,
               children: <Widget>[
                 _attachMenu(canSend: canSend),
                 if (context.deps.platform.supportsPickMedia)
@@ -2761,44 +3195,66 @@ class _ConversationThreadState extends State<ConversationThread>
       return KeyEventResult.ignored;
     }
     // 3. Enter is the send key now. `Ctrl/Cmd+Enter` lands here too, which is a
-    //    convenience rather than a promise.
-    if (event is KeyDownEvent && _canSubmit) {
-      unawaited(_sendText());
+    //    convenience rather than a promise. If the composer is empty and a
+    //    clipboard file draft is staged, Enter sends the staged files.
+    if (event is KeyDownEvent) {
+      if (_canSubmit) {
+        unawaited(_sendText());
+      } else if (_clipboardDraftPaths.isNotEmpty && widget.peer.canSend) {
+        unawaited(_sendClipboardDraft());
+      }
     }
     // Nothing to send (blank/whitespace) ⇒ swallow the key so it cannot insert
     // an empty line; the send above already cleared the field.
     return KeyEventResult.handled;
   }
 
-  /// The attachment button: a menu with 「发送文件」 and, where supported,
-  /// 「发送文件夹…」 (0.2.33).
+  /// The attachment button: a unified Oink menu with 「发送文件」 and, where
+  /// supported, 「发送文件夹…」 (0.2.33).
   Widget _attachMenu({required bool canSend}) {
     final bool enabled = canSend && !_preparing;
-    final bool supportsFolder = context.deps.platform.supportsSendFolder;
-    return MenuAnchor(
-      menuChildren: <Widget>[
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.insert_drive_file_outlined, size: 18),
-          onPressed: enabled ? () => unawaited(_send(FileKind.any)) : null,
-          child: const Text('发送文件'),
+    return Builder(
+      builder: (BuildContext buttonContext) => IconButton(
+        tooltip: '发送附件',
+        icon: const Icon(Icons.attach_file),
+        onPressed: enabled
+            ? () => unawaited(_openAttachMenu(buttonContext))
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _openAttachMenu(BuildContext buttonContext) async {
+    final PlatformPorts platform = context.deps.platform;
+    final bool supportsFolder = platform.supportsSendFolder;
+    final String? choice = await showFastMenu(
+      buttonContext,
+      position: fastMenuAboveAnchorOf(buttonContext),
+      preferAbove: true,
+      rowHeight: platform.isMobile ? kMinInteractiveDimension : 36,
+      items: <FastMenuItem>[
+        const FastMenuItem(
+          value: 'file',
+          label: '发送文件',
+          icon: Icons.insert_drive_file_outlined,
         ),
         if (supportsFolder)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.folder_outlined, size: 18),
-            onPressed: enabled ? () => unawaited(_sendFolder()) : null,
-            child: const Text('发送文件夹…'),
+          const FastMenuItem(
+            value: 'folder',
+            label: '发送文件夹…',
+            icon: Icons.folder_outlined,
           ),
       ],
-      builder: (BuildContext context, MenuController controller, Widget? child) {
-        return IconButton(
-          tooltip: '发送附件',
-          icon: const Icon(Icons.attach_file),
-          onPressed: enabled
-              ? () => controller.isOpen ? controller.close() : controller.open()
-              : null,
-        );
-      },
     );
+    if (choice == null || !mounted || _preparing) {
+      return;
+    }
+    switch (choice) {
+      case 'file':
+        unawaited(_send(FileKind.any));
+      case 'folder':
+        unawaited(_sendFolder());
+    }
   }
 
   /// The 「照片」 button (0.2.53) — open the system **gallery** picker and send
@@ -2958,43 +3414,128 @@ class _ConversationThreadState extends State<ConversationThread>
         '其中 ${selection.failedCopies} 个文件没能读取，已跳过',
     ];
     final String? name = selection.folderName;
+    final String peerLabel = _shareTargetName();
     final bool? confirmed = await showDialog<bool>(
       context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text(name == null ? '发送整个文件夹？' : '发送「$name」？'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              '将发送 ${selection.fileCount} 个文件，'
-              '共 ${_sizeText(selection.totalBytes)}',
-            ),
-            for (final String note in notes)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  note,
-                  style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(dialogContext)
-                            .colorScheme
-                            .onSurfaceVariant,
+      builder: (BuildContext dialogContext) {
+        final ThemeData theme = Theme.of(dialogContext);
+        final bool isDark = theme.brightness == Brightness.dark;
+        final Color line = dividerColor(theme);
+        return AlertDialog(
+          title: Text(
+            name == null ? '发送整个文件夹？' : '发送「$name」？',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: isDark ? 0.18 : 0.11,
+                          ),
+                          shape: oinkSquircleShape(10),
+                        ),
+                        child: SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: Icon(
+                            Icons.folder_rounded,
+                            size: 20,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
                       ),
-                ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              '将发送 ${selection.fileCount} 个文件，'
+                              '共 ${_sizeText(selection.totalBytes)}',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '发送给 $peerLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (notes.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 12),
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: theme.colorScheme.surfaceContainer,
+                        shape: oinkSquircleShape(
+                          12,
+                          side: BorderSide(color: line, width: 1),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            for (int i = 0; i < notes.length; i++)
+                              Padding(
+                                padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                                child: Text(
+                                  notes[i],
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
+            ),
+          ),
+          actions: <Widget>[
+            OinkPressScale(
+              child: TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('取消'),
+              ),
+            ),
+            OinkPressScale(
+              child: FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('发送'),
+              ),
+            ),
           ],
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('发送'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     return confirmed ?? false;
   }

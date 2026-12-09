@@ -42,37 +42,51 @@ import 'package:flutter/services.dart';
 import '../format.dart';
 import '../notices.dart';
 import '../theme.dart';
+import 'oink_widgets.dart';
 
 /// Identifies the sheet for tests (`find.byKey(kLocalInfoSheetKey)`).
 const Key kLocalInfoSheetKey = ValueKey<String>('local-info-sheet');
 
 /// One label/value line in the sheet.
 class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.value});
+  const _Field({
+    required this.label,
+    required this.value,
+    this.monospace = false,
+  });
 
   final String label;
   final String value;
+  final bool monospace;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final TextStyle? valueStyle = monospace
+        ? theme.textTheme.bodyMedium?.copyWith(
+            fontFamily: 'Consolas',
+            fontFamilyFallback: const <String>['monospace'],
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          )
+        : theme.textTheme.bodyMedium;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           SizedBox(
-            width: 88,
+            width: 82,
             child: Text(
               label,
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
+          const SizedBox(width: 8),
           Expanded(
             child: SelectableText(
               value,
-              style: theme.textTheme.bodyMedium,
+              style: valueStyle,
             ),
           ),
         ],
@@ -149,73 +163,122 @@ class _LocalInfoSheetState extends State<LocalInfoSheet> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final Color line = dividerColor(theme);
     final String? endpoint = _copyableEndpoint;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            // The drag handle: also the visual cue that this came up from below.
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(top: BorderSide(color: line, width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  // The drag handle: also the visual cue that this came up from below.
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurfaceVariant
+                            .withValues(alpha: 0.30),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    kLocalInfoTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: theme.colorScheme.surfaceContainer,
+                      shape: oinkSquircleShape(
+                        14,
+                        side: BorderSide(color: line, width: 1),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        _Field(label: '设备别名', value: widget.alias),
+                        Divider(height: 1, thickness: 1, color: line),
+                        _Field(
+                          label: '本机 IP',
+                          value: widget.address,
+                          monospace: true,
+                        ),
+                        Divider(height: 1, thickness: 1, color: line),
+                        _Field(
+                          label: '端口',
+                          value: '${widget.port}',
+                          monospace: true,
+                        ),
+                        Divider(height: 1, thickness: 1, color: line),
+                        _Field(
+                          label: '指纹',
+                          value: widget.fingerprint,
+                          monospace: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: <Widget>[
+                      OinkPressScale(
+                        enabled: endpoint != null,
+                        child: OutlinedButton(
+                          onPressed: endpoint == null ? null : _copyEndpoint,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 42),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: cardSurface(theme),
+                            foregroundColor: theme.colorScheme.onSurface,
+                            side: BorderSide(color: line, width: 1),
+                            shape: oinkSquircleShape(12),
+                          ),
+                          child: Text(_copied ? '已复制' : '复制地址'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OinkPressScale(
+                        child: FilledButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 42),
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: theme.colorScheme.primary,
+                            foregroundColor: theme.colorScheme.onPrimary,
+                            shape: oinkSquircleShape(12),
+                          ),
+                          child: const Text('完成'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            Text('本机信息', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _Field(label: '设备别名', value: widget.alias),
-            _Field(label: '本机 IP', value: widget.address),
-            _Field(label: '端口', value: '${widget.port}'),
-            _Field(label: '指纹', value: widget.fingerprint),
-            const SizedBox(height: 12),
-            // Bottom-right pair, 8 apart, 36 high, radius 10 (prototype).
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                OutlinedButton(
-                  onPressed: endpoint == null ? null : _copyEndpoint,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    // Secondary: white/card fill behind a 1px hairline.
-                    backgroundColor: cardSurface(theme),
-                    foregroundColor: theme.colorScheme.onSurface,
-                    side: BorderSide(color: dividerColor(theme), width: 1),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: Text(_copied ? '已复制' : '复制地址'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    // Primary: accent fill, white lettering.
-                    backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text('完成'),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -233,18 +296,16 @@ Future<void> showLocalInfoSheet(
   required int port,
   required String fingerprint,
 }) {
+  final ThemeData theme = Theme.of(context);
+  final bool isDark = theme.brightness == Brightness.dark;
   return showModalBottomSheet<void>(
     context: context,
-    // Derived from the measured composite (black @ ~14% over our #EEEFF4 page);
-    // see the file header — this is NOT a measured colour. (The framework's own
-    // default is black54 = ~54%, i.e. much darker than Flix's read — verified by
-    // temporarily reverting this line and measuring the barrier.)
-    barrierColor: const Color(0x24000000),
-    // Surface: left to the theme's default (M3 surface) — the same surface the
-    // rest of the app's sheets/dialogs use, so it follows light/dark for free.
-    // Rounded top corners: a TIER (= kRadiusCard), not a measurement. See header.
+    // Light mode keeps 0x24000000 (derived from the measured composite, pinned
+    // by `local_info_sheet_test.dart`); dark mode uses a richer scrim.
+    barrierColor: isDark ? const Color(0x66000000) : const Color(0x24000000),
+    backgroundColor: cardSurface(theme),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(kRadiusCard)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (BuildContext sheetContext) => LocalInfoSheet(
       key: kLocalInfoSheetKey,

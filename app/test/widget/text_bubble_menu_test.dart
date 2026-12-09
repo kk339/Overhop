@@ -29,6 +29,7 @@ import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/draft_store.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
+import 'package:lanlink_app/ui/widgets/fast_menu.dart';
 import 'package:lanlink_app/ui/widgets/file_tile.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
 
@@ -205,7 +206,7 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byType(AdaptiveTextSelectionToolbar),
+        of: find.byType(OinkMenuSurface),
         matching: find.text('复制'),
       ),
       findsOneWidget,
