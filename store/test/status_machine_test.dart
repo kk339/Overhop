@@ -9,8 +9,9 @@ const MessageStatus failed = MessageStatus.failed;
 const MessageStatus canceled = MessageStatus.canceled;
 const MessageStatus rejected = MessageStatus.rejected;
 
-/// The fourteen legal transitions of spec §5.5 (twelve + the two text edges
-/// `pending → done` / `pending → rejected`, docs/13 §7.3).
+/// The fifteen legal transitions of spec §5.5 (twelve + the two text edges
+/// `pending → done` / `pending → rejected`, docs/13 §7.3 + receiver-side cancel
+/// `transferring → rejected`).
 const List<(MessageStatus, MessageStatus)> legal =
     <(MessageStatus, MessageStatus)>[
   (pending, awaitingConfirm),
@@ -23,6 +24,7 @@ const List<(MessageStatus, MessageStatus)> legal =
   (awaitingConfirm, failed),
   (awaitingConfirm, canceled),
   (transferring, done),
+  (transferring, rejected),
   (transferring, failed),
   (transferring, canceled),
   (failed, pending),
@@ -32,8 +34,8 @@ const List<(MessageStatus, MessageStatus)> legal =
 const List<MessageStatus> terminal = <MessageStatus>[done, canceled, rejected];
 
 void main() {
-  test('the fourteen legal edges are accepted', () {
-    expect(legal.length, 14);
+  test('the fifteen legal edges are accepted', () {
+    expect(legal.length, 15);
     for (final edge in legal) {
       expect(canTransition(edge.$1, edge.$2), isTrue, reason: '$edge');
       expect(() => assertTransition(edge.$1, edge.$2), returnsNormally,
@@ -49,7 +51,6 @@ void main() {
       (awaitingConfirm, done),
       (transferring, pending),
       (transferring, awaitingConfirm),
-      (transferring, rejected),
       (done, pending),
       (done, failed),
       (canceled, pending),

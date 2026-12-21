@@ -9,7 +9,7 @@ library;
 import '../errors/store_errors.dart';
 import '../models/message_record.dart';
 
-/// The fourteen legal transitions.
+/// The fifteen legal transitions.
 const Set<(MessageStatus, MessageStatus)> _legalTransitions =
     <(MessageStatus, MessageStatus)>{
   (MessageStatus.pending, MessageStatus.awaitingConfirm),
@@ -27,6 +27,9 @@ const Set<(MessageStatus, MessageStatus)> _legalTransitions =
   (MessageStatus.awaitingConfirm, MessageStatus.failed),
   (MessageStatus.awaitingConfirm, MessageStatus.canceled),
   (MessageStatus.transferring, MessageStatus.done),
+  // The receiver can cancel an in-flight inbound session mid-transfer
+  // (HTTP 409 canceled_by_receiver), which settles the sender row as rejected.
+  (MessageStatus.transferring, MessageStatus.rejected),
   (MessageStatus.transferring, MessageStatus.failed),
   (MessageStatus.transferring, MessageStatus.canceled),
   (MessageStatus.failed, MessageStatus.pending),

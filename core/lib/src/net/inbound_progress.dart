@@ -35,7 +35,8 @@ class InboundTransferUpdate {
     required this.bytesPerSecond,
     this.folder,
     this.relativePath,
-  });
+    int? sessionBytesReceived,
+  }) : _sessionBytesReceived = sessionBytesReceived;
 
   /// Receiver-assigned `prepare` session identifier.
   final String sessionId;
@@ -83,8 +84,11 @@ class InboundTransferUpdate {
   /// Optional normalised relative path of the current file inside [folder].
   final String? relativePath;
 
+  final int? _sessionBytesReceived;
+
   /// Total bytes received across the entire session so far.
-  int get sessionBytesReceived => completedBytes + fileBytesReceived;
+  int get sessionBytesReceived =>
+      _sessionBytesReceived ?? (completedBytes + fileBytesReceived);
 }
 
 /// Called periodically while [PeerServer] is receiving an inbound upload.

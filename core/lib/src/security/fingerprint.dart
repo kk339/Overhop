@@ -60,6 +60,9 @@ String bytesToHex(List<int> bytes) {
 String sha256HexOfBytes(List<int> bytes) =>
     bytesToHex(sha256.convert(bytes).bytes);
 
+/// SHA-256 of the UTF-8 encoding of [input] as uppercase hex.
+String sha256HexOfString(String input) => sha256HexOfBytes(utf8.encode(input));
+
 /// Incremental SHA-256 that accepts data in chunks and yields uppercase hex.
 ///
 /// This is the single streaming primitive behind both file hashing paths — the

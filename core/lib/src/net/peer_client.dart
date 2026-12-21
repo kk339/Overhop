@@ -63,6 +63,8 @@ class PeerClient {
     // deliberately dials without an identity).
     _client = HttpClient(context: certificate?.toSecurityContext())
       ..connectionTimeout = const Duration(seconds: 10)
+      ..idleTimeout = const Duration(seconds: 15)
+      ..maxConnectionsPerHost = 4
       ..userAgent = 'lanlink/0.1'
       ..findProxy = _directProxy;
     if (scheme == ProtocolScheme.https) {
@@ -271,6 +273,10 @@ class PeerClient {
     void Function(int bytesSent)? onProgress,
   }) async {
     final length = await file.length();
+    if (offset < 0 || offset > length) {
+      throw RangeError.range(offset, 0, length, 'offset');
+    }
+    final int remaining = length - offset;
     final request = await _client.postUrl(_uri(kPathPut, <String, String>{
       'session': sessionId,
       'file': fileId,
@@ -278,13 +284,16 @@ class PeerClient {
       if (offset > 0) 'offset': '$offset',
     }));
     request.headers.contentType = ContentType.binary;
-    request.contentLength = length;
-    // `openRead` yields the file in chunks, so a large file never lands in
-    // memory as one buffer. Counting on the way through costs a comparison per
-    // chunk, so progress reporting cannot slow the link down.
-    var sent = 0;
-    var reportedAt = 0;
-    await request.addStream(file.openRead().map((List<int> chunk) {
+    request.contentLength = remaining;
+    // `openRead(offset)` yields the remaining bytes in chunks so large files
+    // never land in memory as one buffer. Counting on the way through costs a
+    // comparison per chunk, so progress reporting cannot slow the link down.
+    var sent = offset;
+    var reportedAt = offset;
+    if (offset > 0) {
+      onProgress?.call(offset);
+    }
+    await request.addStream(file.openRead(offset).map((List<int> chunk) {
       sent += chunk.length;
       final report = onProgress;
       if (report != null && sent - reportedAt >= kUploadProgressStepBytes) {
@@ -337,12 +346,8 @@ class PeerClient {
     await _readAll(response);
   }
 
-  /// `GET /api/lanlink/v1/resume?session=&file=` — returns the bytes the
+  /// `GET /api/lanlink/v1/resume?session=&file=` — returns the byte offset the
   /// receiver already holds for [fileId].
-  ///
-  /// **Reserved (docs/13 §3):** the V1 server answers `501 Not Implemented`, so
-  /// this throws a [PeerHttpException] today and is not called by the product
-  /// yet.
   Future<int> resume({
     required String sessionId,
     required String fileId,
