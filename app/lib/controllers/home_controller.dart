@@ -153,14 +153,33 @@ class HomeController extends ChangeNotifier {
     _error = status.phase == DiscoveryPhase.failed
         ? (status.errorMessage ?? '设备发现启动失败')
         : null;
+    final List<PeerDevice> merged = mergeDeviceCards(
+      online: _discovery.online,
+      conversations: _repo.conversations(),
+      devices: _repo.devices(),
+    );
     _cards = Data<List<PeerDevice>>(
-      mergeDeviceCards(
-        online: _discovery.online,
-        conversations: _repo.conversations(),
-        devices: _repo.devices(),
-      ),
+      <PeerDevice>[
+        for (final PeerDevice card in merged) _attachLastMessageKind(card),
+      ],
     );
     notifyListeners();
+  }
+
+  PeerDevice _attachLastMessageKind(PeerDevice card) {
+    final String? conversationId = card.conversationId;
+    if (conversationId == null || conversationId.isEmpty) {
+      return card;
+    }
+    try {
+      final List<ChatMessage> latest = _repo.history(conversationId, limit: 1);
+      if (latest.isEmpty) {
+        return card;
+      }
+      return card.copyWith(lastMessageKind: latest.last.kind);
+    } on Object {
+      return card;
+    }
   }
 
   /// P1-5: announce again immediately (and sweep the subnet if configured).

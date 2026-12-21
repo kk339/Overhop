@@ -46,14 +46,16 @@ import '../../controllers/recent_files_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
+import '../../domain/selectors.dart';
 import '../../domain/session_repository.dart';
+import '../../domain/transfer_service.dart';
 import '../format.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets/fast_menu.dart';
 import '../widgets/manual_peer_dialog.dart';
 import '../widgets/notice_banner.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import 'phone_tabs.dart';
 import 'shell_controller.dart';
 import 'shell_module.dart';
@@ -113,11 +115,17 @@ class _LiveTransferSummary {
     required this.peer,
     required this.progress,
     required this.activeFiles,
+    this.inbound = false,
+    this.inboundStage,
+    this.indeterminate = false,
   });
 
   final PeerDevice peer;
   final double progress;
   final int activeFiles;
+  final bool inbound;
+  final InboundTransferStage? inboundStage;
+  final bool indeterminate;
 }
 
 class _PhoneShellState extends State<PhoneShell>
@@ -126,6 +134,7 @@ class _PhoneShellState extends State<PhoneShell>
   final GlobalKey _listBodyKey = GlobalKey();
   final GlobalKey _detailPaneKey = GlobalKey();
   StreamSubscription<RepoEvent>? _repoSub;
+  StreamSubscription<List<InboundTransfer>>? _inboundSub;
   Timer? _livePoll;
   _LiveTransferSummary? _liveTransfer;
   bool _wasDetailVisible = false;
@@ -159,6 +168,10 @@ class _PhoneShellState extends State<PhoneShell>
     _repoSub ??= context.deps.repo.events.listen((RepoEvent _) {
       _refreshLiveTransfer();
     });
+    _inboundSub ??=
+        context.deps.transfer.inboundTransfers.listen((List<InboundTransfer> _) {
+      _refreshLiveTransfer();
+    });
     _refreshLiveTransfer();
   }
 
@@ -176,6 +189,7 @@ class _PhoneShellState extends State<PhoneShell>
   void dispose() {
     shell.removeListener(_onShellChanged);
     unawaited(_repoSub?.cancel());
+    unawaited(_inboundSub?.cancel());
     _livePoll?.cancel();
     _pushController.dispose();
     super.dispose();
@@ -217,7 +231,10 @@ class _PhoneShellState extends State<PhoneShell>
             _liveTransfer != null &&
             (next.peer.fingerprint != _liveTransfer!.peer.fingerprint ||
                 (next.progress - _liveTransfer!.progress).abs() >= 0.01 ||
-                next.activeFiles != _liveTransfer!.activeFiles));
+                next.activeFiles != _liveTransfer!.activeFiles ||
+                next.inbound != _liveTransfer!.inbound ||
+                next.inboundStage != _liveTransfer!.inboundStage ||
+                next.indeterminate != _liveTransfer!.indeterminate));
     if (changed) {
       setState(() => _liveTransfer = next);
     }
@@ -227,6 +244,38 @@ class _PhoneShellState extends State<PhoneShell>
     final SessionRepository repo = context.deps.repo;
     final List<PeerDevice> cards =
         home.cards.valueOrNull ?? const <PeerDevice>[];
+
+    final List<InboundTransfer> inboundList = context.deps.transfer.activeInbound;
+    if (inboundList.isNotEmpty) {
+      final InboundTransfer inbound = inboundList.first;
+      final String normFp = normalizeDeviceFingerprint(inbound.senderFingerprint);
+      PeerDevice? peer;
+      for (final PeerDevice card in cards) {
+        if (normalizeDeviceFingerprint(card.fingerprint) == normFp) {
+          peer = card;
+          break;
+        }
+      }
+      peer ??= repo.device(inbound.senderFingerprint);
+      peer ??= PeerDevice(
+        fingerprint: inbound.senderFingerprint,
+        alias: inbound.senderAlias.isNotEmpty
+            ? inbound.senderAlias
+            : shortFingerprint(inbound.senderFingerprint),
+        kind: DeviceKind.unknown,
+        isOnline: true,
+      );
+      final double? frac = inbound.fraction;
+      return _LiveTransferSummary(
+        peer: peer,
+        progress: frac ?? 0.0,
+        activeFiles: inbound.totalFiles > 0 ? inbound.totalFiles : 1,
+        inbound: true,
+        inboundStage: inbound.stage,
+        indeterminate: frac == null,
+      );
+    }
+
     for (final Conversation conv in repo.conversations()) {
       final List<ChatMessage> history;
       try {
@@ -297,19 +346,23 @@ class _PhoneShellState extends State<PhoneShell>
         final bool showDetail = _showDetail;
         return PopScope(
           // List page → let the system pop (exit the app); detail page → swallow
-          // the pop and step back exactly one layer (PRD §5 / A2-1..A2-3).
-          // `selectModule` never clears the flag, so every bottom-nav / segment
-          // switch calls `closeDetail()` first (see [_onTabSelected]).
+          // the pop and step back one layer (Device Detail → Timeline → List).
           canPop: !shell.detailVisible,
           onPopInvokedWithResult: (bool didPop, Object? result) {
             if (!didPop) {
-              shell.closeDetail();
+              if (shell.module == ShellModule.conversations &&
+                  shell.detailVisible &&
+                  shell.rightTab == RightTab.media) {
+                shell.setRightTab(RightTab.timeline);
+              } else {
+                shell.closeDetail();
+              }
             }
           },
           child: Scaffold(
             appBar: _appBar(context),
             body: _bodyWithLivePill(context, showDetail),
-            bottomNavigationBar: _bottomBar(context),
+            bottomNavigationBar: showDetail ? null : _bottomBar(context),
           ),
         );
       },
@@ -324,7 +377,8 @@ class _PhoneShellState extends State<PhoneShell>
     }
     final bool alreadyOnPeer = showDetail &&
         shell.module == ShellModule.conversations &&
-        shell.selectedFingerprint == live.peer.fingerprint;
+        normalizeDeviceFingerprint(shell.selectedFingerprint ?? '') ==
+            normalizeDeviceFingerprint(live.peer.fingerprint);
     if (alreadyOnPeer) {
       return transitioned;
     }
@@ -346,11 +400,23 @@ class _PhoneShellState extends State<PhoneShell>
     final String peerName = live.peer.alias.isNotEmpty
         ? live.peer.alias
         : shortFingerprint(live.peer.fingerprint);
+    final String pillLabel;
+    if (!live.inbound) {
+      pillLabel = '正在与 $peerName 传输';
+    } else if (live.inboundStage == InboundTransferStage.saving) {
+      pillLabel = '正在保存来自 $peerName 的文件';
+    } else if (live.inboundStage == InboundTransferStage.verifying) {
+      pillLabel = '正在校验来自 $peerName 的文件';
+    } else if (live.indeterminate) {
+      pillLabel = '正在接收来自 $peerName';
+    } else {
+      pillLabel = '正在接收来自 $peerName · $pct%';
+    }
     return ColoredBox(
       color: surfaceList(theme),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-        child: OinkPressScale(
+        child: OverhopPressScale(
           child: Material(
             color: Colors.transparent,
             child: InkWell(
@@ -358,13 +424,14 @@ class _PhoneShellState extends State<PhoneShell>
               onTap: () {
                 unawaited(HapticFeedback.selectionClick());
                 shell.selectModule(ShellModule.conversations);
+                shell.setRightTab(RightTab.timeline);
                 shell.selectPeer(live.peer);
               },
-              customBorder: oinkSquircleShape(14),
+              customBorder: overhopSquircleShape(14),
               child: Ink(
                 decoration: ShapeDecoration(
                   color: primary,
-                  shape: oinkSquircleShape(14),
+                  shape: overhopSquircleShape(14),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -377,7 +444,9 @@ class _PhoneShellState extends State<PhoneShell>
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
-                          value: live.progress.clamp(0.06, 1.0),
+                          value: live.indeterminate
+                              ? 0.35
+                              : live.progress.clamp(0.06, 1.0),
                           strokeWidth: 2.2,
                           color: onPrimary,
                           backgroundColor: onPrimary.withValues(alpha: 0.25),
@@ -386,7 +455,7 @@ class _PhoneShellState extends State<PhoneShell>
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '正在与 $peerName 传输',
+                          pillLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelMedium?.copyWith(
@@ -395,15 +464,17 @@ class _PhoneShellState extends State<PhoneShell>
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '$pct%',
-                        maxLines: 1,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: onPrimary,
-                          fontWeight: FontWeight.w600,
+                      if (!live.inbound) ...<Widget>[
+                        const SizedBox(width: 8),
+                        Text(
+                          '$pct%',
+                          maxLines: 1,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: onPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
+                      ],
                       const SizedBox(width: 2),
                       Icon(
                         Icons.chevron_right_rounded,
@@ -486,62 +557,42 @@ class _PhoneShellState extends State<PhoneShell>
   /// list, cut off by one rule.
   PreferredSizeWidget _appBar(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final bool isConversationDetail =
+        shell.module == ShellModule.conversations && shell.detailVisible;
+    final bool isDeviceDetail =
+        isConversationDetail && shell.rightTab == RightTab.media;
     return AppBar(
       elevation: 0,
       scrolledUnderElevation: 0,
       backgroundColor: surfaceList(theme),
       surfaceTintColor: Colors.transparent,
-      // The ← affordance is this bar's `leading`, shown only while a detail is
-      // open (`detailVisible && _hasDetail`) — the same condition the body uses,
-      // so the conversation and the file preview both get it.
-      //
-      // `automaticallyImplyLeading` stays false: a phone shell is the app's root,
-      // so there is nothing for the framework to pop — and with it true, a null
-      // `leading` would make the bar inject its own back button.
       automaticallyImplyLeading: false,
-      leading: (shell.detailVisible && PhoneShell._hasDetail(shell.module))
+      leading: isDeviceDetail
           ? IconButton(
-              tooltip: '返回列表',
+              tooltip: '返回会话',
               icon: const Icon(Icons.arrow_back),
-              onPressed: shell.closeDetail,
+              onPressed: () => shell.setRightTab(RightTab.timeline),
             )
-          : null,
+          : (shell.detailVisible && PhoneShell._hasDetail(shell.module))
+              ? IconButton(
+                  tooltip: '返回列表',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: shell.closeDetail,
+                )
+              : null,
       title: _barTitle(context),
-      // One hairline instead of a shadow — the same rule the middle and right
-      // pane headers close with on the desktop, so the phone is the same language.
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Container(height: 1, color: dividerColor(theme)),
       ),
       actions: <Widget>[
-        // 0.2.68 — the reference's brand row carries **two** trailing glyphs: the
-        // sync arrows and the ⋮. The sync one is not decoration here: it is
-        // `home.rescan()`, the same call the ⋮'s 「重新扫描」 row makes — a
-        // one-tap version of it, which is the only use this icon could honestly
-        // have (we have no scan-to-pair, docs/18 §3.4, so an icon that opened a
-        // pairing sheet would be a picture of a feature we do not have).
-        //
-        // Hidden on the detail page for the same reason the ⋮ is: while a
-        // conversation is open the bar belongs to *that* conversation, and
-        // re-scanning the network is a list-page act.
         if (shell.module == ShellModule.conversations && !shell.detailVisible)
           IconButton(
             tooltip: '重新扫描',
-            // `swap_vert_rounded`, the reference's two opposed arrows: hairline,
-            // 20 dp — one step under the ⋮'s 24 so the pair reads 图标 + 菜单
-            // rather than two equals.
             icon: const Icon(Icons.swap_vert_rounded, size: 20),
             onPressed: () => unawaited(home.rescan()),
           ),
-        // The conversations LIST's actions live in an overflow ⋮ (M5c §2/§3):
-        // the search reveal and the rescan. Hidden on the detail page, where the
-        // conversation header has its own ⋮ (归档 / 多选) — one ⋮ per page. The
-        // receive switch is NOT here any more — it moved to the always-visible
-        // bottom bar.
         if (shell.module == ShellModule.conversations && !shell.detailVisible)
-          // `showFastMenu` (not `PopupMenuButton`): the same menu the file
-          // bubble's long press opens — one look, one 160/100 ms animation, on
-          // both ends of the app (see `fast_menu.dart`).
           Builder(
             builder: (BuildContext buttonContext) => IconButton(
               tooltip: '更多',
@@ -549,105 +600,15 @@ class _PhoneShellState extends State<PhoneShell>
               onPressed: () => unawaited(_openPhoneMenu(buttonContext)),
             ),
           ),
-        // While a conversation is open the bar carries **that conversation's** ⋮
-        // — 归档会话 / 多选 — moved up from the header row that used to sit below
-        // this bar (docs/18 §2.4). The list page's ⋮ above is hidden while a
-        // detail is open, so there is still exactly one ⋮ per page.
-        //
-        // **0.2.72 — the 媒体与文件 icon is gone from this bar.** It pushed
-        // `DeviceProfilePage` as a route, duplicating what the detail pane's own
-        // 时间线 / 媒体与文件 segment now shows in place (`detail_pane.dart`,
-        // 「panes/device_profile.dart」). One conversation, one way in: the chips
-        // right under this bar.
-        if (shell.module == ShellModule.conversations && shell.detailVisible)
-          Builder(
-            builder: (BuildContext buttonContext) => IconButton(
-              tooltip: '更多',
-              icon: const Icon(Icons.more_vert),
-              onPressed: () =>
-                  unawaited(_openConversationActionMenu(buttonContext)),
-            ),
+        if (isConversationDetail && !isDeviceDetail)
+          IconButton(
+            key: const ValueKey<String>('phone-conversation-detail-button'),
+            tooltip: '会话详情与记录',
+            icon: const Icon(Icons.menu_rounded),
+            onPressed: () => shell.setRightTab(RightTab.media),
           ),
       ],
     );
-  }
-
-  /// Opens the conversation page's top-bar ⋮ and runs the chosen row.
-  ///
-  /// The two rows are the ones left after 0.2.72 removed 查看指纹 — the wording and
-  /// the order come straight from the `PopupMenuButton` this replaced, so the
-  /// phone's ⋮ and the file bubble's long press still open the identical menu.
-  ///
-  /// Row height follows the platform (`attachment_menu.dart`'s rule): 48 under a
-  /// finger, 36 under a mouse — a narrow *desktop* window is still a mouse.
-  Future<void> _openConversationActionMenu(BuildContext context) async {
-    final String? choice = await showFastMenu(
-      context,
-      position: fastMenuAnchorOf(context),
-      alignRight: true,
-      rowHeight: context.deps.platform.isMobile ? kMinInteractiveDimension : 36,
-      items: const <FastMenuItem>[
-        FastMenuItem(
-          value: 'archive',
-          label: '归档会话',
-          icon: Icons.archive_outlined,
-        ),
-        // 0.2.41 — 多选: the phone's way in (its bubbles have no
-        // right-click, and bumping a long press would fight text selection).
-        FastMenuItem(
-          value: 'multiSelect',
-          label: '多选',
-          icon: Icons.checklist_rounded,
-        ),
-      ],
-    );
-    if (choice == null || !context.mounted) {
-      return;
-    }
-    _onConversationAction(context, choice);
-  }
-
-  /// Runs a conversation-page overflow action.
-  ///
-  /// **0.2.72 — 查看指纹 is gone** (the desktop menu's twin, `detail_pane.dart`):
-  /// it showed a hex string next to a certificate pinning check that happens in
-  /// the core, automatically, and that nothing in the UI ever compared against.
-  ///
-  /// The rest are the same two actions the removed header offered. They are
-  /// written out **twice on purpose** — here and in `detail_pane.dart` (which now
-  /// serves only the wide / compact header): the alternative is editing the
-  /// desktop path, and "电脑版一个像素都不能变" forbids that. If a third caller
-  /// ever appears, extract a shared widget instead of copying a third time.
-  ///
-  /// **They are no longer identical in one respect (0.2.10):** archiving here
-  /// also closes the detail, because on a phone "detail visible with nothing
-  /// selected" is a dead end (see the note in the archive branch). The desktop
-  /// copy keeps the old behaviour on purpose — there `detailVisible` is ignored
-  /// and the right pane is supposed to fall back to its placeholder.
-  void _onConversationAction(BuildContext context, String item) {
-    if (item == 'multiSelect') {
-      // The state is per conversation; the shell only holds the handle (see
-      // `ShellController.conversationController`).
-      shell.conversationController?.startSelecting();
-      return;
-    }
-    // item == 'archive' (Q8: hidden from the home list).
-    final String? id = shell.selectedConversationId;
-    if (id != null) {
-      context.deps.repo.archiveConversation(id);
-      // Back to the LIST, not to the detail's placeholder (0.2.10).
-      //
-      // `clearSelection()` nulls the fingerprint and the conversation id but
-      // leaves `detailVisible` alone (see `ShellController.clearSelection`), so
-      // the phone stayed on the detail branch with nothing selected: the body
-      // showed `DetailPane`'s **desktop** placeholder ("左侧选一台设备开始" —
-      // "left" is wrong on a phone) and the bar fell back to the module label
-      // 「设备」. Closing the detail first is what makes "archive" mean "this
-      // conversation is gone from this list": the user lands on the list and the
-      // bar goes back to the brand.
-      shell.clearSelection();
-      shell.closeDetail();
-    }
   }
 
   /// Opens the conversations LIST's top-bar ⋮ — 筛选设备 / 重新扫描 /
@@ -748,11 +709,61 @@ class _PhoneShellState extends State<PhoneShell>
   /// asset existed; that stand-in is gone with the row.
   Widget _barTitle(BuildContext context) {
     if (shell.module == ShellModule.conversations) {
-      return shell.detailVisible
-          ? Text(_title(), maxLines: 1, overflow: TextOverflow.ellipsis)
-          : _brandTitle(context);
+      if (!shell.detailVisible) {
+        return _brandTitle(context);
+      }
+      if (shell.rightTab == RightTab.media) {
+        return const SizedBox.shrink();
+      }
+      return _conversationBarTitle(context);
     }
     return Text(_title(), maxLines: 1, overflow: TextOverflow.ellipsis);
+  }
+
+  /// Minimal single-line peer title + subtle online status dot for the mobile
+  /// conversation timeline bar.
+  Widget _conversationBarTitle(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final PeerDevice? peer = _selectedPeer();
+    final bool online = peer?.isOnline ?? false;
+    final Color dotColor =
+        online ? statusColor(MessageStatus.done) : theme.colorScheme.outline;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Flexible(
+          child: Text(
+            _title(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: 7),
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: dotColor,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ],
+    );
+  }
+
+  PeerDevice? _selectedPeer() {
+    final String? fingerprint = shell.selectedFingerprint;
+    if (fingerprint == null || fingerprint.isEmpty) {
+      return null;
+    }
+    final List<PeerDevice> cards =
+        home.cards.valueOrNull ?? const <PeerDevice>[];
+    for (final PeerDevice device in cards) {
+      if (device.fingerprint == fingerprint) {
+        return device;
+      }
+    }
+    return context.deps.repo.device(fingerprint);
   }
 
   /// The conversation list's bar title: mark + product name, `mainAxisSize.min`
@@ -922,7 +933,7 @@ class _PhoneShellState extends State<PhoneShell>
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: OinkSegmented<ShellModule>(
+          child: OverhopSegmented<ShellModule>(
             value: active,
             options: const <(ShellModule, String)>[
               (ShellModule.recentFiles, '最近文件'),
@@ -947,14 +958,14 @@ class _PhoneShellState extends State<PhoneShell>
   /// **0.2.66 (spec §2-C) — the Material `NavigationBar` is gone.** Its default
   /// M3 pill is the **secondary container** (`#E8DEF8`, a lilac) with a rounded
   /// capsule behind the selected icon: at 700 px that single strip read as
-  /// stock Android and defeated every other Oink surface. It is replaced by the
+  /// stock Android and defeated every other Overhop surface. It is replaced by the
   /// app's own bar:
   ///
   /// * height `60`, fill `cardSurface(theme)`, closed at the top by a 1 px
   ///   `dividerColor(theme)` hairline (no elevation, no shadow);
   /// * the selected destination is a `primary@11 %` squircle capsule with the
   ///   `primary` foreground — the same 11 % the cards and avatars already use;
-  /// * every destination keeps an `OinkPressScale` dip and its label in the
+  /// * every destination keeps an `OverhopPressScale` dip and its label in the
   ///   semantics tree (`Semantics.selected` + `label`), so an icon-only bar is
   ///   still readable by a screen reader.
   ///
@@ -968,7 +979,7 @@ class _PhoneShellState extends State<PhoneShell>
       // no text in the render tree to identify the slot with, and "the third
       // `Container` under the body" is not a thing a reader (or a test) should
       // have to count. The same reason `bubble-copy-text` carries its key.
-      key: const ValueKey<String>('oink-bottom-bar'),
+      key: const ValueKey<String>('overhop-bottom-bar'),
       decoration: BoxDecoration(
         color: cardSurface(theme),
         border: Border(top: BorderSide(color: dividerColor(theme), width: 1)),
@@ -997,7 +1008,7 @@ class _PhoneShellState extends State<PhoneShell>
     final ThemeData theme = Theme.of(context);
     final Color foreground =
         selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant;
-    return OinkPressScale(
+    return OverhopPressScale(
       child: Semantics(
         selected: selected,
         button: true,
@@ -1015,7 +1026,7 @@ class _PhoneShellState extends State<PhoneShell>
                 color: selected
                     ? theme.colorScheme.primary.withValues(alpha: 0.11)
                     : Colors.transparent,
-                shape: oinkSquircleShape(12),
+                shape: overhopSquircleShape(12),
               ),
               // `size: 19` — the spec's single icon weight, shared with the rail.
               child: Icon(tab.icon, size: 19, color: foreground),

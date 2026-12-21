@@ -13,6 +13,163 @@ library;
 
 import 'models.dart';
 
+/// Processing stage of an active inbound transfer session.
+enum InboundTransferStage {
+  /// Receiving raw bytes over the LAN connection.
+  receiving,
+
+  /// Flushing to disk and verifying declared size / SHA-256.
+  verifying,
+
+  /// Exporting the verified file into the user-visible store (e.g. Downloads).
+  saving,
+}
+
+/// Immutable snapshot of one active inbound transfer session.
+class InboundTransfer {
+  /// Creates an inbound transfer snapshot.
+  const InboundTransfer({
+    required this.sessionId,
+    required this.senderFingerprint,
+    required this.senderAlias,
+    required this.fileName,
+    this.mimeType,
+    required this.bytesReceived,
+    required this.totalBytes,
+    required this.completedFiles,
+    required this.totalFiles,
+    required this.stage,
+    required this.bytesPerSecond,
+    required this.startedAt,
+    required this.updatedAt,
+    this.folderName,
+  });
+
+  /// Receiver-assigned session identifier.
+  final String sessionId;
+
+  /// Sender's normalised certificate fingerprint.
+  final String senderFingerprint;
+
+  /// Sender's advertised display alias.
+  final String senderAlias;
+
+  /// Name of the file currently being received (or last verified in the batch).
+  final String fileName;
+
+  /// Optional MIME type of the current file.
+  final String? mimeType;
+
+  /// Cumulative bytes received across the session so far.
+  final int bytesReceived;
+
+  /// Total declared bytes across the session, or `-1` when unknown.
+  final int totalBytes;
+
+  /// Number of files in this session already verified.
+  final int completedFiles;
+
+  /// Total files expected in this session.
+  final int totalFiles;
+
+  /// Current receive-side processing stage.
+  final InboundTransferStage stage;
+
+  /// Smoothed receive throughput in bytes per second (`>= 0`).
+  final double bytesPerSecond;
+
+  /// UTC timestamp when this inbound session started.
+  final DateTime startedAt;
+
+  /// UTC timestamp of the latest progress update.
+  final DateTime updatedAt;
+
+  /// Optional folder name when receiving a folder batch.
+  final String? folderName;
+
+  /// Normalised progress in `[0.0, 1.0]`, or `null` when [totalBytes] `<= 0`.
+  double? get fraction => totalBytes > 0
+      ? (bytesReceived / totalBytes).clamp(0.0, 1.0).toDouble()
+      : null;
+
+  /// Whether this session carries multiple files or a folder.
+  bool get isBatch => totalFiles > 1 || folderName != null;
+
+  /// Returns a copy with the specified fields replaced.
+  InboundTransfer copyWith({
+    String? sessionId,
+    String? senderFingerprint,
+    String? senderAlias,
+    String? fileName,
+    String? mimeType,
+    int? bytesReceived,
+    int? totalBytes,
+    int? completedFiles,
+    int? totalFiles,
+    InboundTransferStage? stage,
+    double? bytesPerSecond,
+    DateTime? startedAt,
+    DateTime? updatedAt,
+    String? folderName,
+  }) =>
+      InboundTransfer(
+        sessionId: sessionId ?? this.sessionId,
+        senderFingerprint: senderFingerprint ?? this.senderFingerprint,
+        senderAlias: senderAlias ?? this.senderAlias,
+        fileName: fileName ?? this.fileName,
+        mimeType: mimeType ?? this.mimeType,
+        bytesReceived: bytesReceived ?? this.bytesReceived,
+        totalBytes: totalBytes ?? this.totalBytes,
+        completedFiles: completedFiles ?? this.completedFiles,
+        totalFiles: totalFiles ?? this.totalFiles,
+        stage: stage ?? this.stage,
+        bytesPerSecond: bytesPerSecond ?? this.bytesPerSecond,
+        startedAt: startedAt ?? this.startedAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        folderName: folderName ?? this.folderName,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is InboundTransfer &&
+      other.sessionId == sessionId &&
+      other.senderFingerprint == senderFingerprint &&
+      other.senderAlias == senderAlias &&
+      other.fileName == fileName &&
+      other.mimeType == mimeType &&
+      other.bytesReceived == bytesReceived &&
+      other.totalBytes == totalBytes &&
+      other.completedFiles == completedFiles &&
+      other.totalFiles == totalFiles &&
+      other.stage == stage &&
+      other.bytesPerSecond == bytesPerSecond &&
+      other.startedAt == startedAt &&
+      other.updatedAt == updatedAt &&
+      other.folderName == folderName;
+
+  @override
+  int get hashCode => Object.hash(
+        sessionId,
+        senderFingerprint,
+        senderAlias,
+        fileName,
+        mimeType,
+        bytesReceived,
+        totalBytes,
+        completedFiles,
+        totalFiles,
+        stage,
+        bytesPerSecond,
+        startedAt,
+        updatedAt,
+        folderName,
+      );
+
+  @override
+  String toString() => 'InboundTransfer($sessionId, $fileName, '
+      '$bytesReceived/$totalBytes, $completedFiles/$totalFiles, ${stage.name})';
+}
+
 /// The peer's response to `prepare-upload` (spec §3.2).
 class PreparedUpload {
   /// Creates a prepared upload.
@@ -227,6 +384,12 @@ abstract interface class TransferService {
   /// Fires once per verified file that finished landing on disk
   /// (`onUploadFinished` → `ReceivedTransfer`).
   Stream<ReceivedTransfer> get received;
+
+  /// Active, visible inbound transfer sessions right now (ephemeral in-memory).
+  List<InboundTransfer> get activeInbound;
+
+  /// Emits the updated list of active, visible inbound transfer sessions.
+  Stream<List<InboundTransfer>> get inboundTransfers;
 
   /// Fires once per accepted native text frame (docs/13 §7.3): the core
   /// server's `onTextReceived` callback, exposed as a stream.

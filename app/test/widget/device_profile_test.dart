@@ -21,9 +21,9 @@ PeerDevice _peer(String fingerprint,
       lastPort: 53317,
     );
 
-/// The 媒体与文件 **segment** — since 0.2.72 the wall's only door on either
-/// platform (the `Icons.tune` button that pushed it as a page is gone).
-Finder _entry() => find.text('媒体与文件');
+/// Mobile entry to the Device Detail & 4-Tab History page (`☰` in AppBar).
+Finder _entry() =>
+    find.byKey(const ValueKey<String>('phone-conversation-detail-button'));
 
 /// 媒体与文件 (docs/18 §3.1): the way in, the filters, the media wall — and,
 /// just as importantly, **what is deliberately not there**.
@@ -46,18 +46,18 @@ void main() {
   }
 
   testWidgets(
-      'entry: the 时间线 / 媒体与文件 segment is the way in — one door, no tune '
-      'icon beside it', (WidgetTester tester) async {
+      'entry: mobile conversation uses ☰ button instead of second-row segment '
+      'bar, with no tune icon', (WidgetTester tester) async {
     await openProfile(tester);
 
-    // 0.2.72: the wall is the pane's second segment. The old `Icons.tune`
-    // button (a pushed page) is gone, so this is the *only* way in.
     final Finder entry = _entry();
-    expect(entry, findsOneWidget, reason: 'the wall needs a way in (§3.1)');
+    expect(entry, findsOneWidget, reason: '☰ is the mobile detail entry');
     expect(find.byIcon(Icons.tune), findsNothing,
-        reason: 'the tune button was the second door, and it is gone');
-    expect(find.text('时间线'), findsOneWidget,
-        reason: 'the segments are 时间线 / 媒体与文件, not 消息 / 文件');
+        reason: 'the tune button is gone');
+    expect(find.text('时间线'), findsNothing,
+        reason: 'second-row segment bar is removed on mobile');
+    expect(find.text('媒体与文件'), findsNothing,
+        reason: 'second-row segment bar is removed on mobile');
 
     await tester.tap(entry);
     await tester.pumpAndSettle();
@@ -65,26 +65,28 @@ void main() {
   });
 
   testWidgets(
-      'wall: the three filters, and the media cards with 「文件名 / 大小 时间」 headers', (WidgetTester tester) async {
+      'wall: mobile Device Detail shows device alias header, 4 underline tabs, '
+      'and day-grouped gallery', (WidgetTester tester) async {
     await openProfile(tester);
     await tester.tap(_entry());
     await tester.pumpAndSettle();
 
-    // The bar still names the peer (the wall lives under it, not on a page of
-    // its own, so the name comes from the pane's own bar).
+    // AppBar title is minimal/empty; the large bold peer alias leads the body.
     expect(
       find.descendant(
           of: find.byType(AppBar), matching: find.text('Alice Laptop')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+          of: find.byType(DeviceMediaWall), matching: find.text('Alice Laptop')),
       findsOneWidget,
     );
 
-    // Filters: exactly the three we have. **No 文字** — we have no
-    // `FileKind.text`, and the wall's subject is files (§3.1, user-ruled).
-    for (final String label in <String>['图片', '视频', '文件']) {
+    // All four history tabs are present.
+    for (final String label in <String>['图片', '视频', '文件', '文字']) {
       expect(find.text(label), findsOneWidget, reason: '$label filter missing');
     }
-    expect(find.text('文字'), findsNothing,
-        reason: 'we have no text kind; the reference has four, we ship three');
 
     // High-density gallery groups images by day with an item count header
     // (`今天` / `昨天` / `yyyy-MM-dd` + `N 项`).

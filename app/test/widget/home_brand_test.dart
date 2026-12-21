@@ -146,10 +146,15 @@ void main() {
     expect(find.byType(ListPane), findsNothing,
         reason: 'a phone shows the detail INSTEAD of the list');
 
-    // The title is plain text: the peer's name.
-    final Widget? title = tester.widget<AppBar>(find.byType(AppBar)).title;
-    expect(title, isA<Text>(), reason: 'the detail title is plain text');
-    expect((title! as Text).data, 'Alice Laptop');
+    // The title carries the peer's name (with subtle online dot, no brand mark).
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Alice Laptop'),
+      ),
+      findsOneWidget,
+      reason: 'the detail bar carries the peer alias',
+    );
 
     // …and no mark, and no product name, anywhere in the bar.
     expect(barImages(), findsNothing,

@@ -89,7 +89,13 @@ Future<void> _openWall(WidgetTester tester, FakeBackend backend) async {
     settle: true,
     initialPeer: _peer('AAAA1111', alias: 'Alice Laptop'),
   );
-  await tester.tap(find.text(RightTab.media.label));
+  final Finder mobileDetailBtn =
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button'));
+  if (mobileDetailBtn.evaluate().isNotEmpty) {
+    await tester.tap(mobileDetailBtn);
+  } else {
+    await tester.tap(find.text(RightTab.media.label));
+  }
   await tester.pumpAndSettle();
   expect(find.byType(DeviceMediaWall), findsOneWidget);
 }

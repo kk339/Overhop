@@ -34,8 +34,9 @@
 library;
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
@@ -78,7 +79,7 @@ import '../widgets/fast_menu.dart';
 import '../widgets/loading_state.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/missing_files_note.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import '../widgets/open_local_path.dart';
 import 'folder_browse_page.dart';
 
@@ -287,6 +288,12 @@ class _ConversationThreadState extends State<ConversationThread>
   bool _sendingText = false;
 
   StreamSubscription<FilePickProgress>? _pickProgressSub;
+  StreamSubscription<List<InboundTransfer>>? _inboundSub;
+
+  /// Active inbound transfers from [widget.peer] rendered at the bottom of the
+  /// timeline as transient live receiving bubbles.
+  List<InboundTransfer> _inboundForPeer = const <InboundTransfer>[];
+  Set<String> _seenInboundSessionIds = <String>{};
 
   /// Drives the timeline; auto-scrolled to the newest message (M5c §1).
   final ScrollController _scroll = ScrollController();
@@ -491,6 +498,15 @@ class _ConversationThreadState extends State<ConversationThread>
   @override
   void didUpdateWidget(ConversationThread oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.peer.fingerprint != widget.peer.fingerprint) {
+      _seenInboundSessionIds = <String>{};
+      _inboundForPeer = _filterInboundForPeer(
+        context.deps.transfer.activeInbound,
+      );
+      _seenInboundSessionIds = <String>{
+        for (final InboundTransfer t in _inboundForPeer) t.sessionId,
+      };
+    }
     if (identical(oldWidget.controller, widget.controller)) {
       return;
     }
@@ -524,6 +540,7 @@ class _ConversationThreadState extends State<ConversationThread>
     widget.controller.removeListener(_onThreadChanged);
     _scroll.dispose();
     unawaited(_pickProgressSub?.cancel());
+    unawaited(_inboundSub?.cancel());
     _composerController
       ..removeListener(_onComposerChanged)
       ..dispose();
@@ -1009,6 +1026,15 @@ class _ConversationThreadState extends State<ConversationThread>
         });
       }
     });
+    if (_inboundSub == null) {
+      _inboundForPeer =
+          _filterInboundForPeer(context.deps.transfer.activeInbound);
+      _seenInboundSessionIds = <String>{
+        for (final InboundTransfer t in _inboundForPeer) t.sessionId,
+      };
+      _inboundSub = context.deps.transfer.inboundTransfers
+          .listen(_onInboundTransfersChanged);
+    }
     if (!_probed) {
       _probed = true;
       unawaited(_probeSources());
@@ -1202,13 +1228,13 @@ class _ConversationThreadState extends State<ConversationThread>
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: ClipPath(
-            clipper: ShapeBorderClipper(shape: oinkSquircleShape(20)),
+            clipper: ShapeBorderClipper(shape: overhopSquircleShape(20)),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
               child: DecoratedBox(
                 decoration: ShapeDecoration(
                   color: paneSurface(theme).withValues(alpha: 0.78),
-                  shape: oinkSquircleShape(
+                  shape: overhopSquircleShape(
                     20,
                     side: BorderSide(color: primary, width: 1.8),
                   ),
@@ -1216,7 +1242,7 @@ class _ConversationThreadState extends State<ConversationThread>
                 child: Center(
                   child: Material(
                     color: cardSurface(theme),
-                    shape: oinkSquircleShape(
+                    shape: overhopSquircleShape(
                       18,
                       side: BorderSide(color: dividerColor(theme), width: 1),
                     ),
@@ -1233,7 +1259,7 @@ class _ConversationThreadState extends State<ConversationThread>
                             height: 48,
                             decoration: ShapeDecoration(
                               color: primary.withValues(alpha: 0.12),
-                              shape: oinkSquircleShape(14),
+                              shape: overhopSquircleShape(14),
                             ),
                             child: Icon(
                               Icons.file_upload_outlined,
@@ -1332,10 +1358,17 @@ class _ConversationThreadState extends State<ConversationThread>
                 // 0.2.41: while selecting, the composer gives way to the batch
                 // toolbar — one bottom strip either way, so the timeline does not
                 // jump by a composer's height when the mode is entered.
-                if (selecting)
-                  _selectionToolbar(context)
-                else
-                  _composer(context),
+                // SafeArea clears the mobile gesture bar when the bottom nav is
+                // hidden; when the soft keyboard opens, Scaffold resizes the body
+                // and MediaQuery.padding.bottom drops to 0 (no double padding).
+                SafeArea(
+                  top: false,
+                  left: false,
+                  right: false,
+                  child: selecting
+                      ? _selectionToolbar(context)
+                      : _composer(context),
+                ),
               ],
             );
           },
@@ -1375,7 +1408,7 @@ class _ConversationThreadState extends State<ConversationThread>
     }
     final List<ChatMessage> messages =
         value.valueOrNull ?? const <ChatMessage>[];
-    if (messages.isEmpty) {
+    if (messages.isEmpty && _inboundForPeer.isEmpty) {
       return const EmptyState.messages();
     }
     final DateTime now = context.deps.clock.nowUtc();
@@ -1438,6 +1471,20 @@ class _ConversationThreadState extends State<ConversationThread>
               isLast: message.id == messages.last.id),
         ),
       );
+    }
+    for (final InboundTransfer inbound in _inboundForPeer) {
+      final String day = localDateKey(inbound.startedAt);
+      if (day != lastDay) {
+        children.add(
+          SelectionContainer.disabled(
+            child: _DateSeparator(
+              label: dateSeparatorText(now, inbound.startedAt),
+            ),
+          ),
+        );
+        lastDay = day;
+      }
+      children.add(_inboundBubble(context, inbound));
     }
     _timelineChildCount = children.length;
     _timelineAssembled = children.isNotEmpty;
@@ -1525,6 +1572,132 @@ class _ConversationThreadState extends State<ConversationThread>
   /// row it came from.
   DateTime _nowUtc(BuildContext context) =>
       (widget.clock ?? context.deps.clock).nowUtc();
+
+  List<InboundTransfer> _filterInboundForPeer(List<InboundTransfer> all) {
+    final String peerFp = normalizeDeviceFingerprint(widget.peer.fingerprint);
+    if (peerFp.isEmpty || all.isEmpty) {
+      return const <InboundTransfer>[];
+    }
+    return all
+        .where(
+          (InboundTransfer t) =>
+              normalizeDeviceFingerprint(t.senderFingerprint) == peerFp,
+        )
+        .toList(growable: false);
+  }
+
+  void _onInboundTransfersChanged(List<InboundTransfer> all) {
+    if (!mounted) {
+      return;
+    }
+    final List<InboundTransfer> next = _filterInboundForPeer(all);
+    final bool hasNewSession = next.any(
+      (InboundTransfer t) => !_seenInboundSessionIds.contains(t.sessionId),
+    );
+    _seenInboundSessionIds = <String>{
+      for (final InboundTransfer t in next) t.sessionId,
+    };
+    final bool nearBottom = !_scroll.hasClients ||
+        (_scroll.position.maxScrollExtent - _scroll.offset) <= 120;
+    setState(() => _inboundForPeer = next);
+    if (hasNewSession && nearBottom) {
+      _scheduleScrollToBottom(animate: true);
+    }
+  }
+
+  /// Renders a transient live receiving bubble for [inbound] without touching
+  /// disk availability probes, selection boxes, or message context menus.
+  Widget _inboundBubble(BuildContext context, InboundTransfer inbound) {
+    final String msgId = '__inbound_${inbound.sessionId}';
+    final String fileId = '__inbound_file_${inbound.sessionId}';
+    final bool isFolder =
+        inbound.folderName != null && inbound.folderName!.isNotEmpty;
+    final int totalFiles = inbound.totalFiles > 0 ? inbound.totalFiles : 1;
+    final int currentOrdinal =
+        (inbound.completedFiles + 1).clamp(1, totalFiles);
+    final String? detailOverride;
+    if (isFolder) {
+      detailOverride =
+          '文件夹「${inbound.folderName}」· 第 $currentOrdinal/$totalFiles 个';
+    } else if (totalFiles > 1) {
+      detailOverride = '第 $currentOrdinal/$totalFiles 个 · ${inbound.fileName}';
+    } else {
+      detailOverride = null;
+    }
+
+    final ChatMessage syntheticMessage = ChatMessage(
+      id: msgId,
+      conversationId: widget.controller.conversationId,
+      direction: MessageDirection.incoming,
+      kind: MessageKind.file,
+      createdAt: inbound.startedAt,
+      updatedAt: inbound.updatedAt,
+      status: MessageStatus.transferring,
+      folderName: isFolder ? inbound.folderName : null,
+      folderFiles: isFolder ? totalFiles : 0,
+    );
+    final FileAttachment syntheticFile = FileAttachment(
+      id: fileId,
+      messageId: msgId,
+      fileName: inbound.fileName,
+      size: inbound.totalBytes,
+      mime: inbound.mimeType,
+      localPath: null,
+    );
+    final TransferProgress syntheticProgress = TransferProgress(
+      fileId: fileId,
+      bytesDone: inbound.bytesReceived,
+      bytesTotal: inbound.totalBytes,
+    );
+    final FolderSummary? syntheticFolder = isFolder
+        ? FolderSummary(
+            name: inbound.folderName!,
+            done: inbound.completedFiles,
+            total: totalFiles,
+            bytes: inbound.totalBytes > 0
+                ? inbound.totalBytes
+                : inbound.bytesReceived,
+          )
+        : null;
+
+    return KeyedSubtree(
+      key: ValueKey<String>('inbound-${inbound.sessionId}'),
+      child: AnimatedSize(
+        duration: kMotionBase,
+        curve: kCurveOutExpo,
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: MessageBubble(
+            message: syntheticMessage,
+            files: <FileAttachment>[syntheticFile],
+            progress: syntheticProgress,
+            folder: syntheticFolder,
+            statusLabelOverride: inboundStageText(inbound.stage),
+            progressDetailOverride: detailOverride,
+            progressBytesPerSecond:
+                inbound.stage == InboundTransferStage.receiving
+                    ? inbound.bytesPerSecond
+                    : null,
+            progressIndeterminate: inbound.totalBytes <= 0,
+            isMobile: context.deps.platform.isMobile,
+            clock: widget.clock ?? context.deps.clock,
+            selectableText: false,
+            incomingAvatar: CircleAvatar(
+              radius: kMessageAvatar / 2,
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: Icon(
+                deviceKindIcon(widget.peer.kind),
+                size: kMessageAvatar * 0.55,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _bubble(BuildContext context, ChatMessage message,
       {required bool isLast}) {
@@ -1833,7 +2006,7 @@ class _ConversationThreadState extends State<ConversationThread>
         return DecoratedBox(
           decoration: ShapeDecoration(
             color: primary.withValues(alpha: 0.14 * intensity),
-            shape: oinkSquircleShape(18),
+            shape: overhopSquircleShape(18),
           ),
           child: content,
         );
@@ -1868,7 +2041,7 @@ class _ConversationThreadState extends State<ConversationThread>
         curve: kSpringSoft,
         decoration: ShapeDecoration(
           color: selected ? selectionFill(theme) : Colors.transparent,
-          shape: oinkSquircleShape(12),
+          shape: overhopSquircleShape(12),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -1991,8 +2164,8 @@ class _ConversationThreadState extends State<ConversationThread>
     SelectableRegionState state,
   ) {
     final ChatMessage? target = _findMessage(_selectionMessageId);
-    final double rowHeight =
-        context.deps.platform.isMobile ? kMinInteractiveDimension : 36;
+    final bool isMobile = context.deps.platform.isMobile;
+    final double rowHeight = isMobile ? kMinInteractiveDimension : 36;
 
     // ── no selection: the whole message is the subject ────────────────────
     if (_selectionText.isEmpty) {
@@ -2017,9 +2190,9 @@ class _ConversationThreadState extends State<ConversationThread>
         return const SizedBox.shrink();
       }
       final String body = target.textBody ?? '';
-      final List<OinkMenuRow> rows = <OinkMenuRow>[
+      final List<OverhopMenuRow> rows = <OverhopMenuRow>[
         if (body.isNotEmpty)
-          OinkMenuRow(
+          OverhopMenuRow(
             label: '复制文字',
             icon: Icons.content_copy_rounded,
             onTap: () {
@@ -2031,7 +2204,7 @@ class _ConversationThreadState extends State<ConversationThread>
           ),
         // 0.2.46 — **one gesture, one message, every device.**
         if (body.isNotEmpty)
-          OinkMenuRow(
+          OverhopMenuRow(
             label: '转发到…',
             icon: Icons.shortcut_rounded,
             onTap: () {
@@ -2040,7 +2213,7 @@ class _ConversationThreadState extends State<ConversationThread>
             },
           ),
         if (widget.controller.canDelete(target))
-          OinkMenuRow(
+          OverhopMenuRow(
             label: '删除消息',
             icon: Icons.delete_outline_rounded,
             destructive: true,
@@ -2050,7 +2223,7 @@ class _ConversationThreadState extends State<ConversationThread>
             },
           ),
         // 0.2.41 — the desktop's way into multi-select.
-        OinkMenuRow(
+        OverhopMenuRow(
           label: '多选',
           icon: Icons.checklist_rounded,
           onTap: () {
@@ -2060,19 +2233,49 @@ class _ConversationThreadState extends State<ConversationThread>
         ),
       ];
       return _buildTextContextMenuOverlay(
+        context: context,
         anchor: state.contextMenuAnchors.primaryAnchor,
         rowHeight: rowHeight,
         rows: rows,
       );
     }
 
-    // ── a selection exists: unified Oink menu with Flutter's actions + 删除消息 ──
-    final List<OinkMenuRow> rows = <OinkMenuRow>[
+    // ── a selection exists ────────────────────────────────────────────────
+    // Mobile: use Flutter's native adaptive horizontal selection toolbar so
+    // standard items + 「删除消息」 stay compact and third-party Android
+    // PROCESS_TEXT actions tuck cleanly into the overflow `⋮` menu.
+    if (isMobile) {
+      final List<ContextMenuButtonItem> source = state.contextMenuButtonItems;
+      final List<ContextMenuButtonItem> items = <ContextMenuButtonItem>[
+        for (final ContextMenuButtonItem item in source)
+          if (item.type != ContextMenuButtonType.custom) item,
+        if (target != null && widget.controller.canDelete(target))
+          ContextMenuButtonItem(
+            label: '删除消息',
+            onPressed: () {
+              ContextMenuController.removeAny();
+              _delete(target);
+            },
+          ),
+        for (final ContextMenuButtonItem item in source)
+          if (item.type == ContextMenuButtonType.custom) item,
+      ];
+      if (items.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: state.contextMenuAnchors,
+        buttonItems: items,
+      );
+    }
+
+    // Desktop: vertical Overhop menu with Flutter's actions + 删除消息.
+    final List<OverhopMenuRow> rows = <OverhopMenuRow>[
       for (final ContextMenuButtonItem item in state.contextMenuButtonItems)
         () {
           final String label =
               AdaptiveTextSelectionToolbar.getButtonLabel(context, item);
-          return OinkMenuRow(
+          return OverhopMenuRow(
             label: label,
             icon: _iconForSelectionItem(item, label),
             enabled: item.onPressed != null,
@@ -2085,7 +2288,7 @@ class _ConversationThreadState extends State<ConversationThread>
           );
         }(),
       if (target != null && widget.controller.canDelete(target))
-        OinkMenuRow(
+        OverhopMenuRow(
           label: '删除消息',
           icon: Icons.delete_outline_rounded,
           destructive: true,
@@ -2100,6 +2303,7 @@ class _ConversationThreadState extends State<ConversationThread>
       return const SizedBox.shrink();
     }
     return _buildTextContextMenuOverlay(
+      context: context,
       anchor: state.contextMenuAnchors.primaryAnchor,
       rowHeight: rowHeight,
       rows: rows,
@@ -2107,18 +2311,32 @@ class _ConversationThreadState extends State<ConversationThread>
   }
 
   Widget _buildTextContextMenuOverlay({
+    required BuildContext context,
     required Offset anchor,
     required double rowHeight,
-    required List<OinkMenuRow> rows,
-  }) =>
-      CustomSingleChildLayout(
-        delegate: OinkMenuPositionDelegate(anchor: anchor),
-        child: OinkMenuSurface(
-          key: const ValueKey<String>('oink-text-context-menu'),
-          rowHeight: rowHeight,
-          rows: rows,
-        ),
-      );
+    required List<OverhopMenuRow> rows,
+  }) {
+    final EdgeInsets overlaySafe = fastMenuSafePaddingOf(context);
+    final EdgeInsets localSafe =
+        mounted ? fastMenuSafePaddingOf(this.context) : EdgeInsets.zero;
+    final EdgeInsets safePadding = EdgeInsets.only(
+      left: math.max(overlaySafe.left, localSafe.left),
+      top: math.max(overlaySafe.top, localSafe.top),
+      right: math.max(overlaySafe.right, localSafe.right),
+      bottom: math.max(overlaySafe.bottom, localSafe.bottom),
+    );
+    return CustomSingleChildLayout(
+      delegate: OverhopMenuPositionDelegate(
+        anchor: anchor,
+        safePadding: safePadding,
+      ),
+      child: OverhopMenuSurface(
+        key: const ValueKey<String>('overhop-text-context-menu'),
+        rowHeight: rowHeight,
+        rows: rows,
+      ),
+    );
+  }
 
   IconData? _iconForSelectionItem(ContextMenuButtonItem item, String label) {
     switch (item.type) {
@@ -2294,7 +2512,7 @@ class _ConversationThreadState extends State<ConversationThread>
           child: DecoratedBox(
             decoration: ShapeDecoration(
               color: theme.colorScheme.surfaceContainer,
-              shape: oinkSquircleShape(
+              shape: overhopSquircleShape(
                 12,
                 side: BorderSide(color: dividerColor(theme), width: 1),
               ),
@@ -2359,7 +2577,7 @@ class _ConversationThreadState extends State<ConversationThread>
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: theme.colorScheme.surfaceContainer,
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             14,
             side: BorderSide(color: line, width: 1),
           ),
@@ -2389,7 +2607,7 @@ class _ConversationThreadState extends State<ConversationThread>
                       ),
                     ),
                   ),
-                  OinkPressScale(
+                  OverhopPressScale(
                     enabled: !_preparing,
                     child: TextButton(
                       onPressed: !_preparing
@@ -2405,7 +2623,7 @@ class _ConversationThreadState extends State<ConversationThread>
                     ),
                   ),
                   const SizedBox(width: 4),
-                  OinkPressScale(
+                  OverhopPressScale(
                     enabled: canSend,
                     child: TextButton(
                       onPressed:
@@ -2420,7 +2638,7 @@ class _ConversationThreadState extends State<ConversationThread>
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         minimumSize: const Size(0, 32),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        shape: oinkSquircleShape(10),
+                        shape: overhopSquircleShape(10),
                       ),
                       child: const Text('发送'),
                     ),
@@ -2432,7 +2650,7 @@ class _ConversationThreadState extends State<ConversationThread>
                   alignment: Alignment.centerRight,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: OinkPressScale(
+                    child: OverhopPressScale(
                       enabled: !_preparing,
                       child: OutlinedButton(
                         key: const ValueKey<String>('share-draft-retarget'),
@@ -2509,7 +2727,7 @@ class _ConversationThreadState extends State<ConversationThread>
           color: theme.colorScheme.primary.withValues(
             alpha: isDark ? 0.16 : 0.08,
           ),
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             14,
             side: BorderSide(
               color: theme.colorScheme.primary.withValues(alpha: 0.28),
@@ -2538,7 +2756,7 @@ class _ConversationThreadState extends State<ConversationThread>
                   ),
                 ),
               ),
-              OinkPressScale(
+              OverhopPressScale(
                 enabled: !_preparing,
                 child: TextButton(
                   key: const ValueKey<String>('clipboard-draft-cancel'),
@@ -2557,7 +2775,7 @@ class _ConversationThreadState extends State<ConversationThread>
                 ),
               ),
               const SizedBox(width: 4),
-              OinkPressScale(
+              OverhopPressScale(
                 enabled: canSend,
                 child: FilledButton(
                   key: const ValueKey<String>('clipboard-draft-send'),
@@ -2567,7 +2785,7 @@ class _ConversationThreadState extends State<ConversationThread>
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     minimumSize: const Size(0, 30),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: oinkSquircleShape(10),
+                    shape: overhopSquircleShape(10),
                   ),
                   child: const Text('发送'),
                 ),
@@ -2654,7 +2872,7 @@ class _ConversationThreadState extends State<ConversationThread>
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: dangerAction.withValues(alpha: isDark ? 0.16 : 0.08),
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             14,
             side: BorderSide(
               color: dangerAction.withValues(alpha: isDark ? 0.30 : 0.22),
@@ -2698,7 +2916,7 @@ class _ConversationThreadState extends State<ConversationThread>
                   ),
                 ),
               ),
-              OinkPressScale(
+              OverhopPressScale(
                 enabled: !retrying,
                 child: TextButton(
                   // `null` disables the button *and* the ink, which is what
@@ -2783,7 +3001,7 @@ class _ConversationThreadState extends State<ConversationThread>
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Row(
           children: <Widget>[
-            OinkPressScale(
+            OverhopPressScale(
               child: TextButton(
                 key: const ValueKey<String>('selection-cancel'),
                 style: TextButton.styleFrom(
@@ -2804,7 +3022,7 @@ class _ConversationThreadState extends State<ConversationThread>
                 ),
               ),
             ),
-            OinkPressScale(
+            OverhopPressScale(
               child: TextButton(
                 key: const ValueKey<String>('selection-all'),
                 style: TextButton.styleFrom(
@@ -2835,7 +3053,7 @@ class _ConversationThreadState extends State<ConversationThread>
     final Widget buttons = Row(
       children: <Widget>[
         Expanded(
-          child: OinkPressScale(
+          child: OverhopPressScale(
             enabled: enabled,
             child: FilledButton.tonalIcon(
               key: const ValueKey<String>('selection-delete'),
@@ -2846,14 +3064,14 @@ class _ConversationThreadState extends State<ConversationThread>
                 backgroundColor:
                     dangerAction.withValues(alpha: isDark ? 0.18 : 0.10),
                 foregroundColor: readableDanger(theme),
-                shape: oinkSquircleShape(12),
+                shape: overhopSquircleShape(12),
               ),
             ),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: OinkPressScale(
+          child: OverhopPressScale(
             enabled: enabled,
             child: FilledButton.tonalIcon(
               key: const ValueKey<String>('selection-forward'),
@@ -2863,7 +3081,7 @@ class _ConversationThreadState extends State<ConversationThread>
               style: FilledButton.styleFrom(
                 backgroundColor: selectionFill(theme),
                 foregroundColor: theme.colorScheme.primary,
-                shape: oinkSquircleShape(12),
+                shape: overhopSquircleShape(12),
               ),
             ),
           ),
@@ -3066,7 +3284,7 @@ class _ConversationThreadState extends State<ConversationThread>
             padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
             decoration: ShapeDecoration(
               color: theme.colorScheme.surfaceContainer,
-              shape: oinkSquircleShape(
+              shape: overhopSquircleShape(
                 20,
                 side: BorderSide(color: dividerColor(theme), width: 1),
               ),
@@ -3114,7 +3332,7 @@ class _ConversationThreadState extends State<ConversationThread>
                         horizontal: 14,
                         vertical: 0,
                       ),
-                      shape: oinkSquircleShape(14),
+                      shape: overhopSquircleShape(14),
                     ),
                     child: const Text('发送'),
                   ),
@@ -3209,7 +3427,7 @@ class _ConversationThreadState extends State<ConversationThread>
     return KeyEventResult.handled;
   }
 
-  /// The attachment button: a unified Oink menu with 「发送文件」 and, where
+  /// The attachment button: a unified Overhop menu with 「发送文件」 and, where
   /// supported, 「发送文件夹…」 (0.2.33).
   Widget _attachMenu({required bool canSend}) {
     final bool enabled = canSend && !_preparing;
@@ -3442,7 +3660,7 @@ class _ConversationThreadState extends State<ConversationThread>
                           color: theme.colorScheme.primary.withValues(
                             alpha: isDark ? 0.18 : 0.11,
                           ),
-                          shape: oinkSquircleShape(10),
+                          shape: overhopSquircleShape(10),
                         ),
                         child: SizedBox(
                           width: 36,
@@ -3487,7 +3705,7 @@ class _ConversationThreadState extends State<ConversationThread>
                     DecoratedBox(
                       decoration: ShapeDecoration(
                         color: theme.colorScheme.surfaceContainer,
-                        shape: oinkSquircleShape(
+                        shape: overhopSquircleShape(
                           12,
                           side: BorderSide(color: line, width: 1),
                         ),
@@ -3521,13 +3739,13 @@ class _ConversationThreadState extends State<ConversationThread>
             ),
           ),
           actions: <Widget>[
-            OinkPressScale(
+            OverhopPressScale(
               child: TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
                 child: const Text('取消'),
               ),
             ),
-            OinkPressScale(
+            OverhopPressScale(
               child: FilledButton(
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 child: const Text('发送'),

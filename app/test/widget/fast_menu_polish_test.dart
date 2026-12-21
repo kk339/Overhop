@@ -1,4 +1,4 @@
-/// Unified Oink Context & Popup Menu Redesign (P5-1) verification tests.
+/// Unified Overhop Context & Popup Menu Redesign (P5-1) verification tests.
 library;
 
 import 'dart:async';
@@ -68,8 +68,8 @@ void main() {
     await tester.tap(find.text('open-menu'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(OinkMenuSurface), findsOneWidget);
-    final Size surfaceSize = tester.getSize(find.byType(OinkMenuSurface));
+    expect(find.byType(OverhopMenuSurface), findsOneWidget);
+    final Size surfaceSize = tester.getSize(find.byType(OverhopMenuSurface));
     expect(surfaceSize.width, lessThan(200),
         reason: 'desktop attachment menu width was ${surfaceSize.width}');
 
@@ -100,16 +100,16 @@ void main() {
     expect(deleteIcon.color, dangerAction);
   });
 
-  testWidgets('OinkMenuSurface never draws a divider before index 0',
+  testWidgets('OverhopMenuSurface never draws a divider before index 0',
       (WidgetTester tester) async {
     await pumpApp(
       tester,
       const Scaffold(
         body: Center(
-          child: OinkMenuSurface(
+          child: OverhopMenuSurface(
             rowHeight: 36,
-            rows: <OinkMenuRow>[
-              OinkMenuRow(
+            rows: <OverhopMenuRow>[
+              OverhopMenuRow(
                 label: '删除',
                 icon: Icons.delete_outline_rounded,
                 destructive: true,
@@ -123,7 +123,7 @@ void main() {
 
     final Column column = tester.widget<Column>(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.byType(Column),
       ),
     );
@@ -154,8 +154,8 @@ void main() {
     await tester.tap(middleMore);
     await tester.pumpAndSettle();
 
-    expect(find.byType(OinkMenuSurface), findsOneWidget);
-    final Rect menuRect = tester.getRect(find.byType(OinkMenuSurface));
+    expect(find.byType(OverhopMenuSurface), findsOneWidget);
+    final Rect menuRect = tester.getRect(find.byType(OverhopMenuSurface));
 
     // Menu right edge should hug the button (not spill past button's right box).
     expect(
@@ -170,14 +170,14 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.byIcon(Icons.refresh_rounded),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.byIcon(Icons.add_link_rounded),
       ),
       findsOneWidget,
@@ -185,7 +185,7 @@ void main() {
   });
 
   testWidgets(
-      'composer 📎 opens OinkMenuSurface above the button (no raw MenuAnchor)',
+      'composer 📎 opens OverhopMenuSurface above the button (no raw MenuAnchor)',
       (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(1400, 1000));
     final FakeBackend backend = FakeBackend();
@@ -227,8 +227,8 @@ void main() {
     await tester.tap(attachBtn);
     await tester.pumpAndSettle();
 
-    expect(find.byType(OinkMenuSurface), findsOneWidget);
-    final Rect menuRect = tester.getRect(find.byType(OinkMenuSurface));
+    expect(find.byType(OverhopMenuSurface), findsOneWidget);
+    final Rect menuRect = tester.getRect(find.byType(OverhopMenuSurface));
     expect(
       menuRect.bottom,
       lessThanOrEqualTo(btnRect.top + 8),
@@ -241,7 +241,7 @@ void main() {
   });
 
   testWidgets(
-      'text bubble right-click renders OinkMenuSurface with 删除消息 in dangerAction',
+      'text bubble right-click renders OverhopMenuSurface with 删除消息 in dangerAction',
       (WidgetTester tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
@@ -296,9 +296,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final Finder menu =
-          find.byKey(const ValueKey<String>('oink-text-context-menu'));
+          find.byKey(const ValueKey<String>('overhop-text-context-menu'));
       expect(menu, findsOneWidget);
-      expect(find.byType(OinkMenuSurface), findsOneWidget);
+      expect(find.byType(OverhopMenuSurface), findsOneWidget);
 
       final Text deleteText = tester.widget<Text>(
         find.descendant(of: menu, matching: find.text('删除消息')),
@@ -315,5 +315,89 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  testWidgets(
+      'showFastMenu with 20 rows on 390x700 phone viewport respects safeArea '
+      'padding, has zero overflow, and scrolls cleanly',
+      (WidgetTester tester) async {
+    useSurfaceSize(tester, const Size(390, 700));
+    final FakeBackend backend = FakeBackend();
+    addTearDown(backend.dispose);
+    backend.platform.setMobile(true);
+
+    String? picked;
+    final List<FastMenuItem> items = <FastMenuItem>[
+      for (int i = 0; i < 20; i++)
+        FastMenuItem(
+          value: 'item-$i',
+          label: '菜单项 #$i',
+          icon: Icons.label_outline_rounded,
+          dividerBefore: i == 10,
+        ),
+    ];
+
+    await pumpApp(
+      tester,
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(390, 700),
+          padding: EdgeInsets.only(top: 44, bottom: 34),
+        ),
+        child: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showFastMenu(
+                    context,
+                    position: const Offset(195, 350),
+                    items: items,
+                    rowHeight: kMinInteractiveDimension,
+                  );
+                },
+                child: const Text('open-tall-menu'),
+              ),
+            ),
+          ),
+        ),
+      ),
+      backend: backend,
+    );
+
+    await tester.tap(find.text('open-tall-menu'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull,
+        reason: 'tall menu inside bounded safe area must never overflow');
+    expect(find.byType(OverhopMenuSurface), findsOneWidget);
+
+    final Rect menuRect = tester.getRect(find.byType(OverhopMenuSurface));
+    expect(menuRect.top, greaterThanOrEqualTo(44 + 8),
+        reason: 'menu top (${menuRect.top}) must stay below status bar + 8 px');
+    expect(menuRect.bottom, lessThanOrEqualTo(700 - 34 - 8),
+        reason:
+            'menu bottom (${menuRect.bottom}) must stay above home indicator + 8 px');
+
+    final Finder scrollView = find.descendant(
+      of: find.byType(OverhopMenuSurface),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(scrollView, findsOneWidget);
+
+    // Scroll to the bottom and tap the 20th row.
+    await tester.drag(scrollView, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final Finder lastRow =
+        find.byKey(const ValueKey<String>('fast-menu-item-19'));
+    await tester.ensureVisible(lastRow);
+    await tester.pumpAndSettle();
+    await tester.tap(lastRow);
+    await tester.pumpAndSettle();
+
+    expect(picked, 'item-19');
+    expect(tester.takeException(), isNull);
   });
 }

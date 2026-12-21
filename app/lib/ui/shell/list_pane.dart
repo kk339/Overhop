@@ -36,10 +36,12 @@ import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
 import '../../domain/peer_discovery.dart';
 import '../../domain/platform_ports.dart';
+import '../../domain/selectors.dart';
 import '../../domain/session_repository.dart';
 import '../../domain/text_limits.dart';
+import '../../domain/transfer_service.dart';
 import '../widgets/local_info_sheet.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import '../format.dart';
 import '../notices.dart';
 import '../panes/archived_list.dart';
@@ -370,6 +372,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
     with WidgetsBindingObserver {
   final FocusNode _searchFocusNode = FocusNode();
   StreamSubscription<RepoEvent>? _repoSub;
+  StreamSubscription<List<InboundTransfer>>? _inboundSub;
   Timer? _progressPoll;
   String? _clipboardText;
   String? _dismissedClipboardText;
@@ -384,6 +387,12 @@ class _ConversationsBodyState extends State<_ConversationsBody>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _inboundSub ??=
+        context.deps.transfer.inboundTransfers.listen((List<InboundTransfer> _) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
     if (widget.carded && context.deps.platform.isMobile) {
       if (!_probedClipboard) {
         _probedClipboard = true;
@@ -422,6 +431,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_repoSub?.cancel());
+    unawaited(_inboundSub?.cancel());
     _progressPoll?.cancel();
     _searchFocusNode.dispose();
     super.dispose();
@@ -595,7 +605,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
         key: const ValueKey<String>('mobile-clipboard-quick-send'),
         decoration: ShapeDecoration(
           color: primary.withValues(alpha: isDark ? 0.16 : 0.08),
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             14,
             side: BorderSide(
               color: primary.withValues(alpha: isDark ? 0.30 : 0.22),
@@ -636,7 +646,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
                 ),
               ),
               const SizedBox(width: 6),
-              OinkPressScale(
+              OverhopPressScale(
                 child: FilledButton(
                   key: const ValueKey<String>('mobile-clipboard-send-btn'),
                   onPressed: () => unawaited(_quickSendClipboard(target, text)),
@@ -644,7 +654,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     minimumSize: const Size(0, 32),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: oinkSquircleShape(10),
+                    shape: overhopSquircleShape(10),
                     textStyle: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -691,8 +701,8 @@ class _ConversationsBodyState extends State<_ConversationsBody>
   /// hint.** It used to inherit the theme's filled field (a 16-radius box in
   /// `kSearchFill` with no outline), which at this width read as a slab. The
   /// shape is drawn by the `DecoratedBox` rather than by `InputDecoration`:
-  /// `InputBorder` has no continuous-curvature variant, so the Oink squircle can
-  /// only come from [oinkSquircleShape] on the container. The field inside it is
+  /// `InputBorder` has no continuous-curvature variant, so the Overhop squircle can
+  /// only come from [overhopSquircleShape] on the container. The field inside it is
   /// borderless and `filled: false` so the two cannot double up.
   Widget _searchField(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -708,7 +718,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: theme.colorScheme.surfaceContainer,
-            shape: oinkSquircleShape(
+            shape: overhopSquircleShape(
               12,
               side: BorderSide(color: dividerColor(theme), width: 1),
             ),
@@ -802,6 +812,8 @@ class _ConversationsBodyState extends State<_ConversationsBody>
             device: visible[index],
             selected: widget.controller.selectedFingerprint ==
                 visible[index].fingerprint,
+            transferProgress: _transferProgressFor(context, visible[index]),
+            isReceiving: _isReceivingFor(context, visible[index]),
             onTap: () => widget.controller.selectPeer(visible[index]),
             carded: true,
           ),
@@ -841,6 +853,8 @@ class _ConversationsBodyState extends State<_ConversationsBody>
           DeviceRow(
             device: device,
             selected: widget.controller.selectedFingerprint == device.fingerprint,
+            transferProgress: _transferProgressFor(context, device),
+            isReceiving: _isReceivingFor(context, device),
             onTap: () => widget.controller.selectPeer(device),
             carded: true,
           ),
@@ -919,6 +933,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
                     carded: true,
                     tile: true,
                     transferProgress: _transferProgressFor(context, left),
+                    isReceiving: _isReceivingFor(context, left),
                     onTap: () => widget.controller.selectPeer(left),
                     onQuickSend: () =>
                         unawaited(_openQuickSendSheet(context, left)),
@@ -935,6 +950,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
                           tile: true,
                           transferProgress:
                               _transferProgressFor(context, right),
+                          isReceiving: _isReceivingFor(context, right),
                           onTap: () => widget.controller.selectPeer(right),
                           onQuickSend: () =>
                               unawaited(_openQuickSendSheet(context, right)),
@@ -958,6 +974,8 @@ class _ConversationsBodyState extends State<_ConversationsBody>
           DeviceRow(
             device: device,
             selected: widget.controller.selectedFingerprint == device.fingerprint,
+            transferProgress: _transferProgressFor(context, device),
+            isReceiving: _isReceivingFor(context, device),
             onTap: () => widget.controller.selectPeer(device),
             carded: true,
           ),
@@ -970,7 +988,43 @@ class _ConversationsBodyState extends State<_ConversationsBody>
     );
   }
 
+  bool _isReceivingFor(BuildContext context, PeerDevice device) {
+    final String peerFp = normalizeDeviceFingerprint(device.fingerprint);
+    if (peerFp.isEmpty) {
+      return false;
+    }
+    return context.deps.transfer.activeInbound.any(
+      (InboundTransfer t) =>
+          normalizeDeviceFingerprint(t.senderFingerprint) == peerFp,
+    );
+  }
+
   double? _transferProgressFor(BuildContext context, PeerDevice device) {
+    final String peerFp = normalizeDeviceFingerprint(device.fingerprint);
+    if (peerFp.isNotEmpty) {
+      int inboundDone = 0;
+      int inboundTotal = 0;
+      bool hasInbound = false;
+      bool unknownTotal = false;
+      for (final InboundTransfer t in context.deps.transfer.activeInbound) {
+        if (normalizeDeviceFingerprint(t.senderFingerprint) != peerFp) {
+          continue;
+        }
+        hasInbound = true;
+        inboundDone += t.bytesReceived;
+        if (t.totalBytes > 0) {
+          inboundTotal += t.totalBytes;
+        } else {
+          unknownTotal = true;
+        }
+      }
+      if (hasInbound) {
+        if (unknownTotal || inboundTotal <= 0) {
+          return 0.0;
+        }
+        return (inboundDone / inboundTotal).clamp(0.0, 1.0);
+      }
+    }
     final String? convId = device.conversationId;
     if (convId == null) {
       return null;
@@ -1063,7 +1117,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
                     ),
                     title: const Text('照片或视频'),
                     subtitle: const Text('从系统相册选取'),
-                    shape: oinkSquircleShape(14),
+                    shape: overhopSquircleShape(14),
                     onTap: () => Navigator.of(sheetContext).pop('media'),
                   ),
                 ListTile(
@@ -1074,7 +1128,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
                   ),
                   title: const Text('发送文件'),
                   subtitle: const Text('文档、安装包或任意文件'),
-                  shape: oinkSquircleShape(14),
+                  shape: overhopSquircleShape(14),
                   onTap: () => Navigator.of(sheetContext).pop('file'),
                 ),
               ],
@@ -1114,10 +1168,14 @@ class _ConversationsBodyState extends State<_ConversationsBody>
   Widget _desktopDeviceRow(BuildContext context, PeerDevice device) {
     final bool selected =
         widget.controller.selectedFingerprint == device.fingerprint;
+    final double? progress = _transferProgressFor(context, device);
+    final bool receiving = _isReceivingFor(context, device);
     if (context.deps.platform.isMobile) {
       return DeviceRow(
         device: device,
         selected: selected,
+        transferProgress: progress,
+        isReceiving: receiving,
         onTap: () => widget.controller.selectPeer(device),
         onSecondaryTapDown: (TapDownDetails details) => unawaited(
           _openDeviceMenu(context, device, details.globalPosition),
@@ -1127,6 +1185,8 @@ class _ConversationsBodyState extends State<_ConversationsBody>
     return _DeviceRowDropTarget(
       device: device,
       selected: selected,
+      transferProgress: progress,
+      isReceiving: receiving,
       onTap: () => widget.controller.selectPeer(device),
       onSecondaryTapDown: (TapDownDetails details) => unawaited(
         _openDeviceMenu(context, device, details.globalPosition),
@@ -1369,10 +1429,14 @@ class _DeviceRowDropTarget extends StatefulWidget {
     required this.onTap,
     required this.onSecondaryTapDown,
     required this.onDropFiles,
+    this.transferProgress,
+    this.isReceiving = false,
   });
 
   final PeerDevice device;
   final bool selected;
+  final double? transferProgress;
+  final bool isReceiving;
   final VoidCallback onTap;
   final void Function(TapDownDetails) onSecondaryTapDown;
   final Future<void> Function(List<String> paths) onDropFiles;
@@ -1407,6 +1471,8 @@ class _DeviceRowDropTargetState extends State<_DeviceRowDropTarget> {
         device: widget.device,
         selected: widget.selected,
         dropArmed: _armed,
+        transferProgress: widget.transferProgress,
+        isReceiving: widget.isReceiving,
         onTap: widget.onTap,
         onSecondaryTapDown: widget.onSecondaryTapDown,
       ),

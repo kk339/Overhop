@@ -18,7 +18,7 @@
 ///   becomes the two-level phone shell. 760 + 24 = 784 (already a multiple of 8).
 /// * height — a real boundary: **194** is the shortest client height that lays
 ///   out clean, **193** overflows the rail by exactly **1.00 px**.
-///   ★ **Oink（0.2.65）把这条边界从 316 拉低到 194** —— 左栏换成 Oink 之后
+///   ★ **Overhop（0.2.65）把这条边界从 316 拉低到 194** —— 左栏换成 Overhop 之后
 ///   （更紧凑的导航项、脚部接收开关从「图标 + 说明」收成一行 = 68 → 44 dp 级别，
 ///   间隙也重排了）整条 rail 矮了 122 px。**这是改进**：同样高度下能多装 122 px
 ///   的内容，溢出更晚出现。实测 188..193 的溢出量是 6/5/4/3/2/1 px 的等差，

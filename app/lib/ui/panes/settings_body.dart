@@ -6,7 +6,7 @@
 /// air *between* groups), rows of `icon + title + grey value + ›`, the 检查更新
 /// row as a static version string with no arrow, and 退出软件 as a standalone
 /// card with centred red text. On **desktop / compact** the body is the
-/// **two-column** page the Oink prototype draws (`_twoColumnBody`): a 288 dp
+/// **two-column** page the Overhop prototype draws (`_twoColumnBody`): a 288 dp
 /// entry column (标题「偏好设置」 + the three entry cards 外观与动效 / 传输与网络 /
 /// 关于) and the right-hand detail that shows the group the selected card owns —
 /// 视觉与主题 (外观模式 / 主题强调色), 传输行为 + every earlier desktop row
@@ -73,7 +73,7 @@ import '../format.dart';
 import '../notices.dart';
 import '../scope.dart';
 import '../theme.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import '../widgets/accept_toggle.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/fade_in.dart';
@@ -87,7 +87,7 @@ import '../widgets/notice_banner.dart';
 /// 288 is the prototype's own number (`--pane-list-w` on the settings screen):
 /// wide enough for 「传输与网络」 + its 「端口 49494 · 组播 …」 subtitle on one
 /// line, narrow enough that the detail keeps the ~600 dp reading column the
-/// Oink spec asks for.
+/// Overhop spec asks for.
 const double kSettingsEntryWidth = 288;
 
 /// The multicast group printed on the 「传输与网络」 entry card.
@@ -100,7 +100,7 @@ const String kSettingsMulticastGroup = '224.0.0.168';
 
 /// The three entry cards of the settings page, in drawing order.
 enum _SettingsGroup {
-  /// 外观与动效 — 视觉与主题 (the Oink theme + accent picker).
+  /// 外观与动效 — 视觉与主题 (the Overhop theme + accent picker).
   appearance,
 
   /// 传输与网络 — 传输行为 plus every device / storage row.
@@ -281,7 +281,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                     // The one door to 关于 this layout has: with no right pane,
                     // a pushed page is the honest shape (the phone thinks the
                     // same way). Same row, same copy as `_phoneBody`'s.
-                    OinkGroup(
+                    OverhopGroup(
                       title: '关于',
                       children: <Widget>[
                         _navRow(
@@ -482,7 +482,7 @@ class _SettingsBodyState extends State<SettingsBody> {
   /// by a 1px line **inside** the card — the air between cards is [kCardGap].
   Widget _card(ThemeData theme, List<Widget> children) => Material(
         color: cardSurface(theme),
-        shape: oinkSquircleShape(
+        shape: overhopSquircleShape(
           kRadiusCard,
           side: BorderSide(color: dividerColor(theme), width: 1),
         ),
@@ -942,17 +942,17 @@ class _SettingsBodyState extends State<SettingsBody> {
     required String subtitle,
     required VoidCallback onTap,
   }) =>
-      OinkPressScale(
+      OverhopPressScale(
         pressedScale: 0.985,
         child: Material(
           color: theme.colorScheme.surfaceContainer,
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             14,
             side: BorderSide(color: dividerColor(theme), width: 1),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            customBorder: oinkSquircleShape(14),
+            customBorder: overhopSquircleShape(14),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -964,7 +964,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
                       color: cardSurface(theme),
-                      shape: oinkSquircleShape(
+                      shape: overhopSquircleShape(
                         10,
                         side: BorderSide(color: dividerColor(theme), width: 1),
                       ),
@@ -1146,7 +1146,7 @@ class _SettingsBodyState extends State<SettingsBody> {
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('取消'),
           ),
-          OinkPressScale(
+          OverhopPressScale(
             child: FilledButton(
               onPressed: () {
                 onSave();
@@ -1291,14 +1291,14 @@ class _SettingsBodyState extends State<SettingsBody> {
     required String subtitle,
   }) {
     final bool selected = _group == group;
-    return OinkPressScale(
+    return OverhopPressScale(
       pressedScale: 0.985,
       child: Material(
         // Transparent: the ink must paint **above** the pane's own surface.
         type: MaterialType.transparency,
         child: InkWell(
           key: ValueKey<String>('settings-entry-${group.name}'),
-          customBorder: oinkSquircleShape(kRadiusCard),
+          customBorder: overhopSquircleShape(kRadiusCard),
           onTap: () {
             if (_group != group) {
               setState(() => _group = group);
@@ -1309,7 +1309,7 @@ class _SettingsBodyState extends State<SettingsBody> {
             curve: kCurveOutExpo,
             decoration: ShapeDecoration(
               color: selected ? cardSurface(theme) : Colors.transparent,
-              shape: oinkSquircleShape(
+              shape: overhopSquircleShape(
                 kRadiusCard,
                 side: selected
                     ? BorderSide(color: dividerColor(theme), width: 1)
@@ -1329,7 +1329,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                         color: selected
                             ? theme.colorScheme.primary.withValues(alpha: 0.12)
                             : theme.colorScheme.surfaceContainer,
-                        shape: oinkSquircleShape(10),
+                        shape: overhopSquircleShape(10),
                       ),
                       child: Icon(
                         icon,
@@ -1394,7 +1394,7 @@ class _SettingsBodyState extends State<SettingsBody> {
   }
 
   /// The detail column: the same head geometry as a conversation detail, then
-  /// a **600 dp reading column** centred on the page (Oink spec §3).
+  /// a **600 dp reading column** centred on the page (Overhop spec §3).
   Widget _detailColumn(BuildContext context, ThemeData theme, String? error) =>
       ColoredBox(
         color: paneSurface(theme),
@@ -1435,7 +1435,7 @@ class _SettingsBodyState extends State<SettingsBody> {
   /// covers.
   ///
   /// **The pair follows the selected card** (0.2.74). It used to be a fixed
-  /// 「外观与传输设置」 + the Oink-style sentence, which stopped being true the
+  /// 「外观与传输设置」 + the Overhop-style sentence, which stopped being true the
   /// moment the detail could show 关于 — a head that names the wrong group is
   /// worse than no head.
   ///
@@ -1511,14 +1511,14 @@ class _SettingsBodyState extends State<SettingsBody> {
     // `InheritedNotifier`), so a tap on a segment / a dot rebuilds these rows —
     // no second listener needed.
     final AppearanceController appearance = AppearanceScope.of(context);
-    return OinkGroup(
+    return OverhopGroup(
       title: '视觉与主题',
       children: <Widget>[
         _row(
           theme,
           title: '外观模式',
           desc: '跟随系统，或在浅色与深色之间切换',
-          trailing: OinkSegmented<ThemeMode>(
+          trailing: OverhopSegmented<ThemeMode>(
             value: appearance.themeMode,
             // **Three, not the prototype's two.** 跟随系统 is a capability we
             // already ship (`theme_mode_test.dart` pins it); dropping it to
@@ -1567,12 +1567,12 @@ class _SettingsBodyState extends State<SettingsBody> {
     final bool selected = appearance.accent == preset;
     return Tooltip(
       message: preset.label,
-      child: OinkPressScale(
+      child: OverhopPressScale(
         child: GestureDetector(
           key: ValueKey<String>('settings-accent-${preset.name}'),
           behavior: HitTestBehavior.opaque,
           // The **real** controller, so the whole app re-seeds its colour —
-          // this is the Oink selling point, not a local preview.
+          // this is the Overhop selling point, not a local preview.
           onTap: () => appearance.setAccent(preset),
           child: SizedBox(
             width: 32,
@@ -1621,7 +1621,7 @@ class _SettingsBodyState extends State<SettingsBody> {
         // 本机 first: "which machine is this" is the question the row under it
         // answers, and the alias field keeps its 0-based position for the tests
         // that type into it.
-        OinkGroup(
+        OverhopGroup(
           title: '本机',
           children: <Widget>[
             _localInfoRow(theme),
@@ -1629,7 +1629,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           ],
         ),
         const SizedBox(height: 20),
-        OinkGroup(
+        OverhopGroup(
           title: '传输行为',
           children: <Widget>[
             _row(
@@ -1644,7 +1644,7 @@ class _SettingsBodyState extends State<SettingsBody> {
               // The **same** source of truth as the phone's AcceptToggle
               // (`SettingsController.accepting`, docs/18 §3.5): this is the only
               // switch on the desktop page, so it cannot disagree with itself.
-              trailing: OinkSwitch(
+              trailing: OverhopSwitch(
                 value: widget.controller.accepting,
                 // Honest while unloaded: disabled rather than clickable-but-inert.
                 onChanged: widget.controller.ready
@@ -1660,7 +1660,7 @@ class _SettingsBodyState extends State<SettingsBody> {
         // 手动添加的设备 (0.2.54) — always drawn (0.2.56): the add row inside it
         // is the only durable door into the feature once the device list has a
         // row in it, and the `n / 8` count lives here too.
-        OinkGroup(
+        OverhopGroup(
           title: kManualPeerListTitle,
           children: <Widget>[
             for (final ManualPeerTarget target in peers)
@@ -1679,7 +1679,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     );
   }
 
-  /// One oink row: label + grey description on the left, a control on the
+  /// One overhop row: label + grey description on the left, a control on the
   /// right, never under 56 dp tall so the card reads as a list of rows.
   Widget _row(
     ThemeData theme, {
@@ -1759,7 +1759,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                OinkPressScale(
+                OverhopPressScale(
                   child: FilledButton(
                     onPressed: _saveAlias,
                     style: FilledButton.styleFrom(
@@ -1838,7 +1838,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                OinkPressScale(
+                OverhopPressScale(
                   child: FilledButton(
                     onPressed: _saveDirectory,
                     style: FilledButton.styleFrom(
@@ -1858,7 +1858,7 @@ class _SettingsBodyState extends State<SettingsBody> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: ShapeDecoration(
           color: theme.colorScheme.primary.withValues(alpha: 0.10),
-          shape: oinkSquircleShape(8),
+          shape: overhopSquircleShape(8),
         ),
         child: Text(
           text,

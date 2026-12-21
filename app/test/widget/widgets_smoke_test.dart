@@ -14,11 +14,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/format.dart';
 import 'package:lanlink_app/ui/widgets/accept_toggle.dart';
+import 'package:lanlink_app/ui/widgets/device_row.dart';
 import 'package:lanlink_app/ui/widgets/empty_state.dart';
 import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
 import 'package:lanlink_app/ui/widgets/file_tile.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
+import 'package:lanlink_app/ui/widgets/status_chip.dart';
 import 'package:lanlink_app/ui/widgets/type_icon.dart';
 
 import '../support/pump_app.dart';
@@ -79,18 +81,33 @@ void main() {
     });
   });
 
-  testWidgets('MessageBubble renders a non-image file row + its status',
+  testWidgets('MessageBubble renders a non-image file row + status rules',
       (WidgetTester tester) async {
+    // Delivered (`done`) messages omit the lower `● 已完成` StatusChip footer.
     await pumpApp(
       tester,
       MessageBubble(
-        message: _message(),
+        message: _message(status: MessageStatus.done),
         files: <FileAttachment>[_file('report.pdf', path: '/src/report.pdf')],
       ),
       settle: true,
     );
     expect(find.text('report.pdf'), findsOneWidget);
-    expect(find.text('已完成'), findsOneWidget);
+    expect(find.byType(StatusChip), findsNothing);
+    expect(find.text('已完成'), findsNothing);
+
+    // Non-done states (e.g. failed) still render their StatusChip.
+    await pumpApp(
+      tester,
+      MessageBubble(
+        message: _message(status: MessageStatus.failed),
+        files: <FileAttachment>[_file('report.pdf', path: '/src/report.pdf')],
+      ),
+      settle: true,
+    );
+    expect(find.text('report.pdf'), findsOneWidget);
+    expect(find.byType(StatusChip), findsOneWidget);
+    expect(find.text('失败（可重新发送）'), findsOneWidget);
   });
 
   testWidgets('MessageBubble: an image attachment uses a thumbnail slot',
@@ -143,9 +160,9 @@ void main() {
 
   testWidgets('AcceptToggle renders the labelled switch',
       (WidgetTester tester) async {
-    // ★ Oink（0.2.65）：`SwitchListTile` 换成了 `OinkSwitch`
-    //   (`ui/widgets/oink_widgets.dart`)，它自己也自带 `InkWell`（外壳
-    //   `InkWell` + `OinkSwitch` 的 `GestureDetector`），所以仍然要一个
+    // ★ Overhop（0.2.65）：`SwitchListTile` 换成了 `OverhopSwitch`
+    //   (`ui/widgets/overhop_widgets.dart`)，它自己也自带 `InkWell`（外壳
+    //   `InkWell` + `OverhopSwitch` 的 `GestureDetector`），所以仍然要一个
     //   `Material` 祖先 —— 挂在 `Scaffold` 里的理由与以前一样，是接线问题，
     //   不是组件缺陷。判据本身没变：一个**带标签的开关**，标签在、开关在、
     //   开关真的反映 `accepting`。
@@ -157,14 +174,14 @@ void main() {
       settle: true,
     );
     expect(find.text('接收模式'), findsOneWidget);
-    expect(find.byType(OinkSwitch), findsOneWidget);
+    expect(find.byType(OverhopSwitch), findsOneWidget);
     // The switch must **track `accepting`**, not merely be present:
-    // `Semantics(toggled:)` is the accessibility truth `OinkSwitch` publishes,
+    // `Semantics(toggled:)` is the accessibility truth `OverhopSwitch` publishes,
     // so it is read in both states (off and on) — one state alone would not
     // prove the flag is wired through.
     final SemanticsHandle semantics = tester.ensureSemantics();
     Tristate toggled() => tester
-        .getSemantics(find.byType(OinkSwitch))
+        .getSemantics(find.byType(OverhopSwitch))
         .getSemanticsData()
         .flagsCollection
         .isToggled;
@@ -183,5 +200,32 @@ void main() {
     // `addTearDown` runs *after* `_endOfTestVerifications`, which is exactly
     // where Flutter checks this — so the handle is disposed inline.
     semantics.dispose();
+  });
+
+  testWidgets('DeviceRow omits [文件] prefix when latest message is text',
+      (WidgetTester tester) async {
+    final PeerDevice textPeer = PeerDevice(
+      fingerprint: 'AABBCCDDEEFF0011',
+      alias: 'MacBook',
+      kind: DeviceKind.desktop,
+      isOnline: true,
+      lastPreview: 'https://overhop.app/demo',
+      lastMessageKind: MessageKind.text,
+      lastActivityAt: DateTime.utc(2026, 12, 21, 5, 0),
+    );
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Column(
+          children: <Widget>[
+            DeviceRow(device: textPeer, onTap: () {}),
+            DeviceRow(device: textPeer, carded: true, onTap: () {}),
+          ],
+        ),
+      ),
+      settle: true,
+    );
+    expect(find.text('https://overhop.app/demo'), findsNWidgets(2));
+    expect(find.textContaining('[文件]'), findsNothing);
   });
 }

@@ -42,7 +42,7 @@ import 'package:flutter/services.dart';
 import '../format.dart';
 import '../notices.dart';
 import '../theme.dart';
-import 'oink_widgets.dart';
+import 'overhop_widgets.dart';
 
 /// Identifies the sheet for tests (`find.byKey(kLocalInfoSheetKey)`).
 const Key kLocalInfoSheetKey = ValueKey<String>('local-info-sheet');
@@ -208,7 +208,7 @@ class _LocalInfoSheetState extends State<LocalInfoSheet> {
                   DecoratedBox(
                     decoration: ShapeDecoration(
                       color: theme.colorScheme.surfaceContainer,
-                      shape: oinkSquircleShape(
+                      shape: overhopSquircleShape(
                         14,
                         side: BorderSide(color: line, width: 1),
                       ),
@@ -242,7 +242,7 @@ class _LocalInfoSheetState extends State<LocalInfoSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: <Widget>[
-                      OinkPressScale(
+                      OverhopPressScale(
                         enabled: endpoint != null,
                         child: OutlinedButton(
                           onPressed: endpoint == null ? null : _copyEndpoint,
@@ -253,13 +253,13 @@ class _LocalInfoSheetState extends State<LocalInfoSheet> {
                             backgroundColor: cardSurface(theme),
                             foregroundColor: theme.colorScheme.onSurface,
                             side: BorderSide(color: line, width: 1),
-                            shape: oinkSquircleShape(12),
+                            shape: overhopSquircleShape(12),
                           ),
                           child: Text(_copied ? '已复制' : '复制地址'),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      OinkPressScale(
+                      OverhopPressScale(
                         child: FilledButton(
                           onPressed: () => Navigator.of(context).pop(),
                           style: FilledButton.styleFrom(
@@ -268,7 +268,7 @@ class _LocalInfoSheetState extends State<LocalInfoSheet> {
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             backgroundColor: theme.colorScheme.primary,
                             foregroundColor: theme.colorScheme.onPrimary,
-                            shape: oinkSquircleShape(12),
+                            shape: overhopSquircleShape(12),
                           ),
                           child: const Text('完成'),
                         ),

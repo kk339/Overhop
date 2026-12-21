@@ -99,7 +99,7 @@ void main() {
     // slogan — the head shows 「版本 …」, so the body is the only place it is
     // painted.
     expect(find.text(AboutBody.slogan), findsOneWidget);
-    expect(find.text('© 2026 lanlink'), findsOneWidget);
+    expect(find.text('© 2026 Overhop'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -163,7 +163,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AboutPage), findsOneWidget);
     expect(find.byType(AboutBody), findsOneWidget);
-    expect(find.text('© 2026 lanlink'), findsOneWidget);
+    expect(find.text('© 2026 Overhop'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

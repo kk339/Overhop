@@ -32,7 +32,7 @@ import '../format.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets/empty_state.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 
 /// The read-only list of archived threads.
 class ArchivedList extends StatefulWidget {
@@ -112,7 +112,7 @@ class _ArchivedListState extends State<ArchivedList> {
               children: <Widget>[
                 _note(),
                 const SizedBox(height: 12),
-                OinkGroup(
+                OverhopGroup(
                   children: <Widget>[
                     for (final Conversation conversation in _archived)
                       _row(conversation),
@@ -133,7 +133,7 @@ class _ArchivedListState extends State<ArchivedList> {
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: theme.colorScheme.surfaceContainer,
-        shape: oinkSquircleShape(
+        shape: overhopSquircleShape(
           12,
           side: BorderSide(color: dividerColor(theme), width: 1),
         ),
@@ -207,7 +207,7 @@ class _ArchivedListState extends State<ArchivedList> {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: theme.colorScheme.surfaceContainerHighest,
-              shape: oinkSquircleShape(10),
+              shape: overhopSquircleShape(10),
             ),
             child: Icon(
               Icons.archive_outlined,
@@ -232,7 +232,7 @@ class _ArchivedListState extends State<ArchivedList> {
           // 0.2.75: the lock is gone — it marked the row "not actionable" while
           // this page had no action at all. The trailing control is now the one
           // action that belongs here.
-          trailing: OinkPressScale(
+          trailing: OverhopPressScale(
             child: OutlinedButton(
               onPressed: () => _restore(conversation),
               style: OutlinedButton.styleFrom(

@@ -87,7 +87,7 @@ import '../notices.dart';
 import '../scope.dart';
 import '../theme.dart';
 import 'drag_out_region.dart';
-import 'oink_widgets.dart';
+import 'overhop_widgets.dart';
 import 'file_thumbnail.dart';
 import 'file_tile.dart';
 import 'missing_files_note.dart';
@@ -221,7 +221,26 @@ class MessageBubble extends StatelessWidget {
     this.onOpenFolder,
     this.onDragOut,
     this.onShowFolderMenu,
+    this.statusLabelOverride,
+    this.progressDetailOverride,
+    this.progressBytesPerSecond,
+    this.progressIndeterminate = false,
   });
+
+  /// Optional status label overriding the default `statusText(message.status)`
+  /// copy (e.g. `正在接收` / `正在校验…` / `正在保存…` for live inbound bubbles).
+  final String? statusLabelOverride;
+
+  /// Optional extra detail shown on the live progress strip (e.g.
+  /// `第 2/8 个 · video.mp4` or `文件夹「素材」· 第 2/8 个`).
+  final String? progressDetailOverride;
+
+  /// Optional live throughput in bytes per second supplied directly by the
+  /// receive stream (bypasses the polling estimator).
+  final double? progressBytesPerSecond;
+
+  /// Whether to draw a bounded indeterminate progress bar when `bytesTotal <= 0`.
+  final bool progressIndeterminate;
 
   /// What a **folder message** prints on its card, or `null` for an ordinary
   /// message (0.2.38 / `docs/22` §5.1).
@@ -339,12 +358,10 @@ class MessageBubble extends StatelessWidget {
 
   /// Whether this is the **last** message of the thread (default `true`).
   ///
-  /// docs/19 §9-A: a delivered message's「已完成」is drawn **only here**. Six
-  /// identical green dots down one conversation said nothing that the first one
-  /// had not; the newest one does ("your last send landed"). The default is
-  /// `true` so a lone bubble — every widget test, and any future single-message
-  /// surface — still shows the label, which is what **A2-7 / A2-8** requires
-  /// ("the seven status labels render exactly").
+  /// Retained for thread-level layout callers; delivered (`done`) messages no
+  /// longer draw the lower `● 已完成` [StatusChip] footer at any position
+  /// (success is quiet by default, while file/batch cards keep their in-card
+  /// green check badge).
   final bool isLastInThread;
 
   /// A round avatar drawn **outside** an incoming bubble, aligned with its top
@@ -564,10 +581,12 @@ class MessageBubble extends StatelessWidget {
     final bool bareMediaOnPhone = mediaCard && !desktop;
     final Widget? actions = _actions();
     final Widget? marker = desktop ? _marker(context) : null;
-    // docs/19 §9-A: **success is the default state**. A delivered message shows
-    // 「已完成」only on the thread's last bubble; every other state always shows.
-    final bool showStatus =
-        message.status != MessageStatus.done || isLastInThread;
+    // Success is quiet by default: never draw the lower `● 已完成` [StatusChip]
+    // footer on `MessageStatus.done` (even on the last bubble in the thread).
+    // Non-done states (pending / awaitingConfirm / transferring / failed /
+    // canceled / rejected) always show their status chip; file and multi-file
+    // cards keep their in-card green check badge (`已发送` / `已接收`).
+    final bool showStatus = message.status != MessageStatus.done;
     final Widget? footer =
         desktop ? null : _footer(context, showStatus: showStatus);
     // The two "why" lines, in one place: they sit inside the bubble normally, and
@@ -644,7 +663,7 @@ class MessageBubble extends StatelessWidget {
     final Decoration cardDecoration = isFileCard
         ? ShapeDecoration(
             color: cardSurface(theme),
-            shape: oinkSquircleShape(
+            shape: overhopSquircleShape(
               18,
               side: BorderSide(color: cardBorderColor, width: 1),
             ),
@@ -690,7 +709,7 @@ class MessageBubble extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const OinkCheckBadge(size: 20),
+                  const OverhopCheckBadge(size: 20),
                   const SizedBox(width: 7),
                   Text(
                     outgoing
@@ -732,7 +751,7 @@ class MessageBubble extends StatelessWidget {
           // card snapping shorter at the exact moment the ✓ appeared. It now sits
           // in an [AnimatedSize] ([kMotionSlow] / [kCurveOutExpo]): on `done` the
           // child becomes a 0×0 box and the card **closes** over 320 ms while the
-          // [OinkCheckBadge] above it springs in on [kCurveSpring] (easeOutBack).
+          // [OverhopCheckBadge] above it springs in on [kCurveSpring] (easeOutBack).
           //
           // A 0×0 child, not a full-width spacer: this `Column` shrink-wraps the
           // bubble, so any child with an unbounded width would drag the whole
@@ -742,7 +761,10 @@ class MessageBubble extends StatelessWidget {
             duration: kMotionSlow,
             curve: kCurveOutExpo,
             alignment: Alignment.topCenter,
-            child: (progressBar != null && folder == null)
+            child: (progressBar != null &&
+                    (folder == null ||
+                        (!outgoing &&
+                            message.status == MessageStatus.transferring)))
                 ? Padding(
                     padding: const EdgeInsets.only(top: 8),
                     // 百分比 / `已传 / 总量` / `剩 3 分 20 秒` — read-outs, not text.
@@ -862,7 +884,7 @@ class MessageBubble extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (mediaCard) ...<Widget>[
-                    // ★ 0.2.65 (Oink) — `Flexible`, because the meta row can now be
+                    // ★ 0.2.65 (Overhop) — `Flexible`, because the meta row can now be
                     // **wider than the bubble**. `StatusChip` grew from an 8 px dot
                     // + a word into a soft tinted pill (`horizontal: 8` padding),
                     // ~14.5 px wider than what it replaced. On a 320 dp phone the
@@ -876,12 +898,17 @@ class MessageBubble extends StatelessWidget {
                     // there is not. The status chip and the 复制 button are never the
                     // ones to give way — they are the content, the name is a label.
                     Flexible(child: _mediaFileName(theme)),
-                    const SizedBox(width: 8),
+                    if (showStatus || marker != null || showCopy)
+                      const SizedBox(width: 8),
                   ],
-                  if (showStatus) StatusChip(status: message.status),
+                  if (showStatus)
+                    StatusChip(
+                      status: message.status,
+                      labelOverride: statusLabelOverride,
+                    ),
                   if (marker != null) ...<Widget>[
-                    const SizedBox(width: 6),
-                    marker
+                    if (showStatus) const SizedBox(width: 6),
+                    marker,
                   ],
                   if (showCopy) ...<Widget>[
                     // Separates the button from the status word without drawing a
@@ -1099,8 +1126,15 @@ class MessageBubble extends StatelessWidget {
     if (files.length != 1) {
       return false;
     }
-    final FileClass cls =
-        classifyFile(files.single.fileName, mime: files.single.mime);
+    final FileAttachment single = files.single;
+    // A transient incoming transfer has no local file on disk yet; keep it as a
+    // clean file card with live progress instead of an empty 240x240 placeholder.
+    if (message.direction == MessageDirection.incoming &&
+        message.status == MessageStatus.transferring &&
+        (single.localPath == null || single.localPath!.isEmpty)) {
+      return false;
+    }
+    final FileClass cls = classifyFile(single.fileName, mime: single.mime);
     return cls == FileClass.image || cls == FileClass.video;
   }
 
@@ -1160,14 +1194,20 @@ class MessageBubble extends StatelessWidget {
     // Images render as thumbnails; every other attachment stays a file row.
     final List<FileAttachment> images = <FileAttachment>[];
     final List<FileAttachment> others = <FileAttachment>[];
+    final bool transientIncoming =
+        message.direction == MessageDirection.incoming &&
+            message.status == MessageStatus.transferring;
     for (final FileAttachment file in files) {
       final FileClass cls = classifyFile(file.fileName, mime: file.mime);
+      final bool hasLocalPath =
+          file.localPath != null && file.localPath!.isNotEmpty;
       // **Images and videos share the big-thumbnail path** (docs/18 §4). The user
       // ruled "两端都改": on the desktop an image was already a big thumbnail, so
       // leaving a video as a small row was the inconsistency. This is the **one
       // approved exception** to §7.1's "wide is byte-identical" contract — every
       // other wide assertion still has to match its baseline.
-      if (cls == FileClass.image || cls == FileClass.video) {
+      if ((cls == FileClass.image || cls == FileClass.video) &&
+          (!transientIncoming || hasLocalPath)) {
         images.add(file);
       } else {
         others.add(file);
@@ -2096,6 +2136,7 @@ class MessageBubble extends StatelessWidget {
     if (current == null || message.status != MessageStatus.transferring) {
       return null;
     }
+    final bool incoming = message.direction == MessageDirection.incoming;
     final bool singleFile = files.length == 1 &&
         message.kind != MessageKind.text &&
         !_isSingleMedia();
@@ -2104,6 +2145,11 @@ class MessageBubble extends StatelessWidget {
       clock: clock,
       ordinal: progressOrdinal,
       singleFile: singleFile,
+      incoming: incoming,
+      statusLabelOverride: statusLabelOverride,
+      detailOverride: progressDetailOverride,
+      bytesPerSecondOverride: progressBytesPerSecond,
+      indeterminate: progressIndeterminate,
     );
   }
 
@@ -2116,8 +2162,15 @@ class MessageBubble extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            if (showStatus) StatusChip(status: message.status),
-            if (marker != null) ...<Widget>[const SizedBox(width: 6), marker],
+            if (showStatus)
+                    StatusChip(
+                      status: message.status,
+                      labelOverride: statusLabelOverride,
+                    ),
+            if (marker != null) ...<Widget>[
+              if (showStatus) const SizedBox(width: 6),
+              marker,
+            ],
           ],
         ),
     ];
@@ -2297,6 +2350,11 @@ class _ProgressBar extends StatefulWidget {
     required this.clock,
     this.ordinal,
     this.singleFile = false,
+    this.incoming = false,
+    this.statusLabelOverride,
+    this.detailOverride,
+    this.bytesPerSecondOverride,
+    this.indeterminate = false,
   });
 
   final TransferProgress progress;
@@ -2316,6 +2374,21 @@ class _ProgressBar extends StatefulWidget {
   /// this widget, decides it.
   final bool singleFile;
 
+  /// Whether this strip describes a live incoming receive bubble.
+  final bool incoming;
+
+  /// Optional stage label overriding `传输中` (e.g. `正在接收` / `正在校验…` / `正在保存…`).
+  final String? statusLabelOverride;
+
+  /// Optional batch detail override (e.g. `第 2/8 个 · video.mp4`).
+  final String? detailOverride;
+
+  /// Optional live throughput in bytes/sec from the inbound stream.
+  final double? bytesPerSecondOverride;
+
+  /// Whether to draw a bounded indeterminate bar when `bytesTotal <= 0`.
+  final bool indeterminate;
+
   @override
   State<_ProgressBar> createState() => _ProgressBarState();
 }
@@ -2331,6 +2404,9 @@ class _ProgressBarState extends State<_ProgressBar> {
     final ThemeData theme = Theme.of(context);
     final int total = widget.progress.bytesTotal;
     final int done = widget.progress.bytesDone;
+    if (widget.incoming) {
+      return _inboundContent(theme, total: total, done: done);
+    }
     // `total > 0` → `已传 / 总量 · NN%` (clamped to 0..100, floored). `total <=
     // 0` keeps the existing "already-sent bytes only" label — never a fake
     // percentage, never a `-1 B` (A4-2).
@@ -2350,7 +2426,7 @@ class _ProgressBarState extends State<_ProgressBar> {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (total > 0)
-          OinkTransferProgressBar(
+          OverhopTransferProgressBar(
             value: (done / total).clamp(0.0, 1.0).toDouble(),
           ),
         const SizedBox(height: 6),
@@ -2509,6 +2585,151 @@ class _ProgressBarState extends State<_ProgressBar> {
       bytesDone: widget.progress.bytesDone,
       at: widget.clock.nowUtc(),
       bytesTotal: total,
+    );
+  }
+
+  /// Dedicated live receiving progress layout for incoming `transferring`
+  /// bubbles: stage header + determinate/indeterminate bar + bytes + speed + ETA
+  /// + optional multi-file/folder detail.
+  Widget _inboundContent(
+    ThemeData theme, {
+    required int total,
+    required int done,
+  }) {
+    final String stageLabel = widget.statusLabelOverride ?? '正在接收';
+    final int? percent =
+        total > 0 ? (done / total * 100).clamp(0, 100).floor() : null;
+    final Duration? estimatedRemaining = _estimate(total);
+    final double? liveRate =
+        (widget.bytesPerSecondOverride != null &&
+                widget.bytesPerSecondOverride! > 0)
+            ? widget.bytesPerSecondOverride
+            : _estimator.rateBytesPerSecond;
+    final String? speedLabel =
+        liveRate != null ? transferSpeedText(liveRate) : null;
+    Duration? eta = estimatedRemaining;
+    if (liveRate != null && liveRate > 0 && total > done) {
+      final double secs = (total - done) / liveRate;
+      if (secs.isFinite && secs >= 0 && secs <= 86400) {
+        eta = Duration(seconds: secs.round());
+      }
+    }
+    final TextStyle? muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    );
+    final String bytesLabel = total > 0
+        ? '${fileSizeText(done)} / ${fileSizeText(total)}'
+        : '已接收 ${fileSizeText(done)}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              stageLabel,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: readableAccent(theme),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const _InFlightDots(),
+            if (percent != null) ...<Widget>[
+              const SizedBox(width: 8),
+              Text(
+                '$percent%',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (total > 0)
+          OverhopTransferProgressBar(
+            value: (done / total).clamp(0.0, 1.0).toDouble(),
+          )
+        else if (widget.indeterminate)
+          _IndeterminateTransferBar(bytesDone: done),
+        const SizedBox(height: 6),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 2,
+          children: <Widget>[
+            if (widget.detailOverride != null)
+              Text(
+                widget.detailOverride!,
+                style: muted?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            Text(bytesLabel, style: muted),
+            if (speedLabel != null) Text(speedLabel, style: muted),
+            if (eta != null) Text(remainingTimeText(eta), style: muted),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Strictly bounded indeterminate bar for unknown-total inbound transfers.
+///
+/// Glides its highlight pill smoothly via [TweenAnimationBuilder] as [bytesDone]
+/// advances, settling cleanly so widget tests using `pumpAndSettle` never hang.
+class _IndeterminateTransferBar extends StatelessWidget {
+  const _IndeterminateTransferBar({required this.bytesDone});
+
+  final int bytesDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final double phase = ((bytesDone ~/ (64 * 1024)) % 10) / 10.0;
+    final double alignX = -1.0 + 2.0 * phase;
+    return ClipRRect(
+      key: const ValueKey<String>('inbound-indeterminate-bar'),
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        height: 6,
+        width: double.infinity,
+        color: primary.withValues(alpha: 0.14),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: alignX),
+          duration: const Duration(milliseconds: 220),
+          curve: kCurveOutExpo,
+          builder: (BuildContext context, double x, Widget? child) {
+            return Align(
+              alignment: Alignment(x, 0),
+              child: child,
+            );
+          },
+          child: FractionallySizedBox(
+            widthFactor: 0.35,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                gradient: LinearGradient(
+                  colors: <Color>[
+                    primary.withValues(alpha: 0.45),
+                    primary,
+                    primary.withValues(alpha: 0.45),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

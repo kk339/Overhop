@@ -254,7 +254,7 @@ class RecentFilesList extends StatelessWidget {
             key: ValueKey<String>('recent-card-$date'),
             decoration: ShapeDecoration(
               color: cardSurface(theme),
-              shape: oinkSquircleShape(
+              shape: overhopSquircleShape(
                 kRadiusCard,
                 side: BorderSide(color: dividerColor(theme), width: 1),
               ),

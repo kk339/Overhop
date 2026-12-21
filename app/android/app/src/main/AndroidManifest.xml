@@ -67,7 +67,7 @@
          `${applicationId}` below (the FileProvider authority) follows it
          automatically; do not hard-code either value. -->
     <application
-        android:label="lanlink"
+        android:label="Overhop"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <!-- launchMode is `singleTask` since 0.2.18 (it was `singleTop`).

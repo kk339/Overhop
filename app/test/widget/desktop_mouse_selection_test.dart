@@ -287,13 +287,13 @@ void main() {
     // there is no selection, so 「复制文字」 is expected here — coming from the
     // region, which is exactly the point. The full matrix (message menu / range
     // toolbar / file menu) is `text_bubble_menu_test.dart`.
-    expect(find.byType(OinkMenuSurface), findsOneWidget,
+    expect(find.byType(OverhopMenuSurface), findsOneWidget,
         reason: 'the right click belongs to the one SelectionArea above the list');
     expect(find.text('复制文字'), findsOneWidget,
         reason: 'served by the region\'s builder, not by a bubble gesture');
     expect(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.text('复制'),
       ),
       findsNothing,

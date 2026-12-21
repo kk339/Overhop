@@ -132,10 +132,10 @@ class LanlinkForegroundService : Service() {
         }
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "lanlink 后台运行",
+            "Overhop 后台运行",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "让 lanlink 在后台继续被其他设备发现、并继续收发文件"
+            description = "让 Overhop 在后台继续被其他设备发现、并继续收发文件"
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
@@ -146,7 +146,7 @@ class LanlinkForegroundService : Service() {
         val open = packageManager.getLaunchIntentForPackage(packageName)
         val builder = newBuilder()
         builder
-            .setContentTitle("lanlink 正在后台运行")
+            .setContentTitle("Overhop 正在后台运行")
             .setContentText("保持设备发现与文件互传")
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setOngoing(true)

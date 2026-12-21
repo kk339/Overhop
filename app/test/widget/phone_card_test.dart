@@ -28,7 +28,7 @@ import '../support/pump_app.dart';
 /// The squircle surface a card paints inside [row], or `null`.
 ///
 /// ★ 0.2.66（施工单 §2-C）：手机卡从 `BoxDecoration` + `BorderRadius.circular(16)`
-/// 换成 `ShapeDecoration` + `oinkSquircleShape(16, side: 1px)`。所以判据读的是
+/// 换成 `ShapeDecoration` + `overhopSquircleShape(16, side: 1px)`。所以判据读的是
 /// **颜色 + 形状**两件事，而不是某个具体装饰类名 —— 前者是品牌语言的一部分，
 /// 后者是实现细节。
 ({Color? color, ShapeBorder shape})? cardDecoration(
@@ -147,7 +147,7 @@ void main() {
       isNot(kCardSurface),
       reason: 'a pure-white card glares over the dark list surface',
     );
-    // ★ Oink（0.2.65）：深色卡底从 #2A2B2F 换成 `cardSurface(dark)` = **#262B36**
+    // ★ Overhop（0.2.65）：深色卡底从 #2A2B2F 换成 `cardSurface(dark)` = **#262B36**
     //   （`ui/theme.dart`），仍是"比列表面(#15181E)亮一档、不是纯白"的那一档。
     expect(card.color, const Color(0xFF262B36));
     // The geometry is theme-independent: the dark card is the same card.

@@ -1,8 +1,8 @@
-/// Oink-inspired reusable UI primitives and bounded motion widgets for lanlink.
+/// Overhop reusable UI primitives and bounded motion widgets for lanlink.
 ///
 /// Design rules:
 /// * Soft, flat, quiet surfaces with 1px hairlines instead of heavy elevation.
-/// * Continuous-curvature squircle shapes via [oinkSquircleShape].
+/// * Continuous-curvature squircle shapes via [overhopSquircleShape].
 /// * Every animation is **strictly bounded** (no infinite `repeat()`), so
 ///   Flutter widget tests calling `pumpAndSettle` always settle cleanly.
 ///
@@ -23,9 +23,9 @@ import '../theme.dart';
 ///
 /// Respects [MediaQuery.disableAnimationsOf] and resets cleanly if [enabled]
 /// flips to `false` while a pointer is held down.
-class OinkPressScale extends StatefulWidget {
+class OverhopPressScale extends StatefulWidget {
   /// Creates a press-scale wrapper.
-  const OinkPressScale({
+  const OverhopPressScale({
     super.key,
     required this.child,
     this.enabled = true,
@@ -50,10 +50,10 @@ class OinkPressScale extends StatefulWidget {
   final Duration releaseDuration;
 
   @override
-  State<OinkPressScale> createState() => _OinkPressScaleState();
+  State<OverhopPressScale> createState() => _OverhopPressScaleState();
 }
 
-class _OinkPressScaleState extends State<OinkPressScale> {
+class _OverhopPressScaleState extends State<OverhopPressScale> {
   bool _pressed = false;
 
   void _setPressed(bool value) {
@@ -64,7 +64,7 @@ class _OinkPressScaleState extends State<OinkPressScale> {
   }
 
   @override
-  void didUpdateWidget(OinkPressScale oldWidget) {
+  void didUpdateWidget(OverhopPressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.enabled && _pressed) {
       _pressed = false;
@@ -91,14 +91,14 @@ class _OinkPressScaleState extends State<OinkPressScale> {
   }
 }
 
-/// Oink-style stretchy-thumb switch (44x26 track, 26x20 thumb, 12px travel,
+/// Overhop-style stretchy-thumb switch (44x26 track, 26x20 thumb, 12px travel,
 /// thumb stretches horizontally while pressed).
-class OinkSwitch extends StatefulWidget {
-  /// Creates an Oink switch.
+class OverhopSwitch extends StatefulWidget {
+  /// Creates an Overhop switch.
   ///
   /// Set [compact] to `true` inside tight horizontal containers (such as the
   /// 168px navigation rail) so adjacent labels never truncate.
-  const OinkSwitch({
+  const OverhopSwitch({
     super.key,
     required this.value,
     required this.onChanged,
@@ -115,10 +115,10 @@ class OinkSwitch extends StatefulWidget {
   final bool compact;
 
   @override
-  State<OinkSwitch> createState() => _OinkSwitchState();
+  State<OverhopSwitch> createState() => _OverhopSwitchState();
 }
 
-class _OinkSwitchState extends State<OinkSwitch> {
+class _OverhopSwitchState extends State<OverhopSwitch> {
   bool _pressed = false;
 
   @override
@@ -185,7 +185,7 @@ class _OinkSwitchState extends State<OinkSwitch> {
                     children: <Widget>[
                       AnimatedPositioned(
                         duration: reduced ? Duration.zero : kMotionBase,
-                        curve: _pressed ? kSpringSoft : kSpringOink,
+                        curve: _pressed ? kSpringSoft : kSpringOverhop,
                         left: thumbLeft,
                         top: inset,
                         width: thumbW,
@@ -211,14 +211,14 @@ class _OinkSwitchState extends State<OinkSwitch> {
   }
 }
 
-/// Smoothly interpolated Oink transfer progress bar.
+/// Smoothly interpolated Overhop transfer progress bar.
 ///
 /// Uses a bounded [TweenAnimationBuilder] over [value] (180ms) so tick-by-tick
 /// byte updates glide fluidly instead of jumping in discrete steps, while
 /// always settling cleanly for `pumpAndSettle`.
-class OinkTransferProgressBar extends StatelessWidget {
+class OverhopTransferProgressBar extends StatelessWidget {
   /// Creates a fluid transfer progress bar for [value] in `[0.0, 1.0]`.
-  const OinkTransferProgressBar({
+  const OverhopTransferProgressBar({
     super.key,
     required this.value,
     this.height = 6,
@@ -272,9 +272,9 @@ class OinkTransferProgressBar extends StatelessWidget {
 
 /// One-shot spring pop + stroke-drawn check badge shown when a transfer reaches
 /// `done`. Strictly bounded so `pumpAndSettle` always settles.
-class OinkCheckBadge extends StatelessWidget {
+class OverhopCheckBadge extends StatelessWidget {
   /// Creates a completion check badge.
-  const OinkCheckBadge({super.key, this.size = 24});
+  const OverhopCheckBadge({super.key, this.size = 24});
 
   /// Badge diameter.
   final double size;
@@ -357,9 +357,9 @@ class _CheckStrokePainter extends CustomPainter {
 ///
 /// Increment [shakeCount] to fire a single 360ms damped oscillation and a
 /// subtle [HapticFeedback.mediumImpact].
-class OinkErrorShake extends StatefulWidget {
+class OverhopErrorShake extends StatefulWidget {
   /// Wraps [child] with an error shake triggered whenever [shakeCount] changes.
-  const OinkErrorShake({
+  const OverhopErrorShake({
     super.key,
     required this.shakeCount,
     required this.child,
@@ -376,10 +376,10 @@ class OinkErrorShake extends StatefulWidget {
   final Widget child;
 
   @override
-  State<OinkErrorShake> createState() => _OinkErrorShakeState();
+  State<OverhopErrorShake> createState() => _OverhopErrorShakeState();
 }
 
-class _OinkErrorShakeState extends State<OinkErrorShake>
+class _OverhopErrorShakeState extends State<OverhopErrorShake>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
@@ -393,7 +393,7 @@ class _OinkErrorShakeState extends State<OinkErrorShake>
   }
 
   @override
-  void didUpdateWidget(OinkErrorShake oldWidget) {
+  void didUpdateWidget(OverhopErrorShake oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.shakeCount != oldWidget.shakeCount && widget.shakeCount > 0) {
       HapticFeedback.mediumImpact();
@@ -425,10 +425,10 @@ class _OinkErrorShakeState extends State<OinkErrorShake>
   }
 }
 
-/// Oink-style grouped settings card (flat surface + 1px hairline + squircle).
-class OinkGroup extends StatelessWidget {
+/// Overhop-style grouped settings card (flat surface + 1px hairline + squircle).
+class OverhopGroup extends StatelessWidget {
   /// Creates a grouped card holding [children] separated by 1px hairlines.
-  const OinkGroup({
+  const OverhopGroup({
     super.key,
     required this.children,
     this.title,
@@ -468,7 +468,7 @@ class OinkGroup extends StatelessWidget {
           ),
         Material(
           color: cardSurface(theme),
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             kRadiusCard,
             side: BorderSide(color: line, width: 1),
           ),
@@ -484,7 +484,7 @@ class OinkGroup extends StatelessWidget {
   }
 }
 
-/// Oink-style sliding-pill segmented control.
+/// Overhop-style sliding-pill segmented control.
 ///
 /// **0.2.66 (spec §2-D1) — the pill now really slides.** Until 0.2.65 every
 /// segment faded its *own* fill in and the previous one faded out, which at two
@@ -500,9 +500,9 @@ class OinkGroup extends StatelessWidget {
 /// one or overhang the longer. A [TextPainter] with the *same* resolved style
 /// (and the ambient text scaler) gives the exact box each label occupies, so the
 /// pill's left edge and width are the segment's own rectangle to the pixel.
-class OinkSegmented<T> extends StatelessWidget {
+class OverhopSegmented<T> extends StatelessWidget {
   /// Creates a segmented control.
-  const OinkSegmented({
+  const OverhopSegmented({
     super.key,
     required this.value,
     required this.options,
@@ -539,7 +539,7 @@ class OinkSegmented<T> extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final Color line = dividerColor(theme);
     final bool reduced = MediaQuery.disableAnimationsOf(context);
-    // Typography weight stays locked at w400 (Oink discipline) so labels never
+    // Typography weight stays locked at w400 (Overhop discipline) so labels never
     // shift width or jitter when switching segments.
     final TextStyle labelStyle =
         (theme.textTheme.labelMedium ?? const TextStyle(fontSize: 12))
@@ -555,14 +555,14 @@ class OinkSegmented<T> extends StatelessWidget {
       padding: const EdgeInsets.all(_inset),
       decoration: ShapeDecoration(
         color: theme.colorScheme.surfaceContainer,
-        shape: oinkSquircleShape(12, side: BorderSide(color: line, width: 1)),
+        shape: overhopSquircleShape(12, side: BorderSide(color: line, width: 1)),
       ),
       child: Stack(
         children: <Widget>[
           if (index >= 0)
             AnimatedPositioned(
               duration: reduced ? Duration.zero : kMotionBase,
-              curve: kSpringOink,
+              curve: kSpringOverhop,
               left: _leftOf(index, widths),
               top: 0,
               width: widths[index],
@@ -571,7 +571,7 @@ class OinkSegmented<T> extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
                     color: cardSurface(theme),
-                    shape: oinkSquircleShape(
+                    shape: overhopSquircleShape(
                       9,
                       side: BorderSide(color: line, width: 1),
                     ),
@@ -585,7 +585,7 @@ class OinkSegmented<T> extends StatelessWidget {
               for (int i = 0; i < options.length; i++)
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
-                  child: OinkPressScale(
+                  child: OverhopPressScale(
                     pressedScale: 0.94,
                     child: GestureDetector(
                       onTap: () {
@@ -646,7 +646,7 @@ class OinkSegmented<T> extends StatelessWidget {
 
 /// The 「外观」 settings section wired to [AppearanceScope]:
 /// * Theme mode (`跟随系统` / `浅色` / `深色`)
-/// * Multi-accent preset picker (`克制蓝` / `Oink 柔粉` / `暖橙` / `紫罗兰` / `琥珀`)
+/// * Multi-accent preset picker (`克制蓝` / `柔粉` / `暖橙` / `紫罗兰` / `琥珀`)
 class AppearanceSettingsSection extends StatelessWidget {
   /// Creates the appearance settings group.
   const AppearanceSettingsSection({super.key});
@@ -658,7 +658,7 @@ class AppearanceSettingsSection extends StatelessWidget {
       listenable: appearance,
       builder: (BuildContext context, Widget? _) {
         final ThemeData theme = Theme.of(context);
-        return OinkGroup(
+        return OverhopGroup(
           title: '外观',
           children: <Widget>[
             Padding(
@@ -685,7 +685,7 @@ class AppearanceSettingsSection extends StatelessWidget {
                         ),
                       ],
                     ),
-                    OinkSegmented<ThemeMode>(
+                    OverhopSegmented<ThemeMode>(
                       value: appearance.themeMode,
                       options: const <(ThemeMode, String)>[
                         (ThemeMode.system, '系统'),
@@ -729,7 +729,7 @@ class AppearanceSettingsSection extends StatelessWidget {
                           selected: selected,
                           button: true,
                           label: preset.label,
-                          child: OinkPressScale(
+                          child: OverhopPressScale(
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: () {
@@ -787,14 +787,14 @@ class AppearanceSettingsSection extends StatelessWidget {
   }
 }
 
-/// Unified Oink squircle device avatar with a single bottom-right status dot.
+/// Unified Overhop squircle device avatar with a single bottom-right status dot.
 ///
 /// Always wrapped in [Center] + [SizedBox.square] so parent [Row] stretch
 /// constraints (at 1600px, 900px collapsed, or 700px phone) never shift the
 /// status dot off the bottom-right corner.
-class OinkDeviceAvatar extends StatelessWidget {
+class OverhopDeviceAvatar extends StatelessWidget {
   /// Creates a unified device avatar.
-  const OinkDeviceAvatar({
+  const OverhopDeviceAvatar({
     super.key,
     required this.icon,
     required this.online,
@@ -860,7 +860,7 @@ class OinkDeviceAvatar extends StatelessWidget {
               height: size,
               decoration: ShapeDecoration(
                 color: resolvedFill,
-                shape: oinkSquircleShape(
+                shape: overhopSquircleShape(
                   radius,
                   side: selected
                       ? BorderSide.none

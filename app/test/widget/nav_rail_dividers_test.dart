@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:lanlink_app/app_info.dart';
 import 'package:lanlink_app/data/fake/scenarios.dart';
 import 'package:lanlink_app/ui/shell/nav_rail.dart';
 
@@ -38,9 +39,9 @@ void main() {
     // 所以这里原来数的 `CircleAvatar` 已经不在导轨里了 —— 断言的**判据**没变
     // （「这一节还在」），只是这一节的**长相**变了：品牌名 + 那个 logo 图标。
     expect(
-      find.descendant(of: rail, matching: find.text('lanlink')),
+      find.descendant(of: rail, matching: find.text(kAppName)),
       findsOneWidget,
-      reason: '导轨顶部是品牌行：lanlink',
+      reason: '导轨顶部是品牌行：Overhop',
     );
     expect(
       find.descendant(of: rail, matching: find.byIcon(Icons.link_rounded)),

@@ -114,7 +114,7 @@ Future<void> _mouseDrag(WidgetTester tester, Offset from, Offset to) async {
 /// The 「复制」 row **inside the selection toolbar** — not the bubble's button,
 /// which carries the same word on purpose (`bubble_copy_button_test.dart`).
 Finder _toolbarCopy() => find.descendant(
-      of: find.byType(OinkMenuSurface),
+      of: find.byType(OverhopMenuSurface),
       matching: find.text('复制'),
     );
 
@@ -219,7 +219,7 @@ void main() {
             'it comes from SelectableRegion, not from this app');
     expect(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.text('全选'),
       ),
       findsOneWidget,
@@ -287,7 +287,8 @@ void main() {
     expect(find.text('复制文字'), findsNothing,
         reason: 'a finger long press is "select this word" now; two meanings for '
             'one gesture is what made selection unreachable');
-    expect(find.byType(OinkMenuSurface), findsOneWidget);
+    expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+    expect(find.byType(OverhopMenuSurface), findsNothing);
     expect(copied, isEmpty,
         reason: 'merely selecting must not write the whole body to the clipboard');
     expect(tester.takeException(), isNull);

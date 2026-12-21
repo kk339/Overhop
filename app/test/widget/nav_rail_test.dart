@@ -14,7 +14,7 @@ import 'package:lanlink_app/controllers/settings_controller.dart';
 import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/ui/shell/nav_rail.dart';
 import 'package:lanlink_app/ui/shell/shell_controller.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -46,20 +46,20 @@ void main() {
       settle: true,
     );
 
-    // 0.2.25: a fresh install starts receivable. ★ Oink（0.2.65）: the expanded
-    // rail's foot is now a labelled card (`接收已开启` + a compact `OinkSwitch`)
+    // 0.2.25: a fresh install starts receivable. ★ Overhop（0.2.65）: the expanded
+    // rail's foot is now a labelled card (`接收已开启` + a compact `OverhopSwitch`)
     // instead of the bare `wifi_tethering` icon, so the state reads off the
     // label and the switch. The direction of the write under test is unchanged —
     // this still asserts that the rail **persists** what it sends to the
     // receiver — it is only the control that moved.
     expect(find.text('接收已开启'), findsOneWidget);
     expect(
-      tester.widget<OinkSwitch>(find.byType(OinkSwitch)).value,
+      tester.widget<OverhopSwitch>(find.byType(OverhopSwitch)).value,
       isTrue,
       reason: '0.2.25: 新装默认接收开着，导轨那个开关必须读"开"',
     );
 
-    await tester.tap(find.byType(OinkSwitch));
+    await tester.tap(find.byType(OverhopSwitch));
     await tester.pumpAndSettle();
 
     // The receiver is off AND the choice was persisted. Before the fix the second
@@ -68,7 +68,7 @@ void main() {
     expect((await backend.platform.loadSettings()).acceptByDefault, isFalse);
     expect(find.text('接收已关闭'), findsOneWidget);
     expect(
-      tester.widget<OinkSwitch>(find.byType(OinkSwitch)).value,
+      tester.widget<OverhopSwitch>(find.byType(OverhopSwitch)).value,
       isFalse,
     );
   });

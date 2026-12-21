@@ -21,7 +21,7 @@ import 'package:lanlink_app/ui/shell/phone_shell.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -56,7 +56,7 @@ const double kWideBaselineDeviceRowHeight = 56;
 
 /// The avatar fill inside a device row: the scheme's neutral
 /// `surfaceContainerHighest` `#ECEEF3` (0.2.66 — the row's mark is the shared
-/// `OinkDeviceAvatar` squircle; a connected peer is told apart by the **emerald
+/// `OverhopDeviceAvatar` squircle; a connected peer is told apart by the **emerald
 /// dot**, never by tinting the whole tile). Pinned by value because the
 /// white-card rework is exactly the kind
 /// of change that would tint it without anyone noticing.
@@ -175,9 +175,9 @@ void main() {
     // The phone form: a bottom bar with exactly three destinations.
     //
     // **0.2.66**: the bar is the app's own `Container` (key
-    // `oink-bottom-bar`), not Material's `NavigationBar` — the M3 pill is exactly
+    // `overhop-bottom-bar`), not Material's `NavigationBar` — the M3 pill is exactly
     // what the parity pass removed. Three named destinations is the contract.
-    final Finder bar = find.byKey(const ValueKey<String>('oink-bottom-bar'));
+    final Finder bar = find.byKey(const ValueKey<String>('overhop-bottom-bar'));
     expect(bar, findsOneWidget);
     expect(
       tester
@@ -256,7 +256,7 @@ void main() {
 
     // 4. …and its avatar fill, the value the white-card rework would tint.
     //
-    // **0.2.66**: the row's leading mark is `OinkDeviceAvatar` (an
+    // **0.2.66**: the row's leading mark is `OverhopDeviceAvatar` (an
     // `AnimatedContainer` with a [ShapeDecoration]) — the same squircle every
     // surface uses — not a `CircleAvatar`. The baseline pins the *neutral fill*
     // it must paint, which is the property the old assertion was actually about.
@@ -265,7 +265,7 @@ void main() {
           .descendant(
             of: find.descendant(
               of: find.byType(DeviceRow).first,
-              matching: find.byType(OinkDeviceAvatar),
+              matching: find.byType(OverhopDeviceAvatar),
             ),
             matching: find.byType(AnimatedContainer),
           )

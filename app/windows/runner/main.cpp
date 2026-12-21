@@ -27,10 +27,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  // The window/taskbar title. `lanlink`, not the template's `lanlink_app`: the
+  // The window/taskbar title. `Overhop`, not the template's `lanlink_app`: the
   // display name is the product name (kAppName in lib/app_info.dart), and the
   // bundled executable name still follows the CMake BINARY_NAME.
-  if (!window.Create(L"lanlink", origin, size)) {
+  if (!window.Create(L"Overhop", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

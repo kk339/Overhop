@@ -78,7 +78,7 @@ import 'package:flutter/material.dart';
 import '../app_info.dart';
 import 'help_page.dart';
 import 'theme.dart';
-import 'widgets/oink_widgets.dart';
+import 'widgets/overhop_widgets.dart';
 
 /// Standalone 「关于」 page — **a phone destination since 0.2.74**.
 ///
@@ -146,7 +146,7 @@ class AboutBody extends StatelessWidget {
   /// `DateTime.now().year` would make the widget test's literal assertion depend
   /// on the machine clock, i.e. the test would break on New Year's Day for a
   /// reason that has nothing to do with the page.
-  static const String _copyright = '© 2026 lanlink';
+  static const String _copyright = '© 2026 Overhop';
 
   /// The slogan under the name — the one sentence that says what the product is.
   ///
@@ -188,7 +188,7 @@ class AboutBody extends StatelessWidget {
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 color: theme.colorScheme.surfaceContainer,
-                shape: oinkSquircleShape(
+                shape: overhopSquircleShape(
                   99,
                   side: BorderSide(color: dividerColor(theme), width: 1),
                 ),
@@ -220,7 +220,7 @@ class AboutBody extends StatelessWidget {
 
           // ── 信息 (read-only) ───────────────────────────────────────────────
           const SizedBox(height: 24),
-          OinkGroup(
+          OverhopGroup(
             title: '信息',
             children: <Widget>[
               _infoRow(theme, '数据去向', '只在你与对端设备之间，不经任何服务器'),
@@ -240,7 +240,7 @@ class AboutBody extends StatelessWidget {
 
           // ── 其他 (tappable) ────────────────────────────────────────────────
           const SizedBox(height: 20),
-          OinkGroup(
+          OverhopGroup(
             title: '其他',
             children: <Widget>[
               _navRow(
@@ -391,7 +391,7 @@ class AboutBody extends StatelessWidget {
           ],
         ),
         actions: <Widget>[
-          OinkPressScale(
+          OverhopPressScale(
             child: FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('知道了'),

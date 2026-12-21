@@ -1,4 +1,4 @@
-/// Oink-inspired "soft, flat, quiet" light & dark theme and semantic palette
+/// Overhop "soft, flat, quiet" light & dark theme and semantic palette
 /// (`ui/theme.dart`).
 ///
 /// Preserves every existing exported constant and helper signature so all
@@ -43,7 +43,7 @@ const Color kHoverFill = Color(0x0C111827);
 /// The width of the selected row's leading brand-coloured bar.
 const double kSelectionBarWidth = 3;
 
-/// Corner radius for cards and message bubbles (Oink generous squircle).
+/// Corner radius for cards and message bubbles (Overhop generous squircle).
 const double kRadiusCard = 16;
 
 /// Corner radius for thumbnails and compact controls.
@@ -65,12 +65,12 @@ const Duration kMotionBase = Duration(milliseconds: 220);
 const Duration kMotionSlow = Duration(milliseconds: 320);
 
 /// A strictly bounded [Curve] backed by a real damped harmonic oscillator
-/// ([SpringSimulation]), matching Oink UI's analytical spring presets while
+/// ([SpringSimulation]), matching Overhop UI's analytical spring presets while
 /// guaranteeing `transformInternal(1.0) == 1.0` so `pumpAndSettle()` always
 /// terminates cleanly.
-class OinkSpringCurve extends Curve {
+class OverhopSpringCurve extends Curve {
   /// Creates a bounded spring curve for [spring] sampled over [durationSeconds].
-  const OinkSpringCurve({
+  const OverhopSpringCurve({
     required this.stiffness,
     required this.damping,
     required this.durationSeconds,
@@ -105,15 +105,15 @@ class OinkSpringCurve extends Curve {
 
 /// Critically damped soft spring (`k: 170, c: 26`, 0% overshoot) for sheets,
 /// panes, and press-in motion.
-const Curve kSpringSoft = OinkSpringCurve(
+const Curve kSpringSoft = OverhopSpringCurve(
   stiffness: 170,
   damping: 26,
   durationSeconds: 0.56,
 );
 
-/// Signature Oink spring (`k: 260, c: 24`, ~3% gentle overshoot) for switches,
+/// Signature Overhop spring (`k: 260, c: 24`, ~3% gentle overshoot) for switches,
 /// sliding pills, and focus transitions.
-const Curve kSpringOink = OinkSpringCurve(
+const Curve kSpringOverhop = OverhopSpringCurve(
   stiffness: 260,
   damping: 24,
   durationSeconds: 0.45,
@@ -121,24 +121,24 @@ const Curve kSpringOink = OinkSpringCurve(
 
 /// Expressive release spring (`k: 300, c: 18`) for tactile press-up rebound and
 /// completion badge pops.
-const Curve kSpringBouncy = OinkSpringCurve(
+const Curve kSpringBouncy = OverhopSpringCurve(
   stiffness: 300,
   damping: 18,
   durationSeconds: 0.52,
 );
 
-/// Crisp deceleration curve (Oink-style purposeful motion).
+/// Crisp deceleration curve (Overhop-style purposeful motion).
 const Curve kCurveOutExpo = kSpringSoft;
 
 /// Gentle overshoot spring curve for switches and completion badges.
-const Curve kCurveSpring = kSpringOink;
+const Curve kCurveSpring = kSpringOverhop;
 
-/// Multiplier matching `oink-ui`'s `--ok-rk: 1.45` so continuous-curvature
+/// Multiplier matching the `1.45` continuous-curvature factor so continuous-curvature
 /// squircles read at the same visual generosity as their nominal radius.
 const double kSquircleFactor = 1.45;
 
 /// Continuous-curvature superellipse border (Flutter-native squircle).
-OutlinedBorder oinkSquircleShape(
+OutlinedBorder overhopSquircleShape(
   double radius, {
   BorderSide side = BorderSide.none,
 }) =>
@@ -180,7 +180,7 @@ const double kBubbleMaxWidthPx = 460;
 /// A message bubble's maximum width as a fraction of its pane on narrow views.
 const double kBubbleMaxWidthFactor = 0.78;
 
-/// Builds the app's Oink-styled **light** theme for [seedColor].
+/// Builds the app's Overhop-styled **light** theme for [seedColor].
 ThemeData buildLightTheme({Color seedColor = kSeedColor}) {
   final ColorScheme scheme = ColorScheme.fromSeed(
     seedColor: seedColor,
@@ -198,7 +198,7 @@ ThemeData buildLightTheme({Color seedColor = kSeedColor}) {
     onSurface: const Color(0xFF14171F),
     onSurfaceVariant: const Color(0xFF5B6475),
   );
-  return _applyOinkComponentThemes(
+  return _applyOverhopComponentThemes(
     _withCjkFallback(
       ThemeData(
         useMaterial3: true,
@@ -216,7 +216,7 @@ ThemeData buildLightTheme({Color seedColor = kSeedColor}) {
   );
 }
 
-/// Builds the app's Oink-styled **dark** theme for [seedColor].
+/// Builds the app's Overhop-styled **dark** theme for [seedColor].
 ThemeData buildDarkTheme({Color seedColor = kSeedColor}) {
   final ColorScheme scheme = ColorScheme.fromSeed(
     seedColor: seedColor,
@@ -243,7 +243,7 @@ ThemeData buildDarkTheme({Color seedColor = kSeedColor}) {
     onSurface: const Color(0xFFF2F4F8),
     onSurfaceVariant: const Color(0xFFA1AAB9),
   );
-  return _applyOinkComponentThemes(
+  return _applyOverhopComponentThemes(
     _withCjkFallback(
       ThemeData(
         useMaterial3: true,
@@ -262,7 +262,7 @@ ThemeData buildDarkTheme({Color seedColor = kSeedColor}) {
   );
 }
 
-ThemeData _applyOinkComponentThemes(
+ThemeData _applyOverhopComponentThemes(
   ThemeData base, {
   required Color hairline,
   required Color cardFill,
@@ -301,7 +301,7 @@ ThemeData _applyOinkComponentThemes(
       elevation: 0,
       color: cardFill,
       margin: EdgeInsets.zero,
-      shape: oinkSquircleShape(
+      shape: overhopSquircleShape(
         kRadiusCard,
         side: BorderSide(color: hairline, width: 1),
       ),
@@ -310,7 +310,7 @@ ThemeData _applyOinkComponentThemes(
       elevation: 0,
       backgroundColor: cardFill,
       surfaceTintColor: Colors.transparent,
-      shape: oinkSquircleShape(
+      shape: overhopSquircleShape(
         22,
         side: BorderSide(color: hairline, width: 1),
       ),
@@ -330,7 +330,7 @@ ThemeData _applyOinkComponentThemes(
     tooltipTheme: TooltipThemeData(
       decoration: ShapeDecoration(
         color: isDark ? const Color(0xFF2C323F) : const Color(0xFF1E232E),
-        shape: oinkSquircleShape(
+        shape: overhopSquircleShape(
           8,
           side: BorderSide(
             color: isDark
@@ -372,7 +372,7 @@ ThemeData _applyOinkComponentThemes(
       elevation: 0,
       color: cardFill,
       surfaceTintColor: Colors.transparent,
-      shape: oinkSquircleShape(
+      shape: overhopSquircleShape(
         14,
         side: BorderSide(color: hairline, width: 1),
       ),
@@ -382,7 +382,7 @@ ThemeData _applyOinkComponentThemes(
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         textStyle: const TextStyle(fontWeight: FontWeight.w500),
-        shape: oinkSquircleShape(12),
+        shape: overhopSquircleShape(12),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -392,14 +392,14 @@ ThemeData _applyOinkComponentThemes(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         side: BorderSide(color: hairline, width: 1),
         textStyle: const TextStyle(fontWeight: FontWeight.w500),
-        shape: oinkSquircleShape(12),
+        shape: overhopSquircleShape(12),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         textStyle: const TextStyle(fontWeight: FontWeight.w500),
-        shape: oinkSquircleShape(10),
+        shape: overhopSquircleShape(10),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -439,7 +439,7 @@ ThemeData _applyOinkComponentThemes(
       contentTextStyle: base.textTheme.bodyMedium?.copyWith(
         color: onSurface,
       ),
-      shape: oinkSquircleShape(
+      shape: overhopSquircleShape(
         14,
         side: BorderSide(color: hairline, width: 1),
       ),
@@ -477,7 +477,7 @@ Color paneSurface(ThemeData theme) => theme.brightness == Brightness.dark
     ? const Color(0xFF1A1D24)
     : kPaneSurface;
 
-/// The width of the seam between two panes (crisp 1px Oink hairline).
+/// The width of the seam between two panes (crisp 1px Overhop hairline).
 const double kPaneSeam = 1;
 
 /// The seam's fill in the light theme.

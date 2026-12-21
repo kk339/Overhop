@@ -12,7 +12,7 @@
 library;
 
 /// The app's display name.
-const String kAppName = 'lanlink';
+const String kAppName = 'Overhop';
 
 /// The in-app brand mark (transparent PNG, the three prisms + the centre dot).
 ///

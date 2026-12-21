@@ -41,7 +41,8 @@ import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/domain/selectors.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
+import 'package:lanlink_app/ui/widgets/status_chip.dart';
 
 import '../support/pump_app.dart';
 
@@ -163,12 +164,12 @@ Future<_Thread> _mount(
 /// The bar's fraction — the number the user is watching — or `null` when no bar
 /// is drawn at all.
 double? _barValue(WidgetTester tester) {
-  final Finder finder = find.byType(OinkTransferProgressBar);
+  final Finder finder = find.byType(OverhopTransferProgressBar);
   if (finder.evaluate().isEmpty) {
     return null;
   }
   expect(finder, findsOneWidget, reason: 'one bubble → at most one bar');
-  return tester.widget<OinkTransferProgressBar>(finder).value;
+  return tester.widget<OverhopTransferProgressBar>(finder).value;
 }
 
 void main() {
@@ -251,7 +252,8 @@ void main() {
 
   testWidgets(
       '判据 4（回归）: 全部传完 → 传输中时是 100% 且无「第 k/N 个」；'
-      '消息转 done 后进度条消失、气泡读 已完成', (WidgetTester tester) async {
+      '消息转 done 后进度条消失、卡内显示已完成标记且无下方 StatusChip',
+      (WidgetTester tester) async {
     final _Thread thread = await _mount(
       tester,
       fileCount: 2,
@@ -271,7 +273,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_barValue(tester), isNull);
-    expect(find.text('已完成'), findsOneWidget);
+    expect(find.byType(StatusChip), findsNothing,
+        reason: 'done messages never draw the lower ● 已完成 footer');
+    expect(find.text('已完成'), findsNothing);
+    expect(find.byType(OverhopCheckBadge), findsWidgets,
+        reason: 'the multi-file card keeps its in-card green check badge');
     expect(find.textContaining('第 '), findsNothing);
 
     thread.dispose();

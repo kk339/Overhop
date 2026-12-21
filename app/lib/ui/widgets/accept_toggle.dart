@@ -1,6 +1,6 @@
 /// The receive-mode switch (spec §2 `accept_toggle.dart`, PRD §4.1 status bar).
 ///
-/// Upgraded to Oink UI styling with [OinkSwitch] stretchy-thumb press physics
+/// Upgraded to Overhop UI styling with [OverhopSwitch] stretchy-thumb press physics
 /// while preserving the exact copy and controller contract.
 ///
 /// Layering (M4 §8.1): `ui/**` imports only `package:flutter/**` and this
@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../theme.dart';
-import 'oink_widgets.dart';
+import 'overhop_widgets.dart';
 
 /// A labelled switch that turns the receive mode on or off.
 class AcceptToggle extends StatelessWidget {
@@ -52,7 +52,7 @@ class AcceptToggle extends StatelessWidget {
                 color: accepting
                     ? primary.withValues(alpha: 0.12)
                     : theme.colorScheme.surfaceContainer,
-                shape: oinkSquircleShape(10),
+                shape: overhopSquircleShape(10),
               ),
               child: Icon(
                 accepting ? Icons.download_done : Icons.download_outlined,
@@ -90,7 +90,7 @@ class AcceptToggle extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            OinkSwitch(
+            OverhopSwitch(
               value: accepting,
               onChanged: enabled ? onChanged : null,
             ),

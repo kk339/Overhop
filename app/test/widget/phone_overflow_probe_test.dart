@@ -35,9 +35,9 @@ void main() {
       expect(tester.takeException(), isNull);
 
       // The bottom bar has all three destinations. (0.2.66: it is the app's own
-      // 60 dp bar, keyed `oink-bottom-bar` — each destination is named in the
+      // 60 dp bar, keyed `overhop-bottom-bar` — each destination is named in the
       // semantics tree instead of being a `NavigationDestination`.)
-      final Finder bar = find.byKey(const ValueKey<String>('oink-bottom-bar'));
+      final Finder bar = find.byKey(const ValueKey<String>('overhop-bottom-bar'));
       expect(bar, findsOneWidget);
       expect(
         tester

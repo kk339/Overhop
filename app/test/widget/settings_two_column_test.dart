@@ -10,7 +10,7 @@
 ///    desktop's *only* way to turn receiving off. Selecting it is a product
 ///    decision, so it is pinned here (a later "tidy-up" that flips the default
 ///    back would otherwise be invisible).
-/// 2. **The accent dots really re-colour the app.** Until now the Oink selling
+/// 2. **The accent dots really re-colour the app.** Until now the Overhop selling
 ///    point — one brand accent, switched from 设置 — had **zero** coverage: a
 ///    dot that did nothing but paint itself would have stayed green.
 /// 3. **关于 is a card, not a pushed page** (0.2.74). It used to be a row at the
@@ -214,7 +214,7 @@ void main() {
               of: find.byType(AboutBody), matching: find.text('信息')),
           findsOneWidget);
       expect(find.text('其他'), findsOneWidget);
-      expect(find.text('© 2026 lanlink'), findsOneWidget);
+      expect(find.text('© 2026 Overhop'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('settings-entry-transfer')),
           findsOneWidget,
           reason: 'the entry column is still mounted: nothing was covered');
@@ -239,7 +239,7 @@ void main() {
 
     testWidgets(
         'tapping a dot writes the app-wide accent AND re-seeds the MaterialApp '
-        '(the Oink selling point, not a self-painting dot)',
+        '(the Overhop selling point, not a self-painting dot)',
         (WidgetTester tester) async {
       final FakeBackend backend = FakeBackend();
       addTearDown(backend.dispose);

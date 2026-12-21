@@ -1,5 +1,5 @@
 /// Runtime appearance state: theme mode (system / light / dark) and accent
-/// colour presets (Oink UI style).
+/// colour presets.
 ///
 /// Layering (spec §8.1): `ui/**` imports only `package:flutter/*` and sibling
 /// `ui/**`; never `dart:io` / `lanlink_core` / `lanlink_store`.
@@ -12,8 +12,8 @@ enum LanlinkAccent {
   /// Default restrained brand blue (matches original `kSeedColor`).
   blue('克制蓝', Color(0xFF3B6EF6)),
 
-  /// Oink UI default soft rose-pink.
-  pink('Oink 柔粉', Color(0xFFE64980)),
+  /// Soft rose-pink accent.
+  pink('柔粉', Color(0xFFE64980)),
 
   /// Warm coral-orange.
   orange('暖橙', Color(0xFFEA6A32)),

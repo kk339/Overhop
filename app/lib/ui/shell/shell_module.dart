@@ -90,7 +90,7 @@ extension ShellModuleUi on ShellModule {
 
   /// The rail icon (the selected state is expressed with colour + fill).
   ///
-  /// **0.2.66 (Oink parity, spec §2-A):** every navigation glyph is a **thin
+  /// **0.2.66 (Overhop parity, spec §2-A):** every navigation glyph is a **thin
   /// outline**. The filled Material set (`forum` / `history` / `archive` /
   /// `settings`) read as heavy Android-native tools next to the reference's
   /// hairline icons, so the four entries now use their `*_outlined` / rounded

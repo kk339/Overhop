@@ -39,9 +39,9 @@ const int _kPort = 49494;
 const Map<ManualProbeFailure, String> _kExpectedCopy =
     <ManualProbeFailure, String>{
   ManualProbeFailure.badInput: '地址格式不对。填 `192.168.1.23` 或 `192.168.1.23:49494`。',
-  ManualProbeFailure.unreachable: '连不上。确认对方开着 lanlink、两台在同一 Wi-Fi，且没开『AP 隔离』。',
+  ManualProbeFailure.unreachable: '连不上。确认对方开着 Overhop、两台在同一 Wi-Fi，且没开『AP 隔离』。',
   ManualProbeFailure.certificateMismatch: '这个地址上的设备身份对不上。可能对方重装过，或这个 IP 分给了别的机器。',
-  ManualProbeFailure.notLanlink: '这个地址上不是 lanlink。确认端口是 49494。',
+  ManualProbeFailure.notLanlink: '这个地址上不是 Overhop。确认端口是 49494。',
 };
 
 /// A successful probe outcome for the address above.

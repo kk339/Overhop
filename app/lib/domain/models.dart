@@ -128,6 +128,7 @@ class PeerDevice {
     this.lastIp,
     this.lastSeenAt,
     this.lastPreview,
+    this.lastMessageKind,
     this.lastActivityAt,
     this.conversationId,
   });
@@ -160,6 +161,9 @@ class PeerDevice {
   /// Preview of the latest message, from history, or `null`.
   final String? lastPreview;
 
+  /// Kind of the latest message (`file` or `text`), or `null` when unknown.
+  final MessageKind? lastMessageKind;
+
   /// Latest message time, from history, or `null`.
   final DateTime? lastActivityAt;
 
@@ -187,6 +191,7 @@ class PeerDevice {
     String? lastIp,
     DateTime? lastSeenAt,
     String? lastPreview,
+    MessageKind? lastMessageKind,
     DateTime? lastActivityAt,
     String? conversationId,
   }) =>
@@ -200,6 +205,7 @@ class PeerDevice {
         lastIp: lastIp ?? this.lastIp,
         lastSeenAt: lastSeenAt ?? this.lastSeenAt,
         lastPreview: lastPreview ?? this.lastPreview,
+        lastMessageKind: lastMessageKind ?? this.lastMessageKind,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         conversationId: conversationId ?? this.conversationId,
       );
@@ -216,6 +222,7 @@ class PeerDevice {
       other.lastIp == lastIp &&
       other.lastSeenAt == lastSeenAt &&
       other.lastPreview == lastPreview &&
+      other.lastMessageKind == lastMessageKind &&
       other.lastActivityAt == lastActivityAt &&
       other.conversationId == conversationId;
 
@@ -230,6 +237,7 @@ class PeerDevice {
       lastIp,
       lastSeenAt,
       lastPreview,
+      lastMessageKind,
       lastActivityAt,
       conversationId);
 

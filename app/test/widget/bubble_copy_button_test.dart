@@ -49,7 +49,7 @@ const ValueKey<String> _copyKey = ValueKey<String>('bubble-copy-text');
 /// **The layout, measured at 1400×1000 on the real desktop path, one incoming
 /// text message** (the case that also draws the 「已完成」chip):
 ///
-/// | | 0.2.31 (Telegram) | **0.2.65 (Oink)** |
+/// | | 0.2.31 (Telegram) | **0.2.65 (Overhop)** |
 /// |---|---|---|
 /// | the card (bubble body) | `434.0 × 64.0` | `434.0 × 64.0` — **still unchanged**, at `528,189` |
 /// | the body text | `554,201 → 964,241` | `540,201 → 950,241` — same `410 × 40`, shifted left 14 |
@@ -57,7 +57,7 @@ const ValueKey<String> _copyKey = ValueKey<String>('bubble-copy-text');
 /// | the whole bubble | `872.0 × 88.0` | `886.0 × 90.0` |
 /// | the 「复制」button | `36.8 × 20.0` at `601.5,257` | `36.8 × 20.0` at `602,258` — unchanged |
 ///
-/// ★ **Why the paragraph moved 14 px left in Oink.** `StatusChip` is a soft
+/// ★ **Why the paragraph moved 14 px left in Overhop.** `StatusChip` is a soft
 /// tinted pill now (`status_chip.dart`: `EdgeInsets.symmetric(horizontal: 8)` +
 /// a 6.5 dp dot instead of an 8 dp one) — it is ~14.5 px wider than the old
 /// "dot + word". The meta row is the widest child of the bubble, the bubble is
@@ -77,9 +77,10 @@ const Size _baselineCard = Size(434.0, 62.0);
 /// **尺寸一字未改** —— 气泡贴着右栏顶栏底边排，顶栏高了 6，气泡就整体下移 6。
 /// 这条基线钉的是「卡片和段落都没有被按钮重排」，那条判据仍然成立。
 const Rect _baselineText = Rect.fromLTRB(543.0, 136.0, 947.0, 176.0);
-/// 0.2.66: 88, i.e. the same −2 the card took (the bubble is the card plus its
-/// meta row, and the row itself did not change).
-const Size _baselineBubble = Size(886.0, 88.0);
+/// Delivered (`done`) messages no longer draw a lower `StatusChip` (22 dp); the
+/// meta row now carries the 20 dp 「复制」 button alone, so the bubble is 86.0
+/// tall (`62 card + 4 gap + 20 button`).
+const Size _baselineBubble = Size(886.0, 86.0);
 
 /// The button's **height** is ours (`minimumSize` + `VisualDensity.compact`), so
 /// it is pinned exactly; its width follows two glyphs of `bodySmall` plus 12 dp
@@ -175,19 +176,17 @@ void main() {
     expect(tester.getSize(button).height, _baselineButtonHeight);
     expect(tester.getSize(button).width, closeTo(_baselineButtonWidth, 0.01));
 
-    // 2. It really is *below* the card and *on the chip's line* — not floating
-    //    somewhere else in the bubble.
+    // 2. It really is *below* the card and flush with its left edge — no lower
+    //    `● 已完成` StatusChip on a delivered (`done`) message, and zero dangling
+    //    leading gap before 「复制」.
     final Rect cardRect = tester.getRect(card);
     final Rect buttonRect = tester.getRect(button);
-    final Rect chipRect = tester.getRect(find.byType(StatusChip));
+    expect(find.byType(StatusChip), findsNothing,
+        reason: 'delivered (done) messages never draw a lower StatusChip');
     expect(buttonRect.top, greaterThan(cardRect.bottom),
         reason: 'the button belongs under the bubble, not inside it');
-    expect(buttonRect.center.dy, closeTo(chipRect.center.dy, 0.5),
-        reason: 'the button and the status chip share **one line**: both are '
-            'centred in the same meta row (the button is 4 dp taller, which is '
-            'why the row is 20 dp and not 16)');
-    expect(buttonRect.left, greaterThan(chipRect.right),
-        reason: 'reads "已完成 复制" left→right, the way the row is written');
+    expect(buttonRect.left, closeTo(cardRect.left, 0.5),
+        reason: 'with no StatusChip, 「复制」 sits flush with the card\'s left edge');
   });
 
   testWidgets(
@@ -206,7 +205,7 @@ void main() {
             'character — no time, no status, no added quotes');
     expect(find.text('已复制'), findsOneWidget,
         reason: 'the confirmation follows the write, never precedes it');
-    expect(find.byType(OinkMenuSurface), findsNothing,
+    expect(find.byType(OverhopMenuSurface), findsNothing,
         reason: 'pressing the button is not a selection gesture — the layer '
             'above the list must not raise its copy toolbar over a click');
   });
@@ -218,10 +217,10 @@ void main() {
     addTearDown(backend.dispose);
     await _pumpDesktop(tester, backend);
 
-    // Only the newest bubble draws the status chip (docs/19 §9-A), so the first
-    // two have no meta row for any other reason — the button must be enough.
-    expect(find.byType(StatusChip), findsOneWidget,
-        reason: 'sanity: the older bubbles really have no status to show');
+    // Delivered (`done`) bubbles never draw a lower StatusChip — every bubble's
+    // meta row exists solely because of the 「复制」 button.
+    expect(find.byType(StatusChip), findsNothing,
+        reason: 'delivered (done) bubbles never show a lower StatusChip');
     expect(find.byKey(_copyKey), findsNWidgets(3),
         reason: 'every text bubble must offer "copy the whole message" — it is '
             'the only way left to get one out');

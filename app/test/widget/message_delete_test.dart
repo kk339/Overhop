@@ -73,7 +73,7 @@ Future<void> _mouseDrag(WidgetTester tester, Offset from, Offset to) async {
 
 /// 「删除消息」 inside the selection toolbar (the text-bubble path).
 Finder _toolbarDelete() => find.descendant(
-      of: find.byType(OinkMenuSurface),
+      of: find.byType(OverhopMenuSurface),
       matching: find.text('删除消息'),
     );
 
@@ -219,10 +219,10 @@ void main() {
 
     // ★ The 0.2.31/0.2.35 toolbar is untouched: same widget, same Flutter
     // labels, same entries — 「删除消息」 is **appended**, not a new menu.
-    expect(find.byType(OinkMenuSurface), findsOneWidget);
+    expect(find.byType(OverhopMenuSurface), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.text('复制'),
       ),
       findsOneWidget,
@@ -230,7 +230,7 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.text('全选'),
       ),
       findsOneWidget,
@@ -337,7 +337,7 @@ void main() {
     await _rightClickAt(tester, Offset.lerp(from, to, 0.5)!);
 
     // The toolbar itself is still there — the selection layer is unchanged.
-    expect(find.byType(OinkMenuSurface), findsOneWidget);
+    expect(find.byType(OverhopMenuSurface), findsOneWidget);
     expect(_toolbarDelete(), findsNothing,
         reason: '删除的是一条记录，但这条还在传：菜单里不能出现删除');
     expect(backend.repo.history(conversationId), hasLength(1),
@@ -419,7 +419,7 @@ void main() {
     // 0.2.36 gated 「删除消息」 on a selection, which on a desktop meant "select a
     // word, then right click" — *"右键删除这一块确实啊，文字有点不好说"*. A right
     // click with nothing selected is now the whole message's menu.
-    expect(find.byType(OinkMenuSurface), findsOneWidget);
+    expect(find.byType(OverhopMenuSurface), findsOneWidget);
     expect(_toolbarDelete(), findsOneWidget);
     // …and it is a menu, not an action: the row is still there until it is used.
     expect(backend.repo.history(conversationId), hasLength(1));

@@ -24,7 +24,7 @@ import '../../domain/peer_discovery.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets/local_info_sheet.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import 'shell_controller.dart';
 import 'shell_module.dart';
 
@@ -247,7 +247,7 @@ class NavRail extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
                     color: cardSurface(theme),
-                    shape: oinkSquircleShape(
+                    shape: overhopSquircleShape(
                       kRadiusNavItem,
                       side: BorderSide(color: dividerColor(theme), width: 1),
                     ),
@@ -309,12 +309,12 @@ class NavRail extends StatelessWidget {
       ),
     );
 
-    final Widget tappable = OinkPressScale(
+    final Widget tappable = OverhopPressScale(
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           onTap: () => controller.selectModule(module),
-          customBorder: oinkSquircleShape(kRadiusNavItem),
+          customBorder: overhopSquircleShape(kRadiusNavItem),
           child: row,
         ),
       ),
@@ -360,13 +360,13 @@ class NavRail extends StatelessWidget {
     final Widget tappable = collapsed
         ? Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: OinkPressScale(
+            child: OverhopPressScale(
               enabled: enabled,
               pressedScale: 0.96,
               child: Material(
                 type: MaterialType.transparency,
                 child: InkWell(
-                  customBorder: oinkSquircleShape(kRadiusNavItem),
+                  customBorder: overhopSquircleShape(kRadiusNavItem),
                   onTap: enabled
                       ? () => unawaited(settings.setAccepting(!accepting))
                       : null,
@@ -380,18 +380,18 @@ class NavRail extends StatelessWidget {
           )
         : Padding(
             padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-            child: OinkPressScale(
+            child: OverhopPressScale(
               enabled: enabled,
               pressedScale: 0.98,
               child: Material(
                 color: cardSurface(theme),
-                shape: oinkSquircleShape(
+                shape: overhopSquircleShape(
                   kRadiusNavItem,
                   side: BorderSide(color: dividerColor(theme), width: 1),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  customBorder: oinkSquircleShape(kRadiusNavItem),
+                  customBorder: overhopSquircleShape(kRadiusNavItem),
                   onTap: enabled
                       ? () => unawaited(settings.setAccepting(!accepting))
                       : null,
@@ -414,7 +414,7 @@ class NavRail extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        OinkSwitch(
+                        OverhopSwitch(
                           value: accepting,
                           compact: true,
                           onChanged: enabled
@@ -523,14 +523,14 @@ class NavRail extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Center(
-            child: OinkPressScale(
+            child: OverhopPressScale(
               pressedScale: 0.98,
               child: Material(
                 type: MaterialType.transparency,
                 child: InkWell(
                   key: const ValueKey<String>('rail-local-identity'),
                   onTap: () => _openLocalInfo(context),
-                  customBorder: oinkSquircleShape(_localAvatarRadius),
+                  customBorder: overhopSquircleShape(_localAvatarRadius),
                   hoverColor:
                       theme.colorScheme.onSurface.withValues(alpha: 0.045),
                   // The mark stays 30×30; only the **hit** box is grown to
@@ -558,12 +558,12 @@ class NavRail extends StatelessWidget {
         // hovering still lets you read the address out loud without opening the
         // sheet.
         message: '$name\n$addressLine',
-        child: OinkPressScale(
+        child: OverhopPressScale(
           pressedScale: 0.98,
           child: Material(
             key: const ValueKey<String>('rail-local-identity'),
             color: cardSurface(theme),
-            shape: oinkSquircleShape(
+            shape: overhopSquircleShape(
               _localCardRadius,
               side: BorderSide(color: dividerColor(theme), width: 1),
             ),
@@ -700,7 +700,7 @@ class NavRail extends StatelessWidget {
         // keeps seeing only the one active-module slider fill.
         child: Material(
           color: tint,
-          shape: oinkSquircleShape(10),
+          shape: overhopSquircleShape(10),
           clipBehavior: Clip.antiAlias,
           child: body,
         ),

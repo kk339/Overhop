@@ -17,10 +17,10 @@ import '../theme.dart';
 
 /// The four ordered self-help steps shown when no device is discovered.
 const List<String> kTroubleshootHints = <String>[
-  '确认对方的 lanlink 应用已经打开',
+  '确认对方的 Overhop 应用已经打开',
   '确认两台设备连接在同一个 Wi-Fi / 局域网',
   '检查路由器是否开启了「AP 隔离」（无线设备之间相互隔离）',
-  '检查 Windows 防火墙是否拦截了 lanlink 的入站连接',
+  '检查 Windows 防火墙是否拦截了 Overhop 的入站连接',
 ];
 
 /// A titled, numbered list of troubleshooting steps.
@@ -50,7 +50,7 @@ class TroubleshootHints extends StatelessWidget {
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: theme.colorScheme.surfaceContainer,
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             14,
             side: BorderSide(color: line, width: 1),
           ),
@@ -82,7 +82,7 @@ class TroubleshootHints extends StatelessWidget {
                         alignment: Alignment.center,
                         decoration: ShapeDecoration(
                           color: cardSurface(theme),
-                          shape: oinkSquircleShape(
+                          shape: overhopSquircleShape(
                             6,
                             side: BorderSide(color: line, width: 1),
                           ),

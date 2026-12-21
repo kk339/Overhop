@@ -70,7 +70,7 @@ const String _bodyMixed = '这是一段文字，带标点！and English.';
 /// caret margin, an extra `Padding` — moves at least one of these numbers, which
 /// is exactly what these assertions are here to catch.
 ///
-/// ★ **Oink 重基线（0.2.65）：尺寸全不变，Y 统一下移 3 —— 这是"旁注变高"，不是
+/// ★ **Overhop 重基线（0.2.65）：尺寸全不变，Y 统一下移 3 —— 这是"旁注变高"，不是
 /// "正文被重排"。** `StatusChip` 从业界的「8 dp 圆点 + 一行字」（16 dp 高）变成
 /// 一个带内边距的软色药丸（`status_chip.dart`：`vertical: 3` ⟹ 22 dp 高），
 /// 卡片下方那一行因此长了 6 dp；而这条用例把气泡**居中**放在 800 dp 高的盒子里
@@ -83,13 +83,16 @@ const String _bodyMixed = '这是一段文字，带标点！and English.';
 /// not move — so the same sentence wraps 6 px earlier. Height is unchanged.
 const Size _baselineText = Size(224.8, 60.0);
 /// 0.2.66: +3 on the left / −3 on the right — the bubble's inset went from
-/// `12` to `14 + 1 px hairline`. Same top, same height.
-const Rect _baselineTextRect = Rect.fromLTRB(41.0, 357.0, 265.8, 417.0);
+/// `12` to `14 + 1 px hairline`. With the lower `● 已完成` StatusChip removed on
+/// `done` messages (`22 dp` chip + `4 dp` gap = `26 dp`), the centred bubble in
+/// the 800 dp box shifts down by `+13.0` (`(108 − 82) / 2`) while text and card
+/// sizes remain untouched (`224.8 × 60.0` / `254.8 × 82.0`).
+const Rect _baselineTextRect = Rect.fromLTRB(41.0, 370.0, 265.8, 430.0);
 /// Width is **unchanged** (254.8): the 6 px the padding + hairline added is
 /// exactly the 6 px the paragraph gave up when it wrapped earlier. Height loses
 /// the 2 px the vertical padding gave back (12 → 10), so 84 → 82.
 const Size _baselineCard = Size(254.8, 82.0);
-const Rect _baselineCardRect = Rect.fromLTRB(26.0, 346.0, 280.8, 428.0);
+const Rect _baselineCardRect = Rect.fromLTRB(26.0, 359.0, 280.8, 441.0);
 
 PeerDevice _peer() => const PeerDevice(
       fingerprint: 'CC01',
@@ -323,8 +326,9 @@ void main() {
             'must not appear on top of it');
     expect(find.byKey(const ValueKey<String>('fast-menu-copyText')), findsNothing);
     // The selection really happened: the platform toolbar is up…
-    expect(find.byType(OinkMenuSurface), findsOneWidget,
+    expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget,
         reason: 'the copy toolbar is how a phone user copies the selection');
+    expect(find.byType(OverhopMenuSurface), findsNothing);
     // …and the selection is copyable through the standard shortcut.
     await _controlC(tester);
     expect(copied, hasLength(1));

@@ -37,13 +37,13 @@ import '../../domain/models.dart';
 import '../format.dart';
 import '../scope.dart';
 import '../theme.dart';
-import 'oink_widgets.dart';
+import 'overhop_widgets.dart';
 import 'press_scale.dart';
 
 /// The icon for a [DeviceKind], hoisted from the old `device_card._iconForKind`
 /// (design K4) so a device kind becomes pixels in exactly one place.
 ///
-/// **0.2.66 (Oink parity, spec §2-A):** outline glyphs only — the filled set
+/// **0.2.66 (Overhop parity, spec §2-A):** outline glyphs only — the filled set
 /// (`smartphone` / `desktop_windows`) read heavier than the reference's
 /// hairline device marks. The three kinds the prototype actually draws are
 /// pinned by the spec (`laptop_mac_outlined` / `desktop_windows_outlined` /
@@ -79,6 +79,7 @@ class DeviceRow extends StatelessWidget {
     this.carded = false,
     this.tile = false,
     this.transferProgress,
+    this.isReceiving = false,
     this.onQuickSend,
   });
 
@@ -98,8 +99,12 @@ class DeviceRow extends StatelessWidget {
   final bool tile;
 
   /// Optional live transfer progress in `[0.0, 1.0]` rendered as a circular
-  /// ring around the device avatar in [tile] mode.
+  /// ring around the device avatar in [tile] mode, or a compact progress badge
+  /// + bottom bar on desktop / carded rows.
   final double? transferProgress;
+
+  /// Whether [transferProgress] represents an active inbound receive session.
+  final bool isReceiving;
 
   /// Optional callback for the 36dp `⚡ 快捷发送` button at the bottom of a
   /// mobile [tile].
@@ -203,7 +208,7 @@ class DeviceRow extends StatelessWidget {
     // different app from the desktop. The avatar is now the **same neutral
     // light-grey squircle** everywhere, and the only colour left is the small
     // emerald status dot in its bottom-right corner (drawn by
-    // [OinkDeviceAvatar]) — which is exactly the reference's treatment.
+    // [OverhopDeviceAvatar]) — which is exactly the reference's treatment.
     final Color iconColor = theme.colorScheme.onSurfaceVariant;
     // `surfaceContainerHighest` is the one neutral that still reads as a tile on
     // both `surfaceList` (the middle pane) and `cardSurface` (a phone card) —
@@ -254,7 +259,7 @@ class DeviceRow extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
                       children: <Widget>[
-                        OinkDeviceAvatar(
+                        OverhopDeviceAvatar(
                           icon: deviceKindIcon(device.kind),
                           online: device.isOnline,
                           selected: selected,
@@ -309,7 +314,7 @@ class DeviceRow extends StatelessWidget {
                               color: device.canSend
                                   ? theme.colorScheme.primary
                                   : theme.colorScheme.error,
-                              shape: oinkSquircleShape(8),
+                              shape: overhopSquircleShape(8),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
@@ -324,6 +329,38 @@ class DeviceRow extends StatelessWidget {
                                   color: device.canSend
                                       ? theme.colorScheme.onPrimary
                                       : theme.colorScheme.onError,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ] else if (transferProgress != null) ...<Widget>[
+                          const SizedBox(width: 8),
+                          DecoratedBox(
+                            key: ValueKey<String>(
+                              'device-row-progress-${device.fingerprint}',
+                            ),
+                            decoration: ShapeDecoration(
+                              color: theme.colorScheme.primary
+                                  .withValues(alpha: 0.12),
+                              shape: overhopSquircleShape(8),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              child: Text(
+                                isReceiving
+                                    ? '接收中 ${(transferProgress!.clamp(0.0, 1.0) * 100).round()}%'
+                                    : '传输中 ${(transferProgress!.clamp(0.0, 1.0) * 100).round()}%',
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: readableAccent(theme),
+                                  fontFeatures: const <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ),
@@ -382,7 +419,7 @@ class DeviceRow extends StatelessWidget {
                           : theme.colorScheme.error)
                       .withValues(alpha: 0.10)
                   : (selected ? cardSurface(theme) : Colors.transparent),
-              shape: oinkSquircleShape(
+              shape: overhopSquircleShape(
                 14,
                 side: dropArmed
                     ? BorderSide(
@@ -409,6 +446,17 @@ class DeviceRow extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: theme.colorScheme.primary,
                         borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                if (transferProgress != null)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 2,
+                    child: IgnorePointer(
+                      child: _RowProgressStrip(
+                        value: transferProgress!.clamp(0.0, 1.0),
                       ),
                     ),
                   ),
@@ -446,14 +494,14 @@ class DeviceRow extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: kCardHeight),
           clipBehavior: Clip.antiAlias,
-          // 0.2.66 (spec §2-C): `ShapeDecoration` + [oinkSquircleShape] with a
+          // 0.2.66 (spec §2-C): `ShapeDecoration` + [overhopSquircleShape] with a
           // **1 px hairline**, not a `BoxDecoration` circle-radius. The continuous
           // curvature is what makes the card read soft at 16; a plain
           // `BorderRadius.circular(16)` has visible corner "stops" at this size,
           // and the missing border let the card dissolve into the page.
           decoration: ShapeDecoration(
             color: cardSurface(theme),
-            shape: oinkSquircleShape(
+            shape: overhopSquircleShape(
               kRadiusCard,
               side: BorderSide(color: dividerColor(theme), width: 1),
             ),
@@ -471,7 +519,9 @@ class DeviceRow extends StatelessWidget {
     final double? progress = transferProgress?.clamp(0.0, 1.0);
     final bool transferring = progress != null;
     final String statusLabel = transferring
-        ? '传输中 ${(progress * 100).round()}%'
+        ? (isReceiving
+            ? '接收中 ${(progress * 100).round()}%'
+            : '传输中 ${(progress * 100).round()}%')
         : (device.canSend ? '在线' : '不可接收');
     final Color statusColorValue = transferring
         ? readableAccent(theme)
@@ -479,7 +529,7 @@ class DeviceRow extends StatelessWidget {
             ? statusColor(MessageStatus.done)
             : readableDanger(theme));
 
-    final Widget avatar = OinkDeviceAvatar(
+    final Widget avatar = OverhopDeviceAvatar(
       icon: deviceKindIcon(device.kind),
       online: device.isOnline,
       selected: selected,
@@ -495,7 +545,7 @@ class DeviceRow extends StatelessWidget {
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: cardSurface(theme),
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             18,
             side: BorderSide(
               color: transferring
@@ -506,7 +556,7 @@ class DeviceRow extends StatelessWidget {
           ),
         ),
         child: ClipPath(
-          clipper: ShapeBorderClipper(shape: oinkSquircleShape(18)),
+          clipper: ShapeBorderClipper(shape: overhopSquircleShape(18)),
           child: InkWell(
             onTap: onTap,
             child: PressScale(
@@ -541,7 +591,7 @@ class DeviceRow extends StatelessWidget {
                             child: DecoratedBox(
                               decoration: ShapeDecoration(
                                 color: statusColorValue.withValues(alpha: 0.12),
-                                shape: oinkSquircleShape(8),
+                                shape: overhopSquircleShape(8),
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -604,7 +654,7 @@ class DeviceRow extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           minimumSize: const Size(0, 36),
-                          shape: oinkSquircleShape(11),
+                          shape: overhopSquircleShape(11),
                           textStyle: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -676,6 +726,9 @@ class DeviceRow extends StatelessWidget {
     if (preview.isEmpty) {
       return '已建立会话';
     }
+    if (device.lastMessageKind == MessageKind.text) {
+      return preview;
+    }
     return '${fileSummaryPrefix(preview)} $preview';
   }
 
@@ -702,6 +755,9 @@ class DeviceRow extends StatelessWidget {
     final String preview = device.lastPreview?.trim() ?? '';
     if (preview.isEmpty) {
       return '已建立会话';
+    }
+    if (device.lastMessageKind == MessageKind.text) {
+      return preview;
     }
     final RegExpMatch? counted = _multiFile.firstMatch(preview);
     final int? count =
@@ -782,4 +838,39 @@ class _AvatarProgressRingPainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.trackColor != trackColor ||
       oldDelegate.activeColor != activeColor;
+}
+
+/// Thin 2px smoothly interpolated progress strip pinned along the bottom of a
+/// desktop device row while transferring or receiving.
+class _RowProgressStrip extends StatelessWidget {
+  const _RowProgressStrip({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final double clamped = value.clamp(0.0, 1.0).toDouble();
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: clamped),
+      duration: const Duration(milliseconds: 180),
+      curve: kCurveOutExpo,
+      builder: (BuildContext context, double animatedValue, Widget? _) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: Container(
+            height: 2,
+            width: double.infinity,
+            color: primary.withValues(alpha: 0.14),
+            alignment: Alignment.centerLeft,
+            child: FractionallySizedBox(
+              widthFactor: animatedValue,
+              heightFactor: 1,
+              child: ColoredBox(color: primary),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

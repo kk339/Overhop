@@ -44,7 +44,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
-import 'widgets/oink_widgets.dart';
+import 'widgets/overhop_widgets.dart';
 
 /// Standalone 「使用帮助」 page pushed from the 关于 page.
 class HelpPage extends StatelessWidget {
@@ -72,7 +72,7 @@ class HelpPage extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
-              child: OinkGroup(
+              child: OverhopGroup(
                 children: <Widget>[
                   _step(
                     theme,
@@ -145,7 +145,7 @@ class HelpPage extends StatelessWidget {
               alignment: Alignment.center,
               decoration: ShapeDecoration(
                 color: theme.colorScheme.primary,
-                shape: oinkSquircleShape(7),
+                shape: overhopSquircleShape(7),
               ),
               child: Text(
                 '$index',

@@ -199,6 +199,22 @@ class ShellController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Promotes a provisional conversation id to the authoritative persisted id
+  /// once the first message creates the real conversation row for
+  /// [_selectedFingerprint]. Keeps [_detailVisible] and [_rightTab] intact.
+  void syncAuthoritativeConversation() {
+    final String? fp = _selectedFingerprint;
+    if (fp == null || fp.isEmpty || _selectedConversationId == null) {
+      return;
+    }
+    final String authoritativeId =
+        _repo.openActive(deviceFingerprint: fp).id;
+    if (authoritativeId == _selectedConversationId) {
+      return;
+    }
+    _selectedConversationId = authoritativeId;
+  }
+
   void _selectPeer(PeerDevice peer) {
     _selectedFingerprint = peer.fingerprint;
     _selectedConversationId =

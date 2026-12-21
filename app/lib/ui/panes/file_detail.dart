@@ -26,7 +26,7 @@ import '../format.dart';
 import '../theme.dart';
 import '../widgets/fade_in.dart';
 import '../widgets/file_thumbnail.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import '../widgets/type_icon.dart';
 
 /// The detail view of one selected recent file.
@@ -110,13 +110,13 @@ class FileDetail extends StatelessWidget {
         ? DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: ShapeDecoration(
-              shape: oinkSquircleShape(
+              shape: overhopSquircleShape(
                 14,
                 side: BorderSide(color: line, width: 1),
               ),
             ),
             child: ClipPath(
-              clipper: ShapeBorderClipper(shape: oinkSquircleShape(14)),
+              clipper: ShapeBorderClipper(shape: overhopSquircleShape(14)),
               child: FileThumbnail(
                 fileName: fileName,
                 mime: mime,
@@ -140,7 +140,7 @@ class FileDetail extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: theme.colorScheme.surfaceContainer,
-              shape: oinkSquircleShape(
+              shape: overhopSquircleShape(
                 22,
                 side: BorderSide(color: line, width: 1),
               ),
@@ -177,7 +177,7 @@ class FileDetail extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  OinkGroup(
+                  OverhopGroup(
                     children: <Widget>[
                       _metaRow(
                         theme,
@@ -200,7 +200,7 @@ class FileDetail extends StatelessWidget {
                           alpha:
                               theme.brightness == Brightness.dark ? 0.14 : 0.08,
                         ),
-                        shape: oinkSquircleShape(
+                        shape: overhopSquircleShape(
                           12,
                           side: BorderSide(
                             color: dangerBroken.withValues(
@@ -244,7 +244,7 @@ class FileDetail extends StatelessWidget {
                     spacing: 10,
                     runSpacing: 8,
                     children: <Widget>[
-                      OinkPressScale(
+                      OverhopPressScale(
                         enabled: available && onOpen != null,
                         child: FilledButton.icon(
                           onPressed: available ? onOpen : null,
@@ -257,7 +257,7 @@ class FileDetail extends StatelessWidget {
                       // has no "folder to reveal", so it shares; a desktop
                       // keeps reveal.
                       if (isMobile)
-                        OinkPressScale(
+                        OverhopPressScale(
                           enabled: available && onShare != null,
                           child: OutlinedButton.icon(
                             onPressed: available ? onShare : null,
@@ -266,7 +266,7 @@ class FileDetail extends StatelessWidget {
                           ),
                         )
                       else
-                        OinkPressScale(
+                        OverhopPressScale(
                           enabled: available && onReveal != null,
                           child: OutlinedButton.icon(
                             onPressed: available ? onReveal : null,
@@ -358,7 +358,7 @@ class FileDetail extends StatelessWidget {
     }
     return InkWell(
       onTap: onTap,
-      customBorder: oinkSquircleShape(10),
+      customBorder: overhopSquircleShape(10),
       child: content,
     );
   }

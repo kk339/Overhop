@@ -53,7 +53,7 @@ import 'package:flutter/services.dart';
 
 import '../format.dart';
 import '../theme.dart';
-import 'oink_widgets.dart';
+import 'overhop_widgets.dart';
 
 /// Shows the 手动添加设备 dialog and answers the input the user accepted.
 ///
@@ -164,7 +164,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
   /// The sentence shown under the field when the last attempt failed.
   String? _problem;
 
-  /// Incremented on each validation/connect error to fire [OinkErrorShake].
+  /// Incremented on each validation/connect error to fire [OverhopErrorShake].
   int _errorShakeCount = 0;
 
   /// True once the address has really reached the clipboard (0.2.58).
@@ -287,7 +287,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
                   ),
                 ),
               ),
-              OinkErrorShake(
+              OverhopErrorShake(
                 shakeCount: _errorShakeCount,
                 child: TextField(
                   key: const ValueKey<String>('manual-peer-input'),
@@ -326,7 +326,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
                     color: dangerAction.withValues(
                       alpha: isDark ? 0.16 : 0.08,
                     ),
-                    shape: oinkSquircleShape(
+                    shape: overhopSquircleShape(
                       10,
                       side: BorderSide(
                         color: dangerAction.withValues(
@@ -371,7 +371,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
         ),
       ),
       actions: <Widget>[
-        OinkPressScale(
+        OverhopPressScale(
           enabled: !_busy,
           child: TextButton(
             key: const ValueKey<String>('manual-peer-cancel'),
@@ -379,7 +379,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
             child: const Text('取消'),
           ),
         ),
-        OinkPressScale(
+        OverhopPressScale(
           enabled: !_busy,
           child: FilledButton(
             key: const ValueKey<String>('manual-peer-connect'),
@@ -434,7 +434,7 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
         // A tint of the dialog's own surface, not a fixed hex: it has to follow
         // light/dark like the rest of the sheet family.
         color: theme.colorScheme.surfaceContainer,
-        shape: oinkSquircleShape(
+        shape: overhopSquircleShape(
           14,
           side: BorderSide(color: dividerColor(theme), width: 1),
         ),

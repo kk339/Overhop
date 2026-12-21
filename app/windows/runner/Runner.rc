@@ -95,7 +95,7 @@ BEGIN
             // release). It is not a display string for the *product*, it is who
             // published it, so it names the project rather than inventing a
             // company.
-            VALUE "CompanyName", "lanlink" "\0"
+            VALUE "CompanyName", "Overhop" "\0"
             // 0.2.9: the display strings are the product name (`lanlink`, as in
             // kAppName), not the template's `lanlink_app`. ProductName and
             // FileDescription are what Explorer's Properties dialog and the
@@ -113,12 +113,12 @@ BEGIN
             // dependency, so a rebuild after swapping the icon would happily
             // reuse the old compiled resource and ship the old icon. Editing
             // this file moves its mtime, which re-runs the RC compiler.
-            VALUE "FileDescription", "lanlink" "\0"
+            VALUE "FileDescription", "Overhop" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "lanlink" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 lanlink. All rights reserved." "\0"
+            VALUE "InternalName", "Overhop" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Overhop. All rights reserved." "\0"
             VALUE "OriginalFilename", "lanlink_app.exe" "\0"
-            VALUE "ProductName", "lanlink" "\0"
+            VALUE "ProductName", "Overhop" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

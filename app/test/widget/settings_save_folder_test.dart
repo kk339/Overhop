@@ -221,7 +221,7 @@ void main() {
 
     // …and nothing was deleted on the way: the switch and the About row stay.
     expect(find.text('接收模式'), findsOneWidget);
-    // ★ Oink（0.2.65）：新加的「外观」卡把整页顶高了一屏，手机设置页是
+    // ★ Overhop（0.2.65）：新加的「外观」卡把整页顶高了一屏，手机设置页是
     //   `ListView` —— 折线以下的行**根本不 build**，`find.text('关于我们')` 于是
     //   从"找得到"变成"找不到"。那一行**没有消失**，先滚过去再断言。
     await tester.dragUntilVisible(

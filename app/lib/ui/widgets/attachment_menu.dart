@@ -12,7 +12,7 @@ import '../notices.dart';
 import '../scope.dart';
 import '../theme.dart';
 import 'fast_menu.dart';
-import 'oink_widgets.dart';
+import 'overhop_widgets.dart';
 import 'type_icon.dart';
 
 /// The context menu for one attachment card.
@@ -486,7 +486,7 @@ class _AttachmentDetailsDialogState extends State<_AttachmentDetailsDialog> {
                   DecoratedBox(
                     decoration: ShapeDecoration(
                       color: theme.colorScheme.surfaceContainer,
-                      shape: oinkSquircleShape(
+                      shape: overhopSquircleShape(
                         10,
                         side: BorderSide(color: line, width: 1),
                       ),
@@ -525,7 +525,7 @@ class _AttachmentDetailsDialogState extends State<_AttachmentDetailsDialog> {
                             color: statusTint.withValues(
                               alpha: isDark ? 0.18 : 0.10,
                             ),
-                            shape: oinkSquircleShape(7),
+                            shape: overhopSquircleShape(7),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -550,7 +550,7 @@ class _AttachmentDetailsDialogState extends State<_AttachmentDetailsDialog> {
               DecoratedBox(
                 decoration: ShapeDecoration(
                   color: theme.colorScheme.surfaceContainer,
-                  shape: oinkSquircleShape(
+                  shape: overhopSquircleShape(
                     14,
                     side: BorderSide(color: line, width: 1),
                   ),
@@ -606,7 +606,7 @@ class _AttachmentDetailsDialogState extends State<_AttachmentDetailsDialog> {
         ),
       ),
       actions: <Widget>[
-        OinkPressScale(
+        OverhopPressScale(
           child: OutlinedButton.icon(
             onPressed: () => unawaited(_copyAll()),
             icon: Icon(
@@ -616,7 +616,7 @@ class _AttachmentDetailsDialogState extends State<_AttachmentDetailsDialog> {
             label: Text(_copied ? '已复制' : '复制全部'),
           ),
         ),
-        OinkPressScale(
+        OverhopPressScale(
           child: FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('关闭'),

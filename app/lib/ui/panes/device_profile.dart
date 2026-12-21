@@ -79,12 +79,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../domain/drag_out.dart';
 import '../../domain/models.dart';
 import '../../domain/selectors.dart';
 import '../../domain/source_availability.dart';
 import '../format.dart';
+import '../notices.dart';
 import '../scope.dart';
 import '../shell/shell_module.dart';
 import '../theme.dart';
@@ -92,7 +94,7 @@ import '../widgets/drag_out_region.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/fast_menu.dart';
 import '../widgets/file_thumbnail.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import '../widgets/open_local_path.dart';
 import '../widgets/press_scale.dart';
 
@@ -108,25 +110,21 @@ const double _kPhoneGalleryGap = 4;
 /// The gap between the source name and the time inside a file row's meta line.
 const double kMetaLineGap = 8;
 
-/// Which slice of the wall is shown. **Three, not Flix's four**: we have no
-/// `FileKind.text`, and the wall's subject is *files*, not text messages
-/// (§3.1, user-ruled).
+/// Which slice of the conversation history wall is shown.
 enum _WallFilter {
   images('图片'),
   videos('视频'),
-  files('文件');
+  files('文件'),
+  texts('文字');
 
   const _WallFilter(this.label);
 
   final String label;
 }
 
-/// One peer's media wall — the right pane's 媒体与文件 segment (docs/18 §3.1).
-///
-/// It is a **body**, not a page: `RightTab.media` in `shell/detail_pane.dart`
-/// mounts it under the conversation header, in the same slot the 时间线 thread
-/// occupies. See the library comment for why the old `DeviceProfilePage` route
-/// (and its `Icons.tune` doors) is gone.
+/// One peer's media/history wall — the right pane's 媒体与文件 segment on desktop,
+/// and the full Device Detail & 4-tab History page on mobile when [detailPeer]
+/// is supplied.
 class DeviceMediaWall extends StatefulWidget {
   /// Creates the wall for the conversation [conversationId].
   const DeviceMediaWall({
@@ -134,31 +132,35 @@ class DeviceMediaWall extends StatefulWidget {
     required this.conversationId,
     this.listen,
     this.onRevealMessage,
+    this.detailPeer,
+    this.detailPeerOnline = false,
+    this.onStartMultiSelect,
+    this.onArchiveConversation,
   });
 
-  /// The conversation whose files make up the wall.
+  /// The conversation whose media and text history make up the wall.
   final String conversationId;
 
   /// Optional change notification — the conversation controller, when the pane
   /// owns one.
-  ///
-  /// The wall reads the history from the repository, so without this a message
-  /// arriving while the segment is open would leave the wall one file behind
-  /// (it was invisible while the wall was a pushed page: the page was built
-  /// once, and the user had come back to the timeline to see anything new). The
-  /// listener re-reads the history and re-runs the disk probe, guarded by a
-  /// signature so a transfer tick does not stat every attachment again.
   final Listenable? listen;
 
   /// 「转到消息」 — hand [messageId] to whoever can scroll the timeline to it.
-  ///
-  /// The wall does not know, and must not know, what the pane does with it: it
-  /// used to be the pushed route's result, and since 0.2.72 it is this callback
-  /// (the pane switches to 时间线 and calls
-  /// `ConversationController.requestReveal`). `null` in a test that mounts the
-  /// wall alone ⇒ the row is still drawn (it is not a dead entry: it is wired by
-  /// every real host) — see [_showCardMenu].
   final ValueChanged<String>? onRevealMessage;
+
+  /// Mobile-only: when non-null, renders the full unified Device Detail header,
+  /// conversation actions, and underline tabs above the wall inside a single
+  /// `CustomScrollView`. Always `null` on desktop.
+  final PeerDevice? detailPeer;
+
+  /// Mobile-only: live online flag for [detailPeer].
+  final bool detailPeerOnline;
+
+  /// Mobile-only: switches back to timeline and enters multi-select mode.
+  final VoidCallback? onStartMultiSelect;
+
+  /// Mobile-only: archives the active conversation and returns to the list.
+  final VoidCallback? onArchiveConversation;
 
   @override
   State<DeviceMediaWall> createState() => _DeviceMediaWallState();
@@ -306,71 +308,338 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    // A `Material` of the pane's own surface, so the cards' ink and the
-    // `InkWell`s inside the filter row paint above an opaque sheet rather than
-    // on the transparent canvas the pane hands its children.
+    final PeerDevice? peer = widget.detailPeer;
     return Material(
       type: MaterialType.transparency,
+      child: peer != null
+          ? _buildMobileDetail(context, theme, peer)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _filterRow(theme),
+                Expanded(child: _desktopWall(context, theme)),
+              ],
+            ),
+    );
+  }
+
+  /// Unified single-scroll mobile Device Detail & 4-Tab History page.
+  Widget _buildMobileDetail(
+    BuildContext context,
+    ThemeData theme,
+    PeerDevice peer,
+  ) {
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return CustomScrollView(
+          slivers: <Widget>[
+            SliverToBoxAdapter(child: _mobileHeader(theme, peer)),
+            SliverToBoxAdapter(child: _mobileActions(theme)),
+            SliverToBoxAdapter(child: _underlineTabBar(theme)),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  kListRowPadding,
+                  10,
+                  kListRowPadding,
+                  8,
+                ),
+                child: _searchBox(theme, width: double.infinity),
+              ),
+            ),
+            ..._wallSlivers(
+              context,
+              theme,
+              maxWidth: constraints.maxWidth,
+              isMobileDetail: true,
+            ),
+            SliverToBoxAdapter(child: SizedBox(height: bottomInset + 20)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _mobileHeader(ThemeData theme, PeerDevice peer) {
+    final String alias = peer.alias.trim().isEmpty
+        ? shortFingerprint(peer.fingerprint)
+        : peer.alias.trim();
+    final String ip = (peer.lastIp ?? '').trim();
+    final Color dotColor = widget.detailPeerOnline
+        ? statusColor(MessageStatus.done)
+        : theme.colorScheme.outline;
+    final String statusLabel = widget.detailPeerOnline ? '在线' : '离线';
+    final String metaText = ip.isEmpty ? statusLabel : '$statusLabel · $ip';
+    return Padding(
+      padding:
+          const EdgeInsets.fromLTRB(kListRowPadding, 14, kListRowPadding, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _filterRow(theme),
-          Expanded(child: _wall(context, theme)),
+          Text(
+            alias,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  metaText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  /// 图片 / 视频 / 文件 segmented bar + compact inline filename filter.
+  Widget _mobileActions(ThemeData theme) {
+    final List<Widget> rows = <Widget>[
+      if (widget.onStartMultiSelect != null)
+        _actionRow(
+          theme,
+          key: const ValueKey<String>('device-detail-multi-select'),
+          icon: Icons.checklist_rounded,
+          title: '多选消息',
+          subtitle: '批量转发或删除会话中的消息',
+          onTap: widget.onStartMultiSelect!,
+        ),
+      if (widget.onArchiveConversation != null)
+        _actionRow(
+          theme,
+          key: const ValueKey<String>('device-detail-archive'),
+          icon: Icons.archive_outlined,
+          title: '归档会话',
+          subtitle: '隐藏到已归档列表，历史记录仍保留',
+          onTap: widget.onArchiveConversation!,
+        ),
+    ];
+    if (rows.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding:
+          const EdgeInsets.fromLTRB(kListRowPadding, 0, kListRowPadding, 16),
+      child: OverhopGroup(children: rows),
+    );
+  }
+
+  Widget _actionRow(
+    ThemeData theme, {
+    Key? key,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 34,
+              height: 34,
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.primary.withValues(alpha: 0.09),
+                shape: overhopSquircleShape(10),
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Clean horizontal underline tab bar for mobile Device Detail:
+  /// `图片 | 视频 | 文件 | 文字` with a 2.5px rounded primary indicator bar.
+  Widget _underlineTabBar(ThemeData theme) {
+    final Color line = dividerColor(theme);
+    final Color primary = theme.colorScheme.primary;
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: line, width: 1)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: kListRowPadding),
+        child: Row(
+          children: <Widget>[
+            for (final _WallFilter filter in _WallFilter.values)
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (_filter != filter) {
+                      unawaited(HapticFeedback.selectionClick());
+                      setState(() => _filter = filter);
+                    }
+                  },
+                  child: SizedBox(
+                    height: 44,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: <Widget>[
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              filter.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 14,
+                                fontWeight: _filter == filter
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: _filter == filter
+                                    ? primary
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                        AnimatedContainer(
+                          duration: reduced ? Duration.zero : kMotionBase,
+                          curve: kCurveOutExpo,
+                          height: 2.5,
+                          width: _filter == filter ? 28 : 0,
+                          decoration: BoxDecoration(
+                            color: _filter == filter
+                                ? primary
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _searchBox(ThemeData theme, {required double width}) => SizedBox(
+        width: width,
+        height: 36,
+        child: TextField(
+          key: const ValueKey<String>('media-wall-search'),
+          controller: _searchController,
+          onChanged: (String value) => setState(() => _query = value),
+          textAlignVertical: TextAlignVertical.center,
+          style: theme.textTheme.bodySmall,
+          decoration: InputDecoration(
+            hintText: _filter == _WallFilter.texts ? '筛选文字内容' : '筛选文件名',
+            prefixIcon: const Icon(Icons.search, size: 16),
+            prefixIconConstraints:
+                const BoxConstraints(minWidth: 32, minHeight: 36),
+            suffixIconConstraints:
+                const BoxConstraints.tightFor(width: 32, height: 36),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+            isDense: true,
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: '清空',
+                    iconSize: 14,
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _query = '');
+                    },
+                  ),
+          ),
+        ),
+      );
+
+  /// Desktop filter bar: `图片 / 视频 / 文件 / 文字` segmented bar + inline filter.
   Widget _filterRow(ThemeData theme) => Padding(
         padding:
             const EdgeInsets.fromLTRB(kListRowPadding, 10, kListRowPadding, 8),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            final Widget segmented = OinkSegmented<_WallFilter>(
+            final Widget segmented = OverhopSegmented<_WallFilter>(
               value: _filter,
               options: const <(_WallFilter, String)>[
                 (_WallFilter.images, '图片'),
                 (_WallFilter.videos, '视频'),
                 (_WallFilter.files, '文件'),
+                (_WallFilter.texts, '文字'),
               ],
               onChanged: (_WallFilter next) => setState(() => _filter = next),
             );
-            final Widget searchBox = SizedBox(
-              width: constraints.maxWidth >= 460 ? 200 : double.infinity,
-              height: 36,
-              child: TextField(
-                key: const ValueKey<String>('media-wall-search'),
-                controller: _searchController,
-                onChanged: (String value) => setState(() => _query = value),
-                textAlignVertical: TextAlignVertical.center,
-                style: theme.textTheme.bodySmall,
-                decoration: InputDecoration(
-                  hintText: '筛选文件名',
-                  prefixIcon: const Icon(Icons.search, size: 16),
-                  prefixIconConstraints:
-                      const BoxConstraints(minWidth: 32, minHeight: 36),
-                  suffixIconConstraints:
-                      const BoxConstraints.tightFor(width: 32, height: 36),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                  isDense: true,
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: '清空',
-                          iconSize: 14,
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                        ),
-                ),
-              ),
+            final Widget searchBox = _searchBox(
+              theme,
+              width: constraints.maxWidth >= 500 ? 200 : double.infinity,
             );
-            if (constraints.maxWidth >= 460) {
+            if (constraints.maxWidth >= 500) {
               return Row(
                 children: <Widget>[
                   segmented,
@@ -391,18 +660,113 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
         ),
       );
 
-  /// High-density dual-layout wall:
-  /// * `图片` & `视频`: compact square gallery grid grouped by date (3 cols on
-  ///   narrow/phone, 5–6 cols on desktop), removing verbose above-tile text.
-  /// * `文件`: compact 52dp single-line rows inside hairline [OinkGroup] cards
-  ///   grouped by date so dozens of documents scan effortlessly.
-  Widget _wall(BuildContext context, ThemeData theme) {
+  Widget _desktopWall(BuildContext context, ThemeData theme) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return CustomScrollView(
+          slivers: <Widget>[
+            ..._wallSlivers(
+              context,
+              theme,
+              maxWidth: constraints.maxWidth,
+              isMobileDetail: false,
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+          ],
+        );
+      },
+    );
+  }
+
+  /// High-density sliver builders shared by desktop and mobile detail views:
+  /// * `图片` & `视频`: square gallery grid grouped by date (3 cols narrow, 5–6 wide);
+  /// * `文件`: compact 52dp single-line rows inside [OverhopGroup] cards by date;
+  /// * `文字`: newest-first text records inside [OverhopGroup] cards by date.
+  List<Widget> _wallSlivers(
+    BuildContext context,
+    ThemeData theme, {
+    required double maxWidth,
+    required bool isMobileDetail,
+  }) {
     final String normalizedQuery = _query.trim().toLowerCase();
+
+    Widget wrapEmpty(Widget empty) => isMobileDetail
+        ? SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+            sliver: SliverToBoxAdapter(child: empty),
+          )
+        : SliverFillRemaining(hasScrollBody: false, child: empty);
+
+    if (_filter == _WallFilter.texts) {
+      final List<ChatMessage> allTexts = _textMessages(context);
+      if (allTexts.isEmpty) {
+        return <Widget>[
+          wrapEmpty(
+            const EmptyState(
+              title: '暂无文字记录',
+              message: '发送或收到的文字消息会显示在这里',
+              icon: Icons.chat_bubble_outline_rounded,
+            ),
+          ),
+        ];
+      }
+      final List<ChatMessage> matched = normalizedQuery.isEmpty
+          ? allTexts
+          : allTexts
+              .where((ChatMessage m) =>
+                  (m.textBody ?? '').toLowerCase().contains(normalizedQuery))
+              .toList(growable: false);
+      if (matched.isEmpty) {
+        return <Widget>[
+          wrapEmpty(
+            const EmptyState(
+              title: '没有匹配的文字',
+              message: '换个关键词试试',
+              icon: Icons.search_off,
+            ),
+          ),
+        ];
+      }
+      final String incomingLabel = _incomingSenderLabel(context);
+      final List<MapEntry<String, List<ChatMessage>>> groups =
+          _groupMessagesByDay(matched);
+      return <Widget>[
+        for (final MapEntry<String, List<ChatMessage>> group in groups)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              kListRowPadding,
+              2,
+              kListRowPadding,
+              12,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _dateHeader(theme, group.key, group.value.length),
+                  OverhopGroup(
+                    children: <Widget>[
+                      for (final ChatMessage message in group.value)
+                        _textMessageRow(
+                          context,
+                          theme,
+                          message,
+                          incomingLabel: incomingLabel,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ];
+    }
+
     final List<ConversationFileItem> allInCategory = _items()
         .where((ConversationFileItem item) => _matches(item.file))
         .toList();
     if (allInCategory.isEmpty) {
-      return const EmptyState.conversationFiles();
+      return <Widget>[wrapEmpty(const EmptyState.conversationFiles())];
     }
     final List<ConversationFileItem> items = normalizedQuery.isEmpty
         ? allInCategory
@@ -411,92 +775,261 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
                 item.file.fileName.toLowerCase().contains(normalizedQuery))
             .toList();
     if (items.isEmpty) {
-      return const EmptyState(
-        title: '没有匹配的文件',
-        message: '换个关键词试试',
-        icon: Icons.search_off,
-      );
+      return <Widget>[
+        wrapEmpty(
+          const EmptyState(
+            title: '没有匹配的文件',
+            message: '换个关键词试试',
+            icon: Icons.search_off,
+          ),
+        ),
+      ];
     }
 
     final List<MapEntry<String, List<ConversationFileItem>>> groups =
         _groupByDay(items);
 
     if (_filter == _WallFilter.files) {
-      return ListView(
-        padding:
-            const EdgeInsets.fromLTRB(kListRowPadding, 2, kListRowPadding, 24),
-        children: <Widget>[
-          for (final MapEntry<String, List<ConversationFileItem>> group
-              in groups) ...<Widget>[
-            _dateHeader(theme, group.key, group.value.length),
-            OinkGroup(
-              children: <Widget>[
-                for (final ConversationFileItem item in group.value)
-                  _compactFileRow(context, theme, item),
-              ],
+      return <Widget>[
+        for (final MapEntry<String, List<ConversationFileItem>> group in groups)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              kListRowPadding,
+              2,
+              kListRowPadding,
+              12,
             ),
-            const SizedBox(height: 12),
-          ],
-        ],
-      );
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _dateHeader(theme, group.key, group.value.length),
+                  OverhopGroup(
+                    children: <Widget>[
+                      for (final ConversationFileItem item in group.value)
+                        _compactFileRow(context, theme, item),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ];
     }
 
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final bool narrow = constraints.maxWidth < kNarrowBreakpoint;
-        final double gap = narrow ? _kPhoneGalleryGap : kWallCardGap;
-        final double available =
-            math.max(0, constraints.maxWidth - kListRowPadding * 2);
-        final int columns = narrow ? 3 : _wallColumns(available);
-        final double side =
-            columns > 0 ? math.max(0, (available - (columns - 1) * gap) / columns) : 0;
+    final bool narrow = maxWidth < kNarrowBreakpoint;
+    final double gap = narrow ? _kPhoneGalleryGap : kWallCardGap;
+    final double available = math.max(0, maxWidth - kListRowPadding * 2);
+    final int columns = narrow ? 3 : _wallColumns(available);
+    final double side = columns > 0
+        ? math.max(0, (available - (columns - 1) * gap) / columns)
+        : 0;
 
-        return CustomScrollView(
-          slivers: <Widget>[
-            for (final MapEntry<String, List<ConversationFileItem>> group
-                in groups) ...<Widget>[
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  kListRowPadding,
-                  2,
-                  kListRowPadding,
-                  0,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: _dateHeader(theme, group.key, group.value.length),
-                ),
+    return <Widget>[
+      for (final MapEntry<String, List<ConversationFileItem>> group
+          in groups) ...<Widget>[
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            kListRowPadding,
+            2,
+            kListRowPadding,
+            0,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: _dateHeader(theme, group.key, group.value.length),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            kListRowPadding,
+            0,
+            kListRowPadding,
+            12,
+          ),
+          sliver: SliverGrid(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: gap,
+              crossAxisSpacing: gap,
+              childAspectRatio: 1.0,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (BuildContext context, int index) => _galleryTile(
+                context,
+                theme,
+                group.value[index],
+                side,
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  kListRowPadding,
-                  0,
-                  kListRowPadding,
-                  12,
-                ),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisSpacing: gap,
-                    crossAxisSpacing: gap,
-                    childAspectRatio: 1.0,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) => _galleryTile(
-                      context,
-                      theme,
-                      group.value[index],
-                      side,
+              childCount: group.value.length,
+            ),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  List<ChatMessage> _textMessages(BuildContext context) {
+    final List<ChatMessage> history =
+        context.deps.repo.history(widget.conversationId);
+    final List<ChatMessage> texts = <ChatMessage>[
+      for (int i = history.length - 1; i >= 0; i--)
+        if (history[i].kind == MessageKind.text &&
+            (history[i].textBody ?? '').trim().isNotEmpty)
+          history[i],
+    ];
+    texts.sort(
+      (ChatMessage a, ChatMessage b) => b.createdAt.compareTo(a.createdAt),
+    );
+    return texts;
+  }
+
+  String _incomingSenderLabel(BuildContext context) {
+    final PeerDevice? detailPeer = widget.detailPeer;
+    if (detailPeer != null && detailPeer.alias.trim().isNotEmpty) {
+      return detailPeer.alias.trim();
+    }
+    for (final Conversation conv
+        in context.deps.repo.conversations(includeArchived: true)) {
+      if (conv.id != widget.conversationId) {
+        continue;
+      }
+      final String? fp = conv.deviceFingerprint;
+      if (fp != null && fp.isNotEmpty) {
+        final PeerDevice? peer = context.deps.repo.device(fp);
+        if (peer != null && peer.alias.trim().isNotEmpty) {
+          return peer.alias.trim();
+        }
+      }
+      break;
+    }
+    return '对方';
+  }
+
+  List<MapEntry<String, List<ChatMessage>>> _groupMessagesByDay(
+    List<ChatMessage> messages,
+  ) {
+    final DateTime now = context.deps.clock.nowUtc().toLocal();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime yesterday = today.subtract(const Duration(days: 1));
+    final Map<String, List<ChatMessage>> buckets =
+        <String, List<ChatMessage>>{};
+    for (final ChatMessage msg in messages) {
+      final DateTime local = msg.createdAt.toLocal();
+      final DateTime day = DateTime(local.year, local.month, local.day);
+      final String label;
+      if (day == today) {
+        label = '今天';
+      } else if (day == yesterday) {
+        label = '昨天';
+      } else {
+        label =
+            '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+      }
+      buckets.putIfAbsent(label, () => <ChatMessage>[]).add(msg);
+    }
+    return buckets.entries.toList(growable: false);
+  }
+
+  Widget _textMessageRow(
+    BuildContext context,
+    ThemeData theme,
+    ChatMessage message, {
+    required String incomingLabel,
+  }) {
+    final bool outgoing = message.direction == MessageDirection.outgoing;
+    final String sender = outgoing ? '本机' : incomingLabel;
+    final String timeLabel = dateTimeText(message.createdAt);
+    final String body = (message.textBody ?? '').trim();
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPressStart: (LongPressStartDetails details) =>
+          unawaited(_showTextMenu(context, message, details.globalPosition)),
+      onSecondaryTapDown: (TapDownDetails details) =>
+          unawaited(_showTextMenu(context, message, details.globalPosition)),
+      child: InkWell(
+        onTap: widget.onRevealMessage == null
+            ? null
+            : () => widget.onRevealMessage!(message.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      sender,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: outgoing
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    childCount: group.value.length,
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Text(
+                    timeLabel,
+                    maxLines: 1,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                body,
+                maxLines: 5,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
               ),
             ],
-            const SliverToBoxAdapter(child: SizedBox(height: 12)),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
+  }
+
+  Future<void> _showTextMenu(
+    BuildContext context,
+    ChatMessage message,
+    Offset position,
+  ) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool mobile = context.deps.platform.isMobile;
+    final String? choice = await showFastMenu(
+      context,
+      position: position,
+      rowHeight: mobile ? kMinInteractiveDimension : 36,
+      items: <FastMenuItem>[
+        const FastMenuItem(
+          value: 'copy',
+          label: '复制文字',
+          icon: Icons.copy_rounded,
+        ),
+        FastMenuItem(
+          value: 'reveal',
+          label: '转到消息',
+          icon: Icons.chat_bubble_outline_rounded,
+          enabled: widget.onRevealMessage != null,
+        ),
+      ],
+    );
+    if (choice == null || !context.mounted) {
+      return;
+    }
+    switch (choice) {
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: message.textBody ?? ''));
+        showTransientNoticeOn(messenger, '已复制文字');
+      case 'reveal':
+        widget.onRevealMessage?.call(message.id);
+    }
   }
 
   static int _wallColumns(double available) => math.max(
@@ -557,6 +1090,7 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
       _WallFilter.images => kind == FileClass.image,
       _WallFilter.videos => kind == FileClass.video,
       _WallFilter.files => kind != FileClass.image && kind != FileClass.video,
+      _WallFilter.texts => false,
     };
   }
 
@@ -612,7 +1146,7 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
                     color: cardSurface(theme),
-                    shape: oinkSquircleShape(
+                    shape: overhopSquircleShape(
                       10,
                       side: BorderSide(
                         color: hovered
@@ -623,7 +1157,7 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
                     ),
                   ),
                   child: ClipPath(
-                    clipper: ShapeBorderClipper(shape: oinkSquircleShape(10)),
+                    clipper: ShapeBorderClipper(shape: overhopSquircleShape(10)),
                     child: Stack(
                       fit: StackFit.expand,
                       children: <Widget>[

@@ -1,7 +1,7 @@
 /// Widget tests for the **bubble fill ↔ foreground pair** (docs/24 §1/§3).
 ///
-/// ★ **Oink v3.1 vocabulary (0.2.65/0.2.66).** The Telegram palette is gone and
-/// the earlier "pale periwinkle fill + dark text" reading of Oink is gone with it:
+/// ★ **Overhop v3.1 vocabulary (0.2.65/0.2.66).** The Telegram palette is gone and
+/// the earlier "pale periwinkle fill + dark text" reading of Overhop is gone with it:
 ///
 /// * **outgoing text** = a **solid `primary`** (#3B6EF6) with **white** text. A
 ///   pale `primaryContainer` looked like a tinted *container* rather than a
@@ -32,22 +32,22 @@ import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
 
-/// Oink **light** outgoing fill — `buildLightTheme().colorScheme.primary`, the
+/// Overhop **light** outgoing fill — `buildLightTheme().colorScheme.primary`, the
 /// brand blue itself. A message you sent is a **solid** surface, not a tint.
 const Color kLightOutFill = Color(0xFF3B6EF6);
 
-/// Oink **light** desktop incoming fill — `kIncomingBubbleFill` (`#F4F5F8`).
+/// Overhop **light** desktop incoming fill — `kIncomingBubbleFill` (`#F4F5F8`).
 const Color kLightDesktopInFill = Color(0xFFF4F5F8);
 
-/// Oink **light** phone incoming fill — `colorScheme.surfaceContainerHighest`.
+/// Overhop **light** phone incoming fill — `colorScheme.surfaceContainerHighest`.
 const Color kLightPhoneInFill = Color(0xFFECEEF3);
 
-/// Oink **dark** outgoing fill — `buildDarkTheme().colorScheme.primary`, i.e. the
+/// Overhop **dark** outgoing fill — `buildDarkTheme().colorScheme.primary`, i.e. the
 /// **same** #3B6EF6 as light: the accent does not fade in dark mode, the page
 /// around it does.
 const Color kDarkOutFill = Color(0xFF3B6EF6);
 
-/// Oink **dark** desktop incoming fill — `incomingBubbleFill(dark)` `#232732`.
+/// Overhop **dark** desktop incoming fill — `incomingBubbleFill(dark)` `#232732`.
 const Color kDarkInFill = Color(0xFF232732);
 
 /// The painted body colour in a **light** theme for an *incoming* bubble —
@@ -142,7 +142,7 @@ Border? _outline(WidgetTester tester) {
 
 /// The colour the body paragraph is **actually painted** in.
 ///
-/// ★ Read from the `RenderParagraph` instead of `Text.style`: under Oink the
+/// ★ Read from the `RenderParagraph` instead of `Text.style`: under Overhop the
 /// body declares no style of its own (`Text(body)`), so it inherits the merged
 /// `DefaultTextStyle` — `colorScheme.onSurface`. The render object is therefore
 /// the only place the real, resolved colour exists, and it is a stricter thing

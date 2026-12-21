@@ -5,13 +5,13 @@
 /// 是我对**缩略图**目测出来的，**从来不是误差棒** ✗。这条测试钉的是**我们的常量本身**
 /// （防止它在无人注意时漂移），**它不代表"飞书实测值"**。
 ///
-/// ★ **Oink 基线（0.2.65）**：形状与内缩判据不变（仍然是"内缩的圆角胶囊"、
+/// ★ **Overhop 基线（0.2.65）**：形状与内缩判据不变（仍然是"内缩的圆角胶囊"、
 /// 两侧各 `kNavItemInset`），但两件事变了：
 /// * 选中块的填充从 `kSelectionFill`（种子色 @10% 的浅叠）换成
 ///   `cardSurface(theme)` —— **实心高亮面 + 1px 发丝线**（浅色 `#FFFFFF` /
-///   深色 `#262B36`）。Oink 用"面 + 线"表达选中，不用色相。
+///   深色 `#262B36`）。Overhop 用"面 + 线"表达选中，不用色相。
 /// * 装饰从 `BoxDecoration` 换成 `ShapeDecoration`，形状是
-///   `oinkSquircleShape(kRadiusNavItem)` —— 连续曲率圆角，半径是
+///   `overhopSquircleShape(kRadiusNavItem)` —— 连续曲率圆角，半径是
 ///   `kRadiusNavItem × kSquircleFactor`（12 × 1.45），不是裸的 12。
 /// 所以断言从 `decoration.borderRadius` 挪到 `decoration.shape`，从
 /// `decoration.color` 挪到新的面值 —— **判据本身（内缩 / 圆角 / 选中 vs 未选中）
@@ -53,14 +53,14 @@ ShapeDecoration sliderDecoration(WidgetTester tester) {
 
 /// The squircle radius the capsule is actually built with.
 ///
-/// `oinkSquircleShape(r)` = `ContinuousRectangleBorder(circular(r × 1.45))`,
+/// `overhopSquircleShape(r)` = `ContinuousRectangleBorder(circular(r × 1.45))`,
 /// so the *nominal* `kRadiusNavItem` and the *drawn* radius differ by
 /// [kSquircleFactor]. Expressing it as the product keeps the assertion honest
 /// about which number it is pinning.
 BorderRadius drawnRadiusOf(ShapeDecoration decoration) {
   final ShapeBorder shape = decoration.shape;
   expect(shape, isA<ContinuousRectangleBorder>(),
-      reason: 'Oink 的圆角走连续曲率（oinkSquircleShape），不再是普通圆角矩形');
+      reason: 'Overhop 的圆角走连续曲率（overhopSquircleShape），不再是普通圆角矩形');
   return (shape as ContinuousRectangleBorder).borderRadius as BorderRadius;
 }
 
@@ -78,7 +78,7 @@ void main() {
 
     final ShapeDecoration decoration = sliderDecoration(tester);
 
-    // ① 填充：Oink 的实心高亮面（浅色 = cardSurface #FFFFFF），不是种子色浅叠。
+    // ① 填充：Overhop 的实心高亮面（浅色 = cardSurface #FFFFFF），不是种子色浅叠。
     expect(decoration.color, const Color(0xFFFFFFFF),
         reason: 'selection = cardSurface(theme)：一块比 surfaceRail(#F3F4F7) 更亮的白面');
     // 选中时还有那 1px 发丝线 —— 白面落在浅灰导轨上，靠线读出边界。

@@ -119,6 +119,16 @@ class LanTransferService implements TransferService {
       StreamController<UploadRejected>.broadcast();
   final StreamController<ReceivedText> _receivedText =
       StreamController<ReceivedText>.broadcast();
+  final StreamController<List<InboundTransfer>> _inboundTransfers =
+      StreamController<List<InboundTransfer>>.broadcast();
+
+  /// Active inbound upload sessions keyed by `sessionId`.
+  final Map<String, _TrackedInboundSession> _inboundSessions =
+      <String, _TrackedInboundSession>{};
+
+  static const int _kImmediateRevealBytes = 512 * 1024;
+  static const Duration _kRevealDelay = Duration(milliseconds: 150);
+  static const Duration _kStaleInboundTimeout = Duration(seconds: 30);
 
   PeerServer? _server;
   String _alias;
@@ -176,6 +186,18 @@ class LanTransferService implements TransferService {
   Stream<ReceivedTransfer> get received => _received.stream;
 
   @override
+  List<InboundTransfer> get activeInbound => List<InboundTransfer>.unmodifiable(
+        <InboundTransfer>[
+          for (final _TrackedInboundSession entry in _inboundSessions.values)
+            if (entry.visible) entry.snapshot,
+        ],
+      );
+
+  @override
+  Stream<List<InboundTransfer>> get inboundTransfers =>
+      _inboundTransfers.stream;
+
+  @override
   Stream<DiscoveredPeer> get registrations => _registrations.stream;
 
   @override
@@ -205,6 +227,7 @@ class LanTransferService implements TransferService {
     final server = _server;
     _server = null;
     await server?.stop();
+    _clearInboundSessions();
   }
 
   @override
@@ -441,6 +464,9 @@ class LanTransferService implements TransferService {
     if (!_receivedText.isClosed) {
       await _receivedText.close();
     }
+    if (!_inboundTransfers.isClosed) {
+      await _inboundTransfers.close();
+    }
   }
 
   // ── internals ───────────────────────────────────────────────────────────────
@@ -514,6 +540,8 @@ class LanTransferService implements TransferService {
         onUploadFinished: _onUploadFinished,
         onUploadRejected: _onUploadRejected,
         onTextReceived: _onTextReceived,
+        onInboundProgress: _onInboundProgress,
+        onInboundSessionEnded: _onInboundSessionEnded,
       );
       try {
         await server.start();
@@ -586,17 +614,42 @@ class LanTransferService implements TransferService {
   void _onUploadFinished(ReceivedFile file) {
     final ReceivedTransfer transfer =
         receivedTransferFromReceived(file, now: _clock.nowUtc());
+    final String sessionId = file.sessionId;
+    final _TrackedInboundSession? tracked =
+        sessionId.isEmpty ? null : _inboundSessions[sessionId];
     final ReceivedFilePublisher? publisher = _publisher;
     if (publisher == null) {
-      _received.add(transfer);
+      if (!_received.isClosed) {
+        _received.add(transfer);
+      }
       return;
+    }
+    if (tracked != null) {
+      tracked.pendingPublishes += 1;
+      final int nextCompleted = tracked.snapshot.completedFiles + 1;
+      final bool isFinalFile = tracked.snapshot.totalFiles <= 1 ||
+          nextCompleted >= tracked.snapshot.totalFiles;
+      tracked.snapshot = tracked.snapshot.copyWith(
+        completedFiles: nextCompleted,
+        stage: isFinalFile
+            ? InboundTransferStage.saving
+            : tracked.snapshot.stage,
+        updatedAt: _clock.nowUtc(),
+      );
+      if (isFinalFile) {
+        tracked.staleTimer?.cancel();
+        tracked.staleTimer = null;
+      }
+      if (tracked.visible && isFinalFile) {
+        _emitInboundSnapshot();
+      }
     }
     // Queued (not awaited) so the core's callback returns immediately, and
     // chained so two files landing together are still recorded in order. The
     // catchError belt-and-braces: one failed publish must never stall the chain
     // and strand every later file.
     _publishChain = _publishChain
-        .then((_) => _publishThenEmit(publisher, transfer))
+        .then((_) => _publishThenEmit(publisher, transfer, sessionId: sessionId))
         .catchError((Object error) {
       _onLog?.call(
         'PUBLISH 导出失败：${transfer.file.fileName}（$error），文件仍在应用内部',
@@ -611,8 +664,9 @@ class LanTransferService implements TransferService {
   /// a history row is better than none).
   Future<void> _publishThenEmit(
     ReceivedFilePublisher publisher,
-    ReceivedTransfer transfer,
-  ) async {
+    ReceivedTransfer transfer, {
+    String? sessionId,
+  }) async {
     ReceivedTransfer recorded = transfer;
     try {
       recorded = await publisher.publishTransfer(transfer);
@@ -621,10 +675,160 @@ class LanTransferService implements TransferService {
         'PUBLISH 导出失败：${transfer.file.fileName}（$error），文件仍在应用内部',
       );
     }
-    if (_received.isClosed) {
+    if (!_received.isClosed) {
+      // Emit `_received` FIRST so `TransferOrchestrator` synchronously writes
+      // the completed `done` row to SQLite before the transient inbound bubble
+      // is removed (atomic zero-gap handoff).
+      _received.add(recorded);
+    }
+    if (sessionId != null) {
+      final _TrackedInboundSession? tracked = _inboundSessions[sessionId];
+      if (tracked != null) {
+        if (tracked.pendingPublishes > 0) {
+          tracked.pendingPublishes -= 1;
+        }
+        if (tracked.uploadSessionEnded && tracked.pendingPublishes == 0) {
+          _removeInboundSession(sessionId);
+        }
+      }
+    }
+  }
+
+  void _onInboundProgress(InboundTransferUpdate update) {
+    if (_inboundTransfers.isClosed) {
       return;
     }
-    _received.add(recorded);
+    final DateTime now = _clock.nowUtc();
+    final String fp = normalizeFingerprint(update.sender.fingerprint);
+    final InboundTransferStage stage = switch (update.phase) {
+      InboundTransferPhase.receiving => InboundTransferStage.receiving,
+      InboundTransferPhase.verifying => InboundTransferStage.verifying,
+    };
+    final _TrackedInboundSession? existing = _inboundSessions[update.sessionId];
+    final InboundTransfer snapshot = InboundTransfer(
+      sessionId: update.sessionId,
+      senderFingerprint: fp,
+      senderAlias: update.sender.alias,
+      fileName: update.fileName,
+      mimeType: update.mimeType,
+      bytesReceived: update.sessionBytesReceived,
+      totalBytes: update.totalBytes,
+      completedFiles: update.completedFiles,
+      totalFiles: update.totalFiles,
+      stage: stage,
+      bytesPerSecond: update.bytesPerSecond,
+      startedAt: existing?.snapshot.startedAt ?? now,
+      updatedAt: now,
+      folderName: update.folder?.name,
+    );
+    if (existing == null) {
+      final bool immediate = update.totalBytes >= _kImmediateRevealBytes ||
+          update.totalFiles > 1 ||
+          update.folder != null;
+      final _TrackedInboundSession tracked = _TrackedInboundSession(
+        snapshot: snapshot,
+        visible: immediate,
+      );
+      _inboundSessions[update.sessionId] = tracked;
+      if (!immediate) {
+        tracked.revealTimer = Timer(_kRevealDelay, () {
+          final _TrackedInboundSession? current =
+              _inboundSessions[update.sessionId];
+          if (!identical(current, tracked) || current!.visible) {
+            return;
+          }
+          current.revealTimer = null;
+          current.visible = true;
+          _emitInboundSnapshot();
+        });
+      }
+      _armStaleTimer(tracked);
+      if (immediate) {
+        _emitInboundSnapshot();
+      }
+      return;
+    }
+    existing.snapshot = snapshot;
+    _armStaleTimer(existing);
+    if (existing.visible) {
+      _emitInboundSnapshot();
+    }
+  }
+
+  void _onInboundSessionEnded(String sessionId, {required bool completed}) {
+    final _TrackedInboundSession? tracked = _inboundSessions[sessionId];
+    if (tracked == null) {
+      return;
+    }
+    tracked.uploadSessionEnded = true;
+    if (!completed || tracked.pendingPublishes == 0) {
+      _removeInboundSession(sessionId);
+      return;
+    }
+    if (tracked.visible && tracked.snapshot.stage != InboundTransferStage.saving) {
+      tracked.snapshot = tracked.snapshot.copyWith(
+        stage: InboundTransferStage.saving,
+        updatedAt: _clock.nowUtc(),
+      );
+      tracked.staleTimer?.cancel();
+      tracked.staleTimer = null;
+      _emitInboundSnapshot();
+    }
+  }
+
+  void _armStaleTimer(_TrackedInboundSession tracked) {
+    tracked.staleTimer?.cancel();
+    tracked.staleTimer = null;
+    if (tracked.snapshot.stage != InboundTransferStage.receiving) {
+      return;
+    }
+    final String sessionId = tracked.snapshot.sessionId;
+    tracked.staleTimer = Timer(_kStaleInboundTimeout, () {
+      final _TrackedInboundSession? current = _inboundSessions[sessionId];
+      if (!identical(current, tracked)) {
+        return;
+      }
+      if (current!.snapshot.stage != InboundTransferStage.receiving) {
+        return;
+      }
+      _removeInboundSession(sessionId);
+    });
+  }
+
+  void _removeInboundSession(String sessionId) {
+    final _TrackedInboundSession? removed = _inboundSessions.remove(sessionId);
+    if (removed == null) {
+      return;
+    }
+    final bool wasVisible = removed.visible;
+    removed.cancelTimers();
+    if (wasVisible) {
+      _emitInboundSnapshot();
+    }
+  }
+
+  void _clearInboundSessions() {
+    if (_inboundSessions.isEmpty) {
+      return;
+    }
+    var hadVisible = false;
+    for (final _TrackedInboundSession tracked in _inboundSessions.values) {
+      if (tracked.visible) {
+        hadVisible = true;
+      }
+      tracked.cancelTimers();
+    }
+    _inboundSessions.clear();
+    if (hadVisible) {
+      _emitInboundSnapshot();
+    }
+  }
+
+  void _emitInboundSnapshot() {
+    if (_inboundTransfers.isClosed) {
+      return;
+    }
+    _inboundTransfers.add(activeInbound);
   }
 
   /// Converts the core server's refusal callback into this layer's event stream
@@ -689,4 +893,26 @@ class _ActiveUpload {
   /// Set by a cancel before the client is closed, so the resulting
   /// `SocketException` is reported as **our** abort rather than a network fault.
   bool canceled = false;
+}
+
+/// Per-session live inbound tracking state inside [LanTransferService].
+class _TrackedInboundSession {
+  _TrackedInboundSession({
+    required this.snapshot,
+    required this.visible,
+  });
+
+  InboundTransfer snapshot;
+  bool visible;
+  Timer? revealTimer;
+  Timer? staleTimer;
+  int pendingPublishes = 0;
+  bool uploadSessionEnded = false;
+
+  void cancelTimers() {
+    revealTimer?.cancel();
+    revealTimer = null;
+    staleTimer?.cancel();
+    staleTimer = null;
+  }
 }

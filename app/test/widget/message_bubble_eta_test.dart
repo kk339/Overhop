@@ -41,7 +41,7 @@ import 'package:lanlink_app/ui/format.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 import 'package:lanlink_app/ui/widgets/type_icon.dart';
 
 import '../support/fakes.dart';
@@ -99,7 +99,7 @@ Future<void> _pump(
   Widget bubble,
 ) async {
   await tester.pumpWidget(
-    // ★ Oink（0.2.65）：气泡里的读数（百分比 / 剩余时间）现在取
+    // ★ Overhop（0.2.65）：气泡里的读数（百分比 / 剩余时间）现在取
     //   `theme.colorScheme.onSurfaceVariant`。不传主题就是 Material 的默认紫系
     //   主题（#49454F），量的不是我们的配色 —— 所以把**本 App 的浅色主题**
     //   显式传进来，断言才落在我们自己的令牌上。
@@ -217,7 +217,7 @@ void main() {
     // and the `StatusChip` in the meta row under the card.
     expect(find.text('传输中'), findsNWidgets(2));
 
-    // ★ Oink（0.2.65）读数色：onSurfaceVariant（浅色主题 #5B6475）。
+    // ★ Overhop（0.2.65）读数色：onSurfaceVariant（浅色主题 #5B6475）。
     // 0.2.70：百分比比左右两段**大一号且加粗**，所以这里比的不再是"同字号"，
     //   而是"读数是旁注、百分比是正文"这个层级。
     expect(
@@ -426,7 +426,7 @@ void main() {
     // Measuring the `MessageBubble` itself would report the whole pane — `Align`
     // fills it — so the bar is the honest probe.
     final double contentWidth =
-        tester.getSize(find.byType(OinkTransferProgressBar)).width;
+        tester.getSize(find.byType(OverhopTransferProgressBar)).width;
     final double cap = 320 * kBubbleMaxWidthFactor < kBubbleMaxWidthPx
         ? 320 * kBubbleMaxWidthFactor
         : kBubbleMaxWidthPx;

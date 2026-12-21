@@ -149,6 +149,7 @@ Future<void> _pump(
   required bool mobile,
   required _Kind kind,
   required bool latest,
+  MessageStatus status = MessageStatus.done,
 }) async {
   useSurfaceSize(tester, size);
   final FakeBackend backend = FakeBackend();
@@ -164,7 +165,7 @@ Future<void> _pump(
     id: 'm-1',
     conversationId: 'c-1',
     direction: MessageDirection.incoming,
-    status: MessageStatus.done,
+    status: status,
     kind: files.isEmpty ? MessageKind.text : MessageKind.file,
     textBody: switch (kind) {
       _Kind.textShort => _short,
@@ -322,16 +323,33 @@ void main() {
       '★ the structural guard: the status chip is NOT inside the bubble on a phone — '
       'that is what keeps *every* kind honest, not just the text one',
       (WidgetTester tester) async {
+    // Delivered (`done`) messages never draw a lower StatusChip (even when latest).
     await _pump(
       tester,
       size: const Size(600, 1200),
       mobile: true,
       kind: _Kind.fileOne,
       latest: true,
+      status: MessageStatus.done,
+    );
+    expect(find.byType(StatusChip), findsNothing,
+        reason: 'delivered (done) bubbles never draw a lower ● 已完成 chip');
+
+    // Non-done states (e.g. pending) still draw a StatusChip, and it stays
+    // **under** the bubble card rather than inside it.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(
+      tester,
+      size: const Size(600, 1200),
+      mobile: true,
+      kind: _Kind.fileOne,
+      latest: true,
+      status: MessageStatus.pending,
     );
 
     final Finder chip = find.byType(StatusChip);
-    expect(chip, findsOneWidget, reason: 'the newest bubble still says 已完成');
+    expect(chip, findsOneWidget,
+        reason: 'non-done bubbles still show their StatusChip');
     expect(
       find.descendant(of: _card(_Kind.fileOne), matching: chip),
       findsNothing,

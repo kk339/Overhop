@@ -21,7 +21,7 @@ import 'package:lanlink_app/ui/shell/nav_rail.dart';
 import 'package:lanlink_app/ui/shell/phone_tabs.dart';
 import 'package:lanlink_app/ui/shell/list_pane.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -36,9 +36,9 @@ PeerDevice _peer(String fingerprint,
       lastPort: 53317,
     );
 
-/// The Oink bottom bar (0.2.66): a **custom** 60 dp bar, not Material's
+/// The Overhop bottom bar (0.2.66): a **custom** 60 dp bar, not Material's
 /// `NavigationBar`, so the tests address it by the key it publishes.
-Finder _bottomBar() => find.byKey(const ValueKey<String>('oink-bottom-bar'));
+Finder _bottomBar() => find.byKey(const ValueKey<String>('overhop-bottom-bar'));
 
 /// The three destinations' **semantics** labels, in order.
 ///
@@ -159,18 +159,18 @@ void main() {
     await tester.pumpAndSettle();
 
     // ★ 0.2.67 — this page is 设置 at a **narrow desktop window** (the fake's
-    // `mobile` defaults to false), where the desktop body now draws the oink
+    // `mobile` defaults to false), where the desktop body now draws the overhop
     // 「接收模式」 row instead of `AcceptToggle`. The judgement is unchanged —
     // exactly one switch, and it drives the single settings entry — so only the
     // widget type it is read from moved (the same re-point 0.2.65 did for
-    // `SwitchListTile` → `OinkSwitch`).
-    final Finder toggle = find.byType(OinkSwitch);
+    // `SwitchListTile` → `OverhopSwitch`).
+    final Finder toggle = find.byType(OverhopSwitch);
     expect(toggle, findsOneWidget,
         reason: 'removing the bottom row must not remove the only control');
-    final bool before = tester.widget<OinkSwitch>(toggle).value;
+    final bool before = tester.widget<OverhopSwitch>(toggle).value;
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(tester.widget<OinkSwitch>(toggle).value, !before);
+    expect(tester.widget<OverhopSwitch>(toggle).value, !before);
   });
 
   testWidgets(
@@ -195,17 +195,17 @@ void main() {
     await tester.pumpAndSettle();
     // 0.2.25: the receiver starts ON, so this taps it off — the direction the
     // settings page exists for. ★ 0.2.67: the switch is the desktop 设置 row's
-    // `OinkSwitch` (see the re-point note in the test above).
+    // `OverhopSwitch` (see the re-point note in the test above).
     expect(backend.transfer.accepting, isTrue);
-    await tester.tap(find.byType(OinkSwitch));
+    await tester.tap(find.byType(OverhopSwitch));
     await tester.pumpAndSettle();
     expect(backend.transfer.accepting, isFalse);
     expect((await backend.platform.loadSettings()).acceptByDefault, isFalse);
   });
 
   testWidgets(
-      'narrow: a bottom-tab tap resets the detail flag (leaves the old detail '
-      'and lands on the new module\'s list)', (WidgetTester tester) async {
+      'narrow: conversation detail hides the bottom bar; returning to list '
+      'restores bottom-tab navigation', (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
@@ -217,8 +217,15 @@ void main() {
       initialPeer: _peer('AAAA1111', alias: 'Alice Laptop', online: true),
     );
 
-    // The detail is open on mount.
+    // The detail is open on mount and the bottom bar is hidden for immersion.
     expect(find.byType(ConversationThread), findsOneWidget);
+    expect(_bottomBar(), findsNothing);
+
+    // Return to list → bottom bar reappears.
+    await tester.tap(find.byTooltip('返回列表'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeviceRow), findsWidgets);
+    expect(_bottomBar(), findsOneWidget);
 
     // Tap 设置 → the settings body shows; the conversation detail is gone.
     await tester.tap(find.byIcon(Icons.settings_outlined));
@@ -274,10 +281,14 @@ void main() {
       initialPeer: _peer('AAAA1111', alias: 'Alice Laptop', online: true),
     );
 
-    // The alias appears in the conversation header too, so assert the AppBar
-    // title specifically.
-    final AppBar appBar = tester.widget<AppBar>(find.byType(AppBar));
-    expect((appBar.title! as Text).data, 'Alice Laptop');
+    // Assert the AppBar title carries the peer alias with no brand mark.
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Alice Laptop'),
+      ),
+      findsOneWidget,
+    );
 
     // 0.2.9: and the detail bar carries **no brand mark** — the list bar does
     // (see the brand test below), the conversation bar must not, or the peer
@@ -408,19 +419,25 @@ void main() {
     expect(find.text('在线'), findsNothing);
     expect(find.text('离线'), findsNothing);
 
-    // The ⋮ survived the move into the bar: exactly one on this page (the list
-    // page's ⋮ is hidden while a detail is open — one ⋮ per page).
-    expect(find.byTooltip('更多'), findsOneWidget);
+    // The minimal conversation AppBar carries ☰ (Device Detail), replacing
+    // the old ⋮ overflow menu and second-row segment bar.
+    expect(find.byTooltip('更多'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+      findsOneWidget,
+    );
+    expect(_bottomBar(), findsNothing);
+    expect(find.text('时间线'), findsNothing);
+    expect(find.text('媒体与文件'), findsNothing);
 
-    // The bar itself is one row: ← + name + ⋮.
+    // The bar itself is one clean row: ← + name/dot + ☰.
     final AppBar bar = tester.widget<AppBar>(find.byType(AppBar));
     expect(bar.leading, isNotNull);
     expect(bar.actions, isNotEmpty);
   });
 
   testWidgets(
-      'B3: the conversation ⋮ in the top bar offers 归档会话 / 多选 — and no '
-      '查看指纹 (0.2.72: it verified nothing the UI could check)',
+      'B3: tapping ☰ opens Device Detail with 多选消息 / 归档会话 — and no 查看指纹',
       (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
     final FakeBackend backend = Scenarios.e16SelectionSync();
@@ -430,28 +447,19 @@ void main() {
     await tester.tap(find.widgetWithText(DeviceRow, 'Alice Laptop'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('归档会话'), findsOneWidget);
-    expect(find.text('多选'), findsOneWidget);
-    // The fingerprint row printed a hex string next to a pinning check that the
-    // core does automatically and that nothing in the UI compares against; the
-    // only thing it could teach the user was "this looks checkable".
-    expect(find.text('查看指纹'), findsNothing,
-        reason: 'the row is gone from the phone menu too (detail_pane.dart\'s '
-            'twin)');
+    expect(find.text('多选消息'), findsOneWidget);
+    expect(find.text('查看指纹'), findsNothing);
   });
 
   testWidgets(
-      '0.2.10: archiving a conversation lands on the LIST — not on the detail\'s '
-      'desktop placeholder — and the bar goes back to the brand',
+      '0.2.10: archiving a conversation from Device Detail lands on the LIST — '
+      'not on the detail\'s desktop placeholder — and restores the brand bar',
       (WidgetTester tester) async {
-    // The state this guards: `clearSelection()` nulls the selection but keeps
-    // `detailVisible == true` (`ShellController`), so the phone stayed on the
-    // detail branch with nothing selected — the body showed
-    // `EmptyState.rightPlaceholder()` ("**左侧**选一台设备开始", which speaks about
-    // a left pane a phone does not have) and the bar fell back to the module
-    // label 「设备」. Archiving now closes the detail first.
     useSurfaceSize(tester, const Size(600, 800));
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
@@ -461,15 +469,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ConversationThread), findsOneWidget);
 
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('归档会话'));
     await tester.pumpAndSettle();
 
-    // 1) The list is back (not the detail branch).
+    // 1) The list is back (not the detail branch) and bottom bar returns.
     expect(find.byType(ListPane), findsOneWidget,
         reason: 'archive returns to the conversation list');
     expect(find.byType(ConversationThread), findsNothing);
+    expect(_bottomBar(), findsOneWidget);
 
     // 2) The desktop placeholder never appears on a phone.
     expect(find.text('左侧选一台设备开始'), findsNothing,

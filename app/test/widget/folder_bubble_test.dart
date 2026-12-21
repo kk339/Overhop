@@ -213,8 +213,8 @@ void main() {
   });
 
   testWidgets(
-      'desktop: the same card, inside a normal 12 dp bubble, with the status chip '
-      'on the meta row below it', (WidgetTester tester) async {
+      'desktop: the same card, inside a normal 12 dp bubble, with no lower '
+      'StatusChip once done', (WidgetTester tester) async {
     await _pumpThread(
       tester,
       arrived: 12,
@@ -242,11 +242,9 @@ void main() {
       const EdgeInsets.fromLTRB(14, 13, 14, 13),
     );
 
-    // …and the status chip is on the meta row **below** it, not inside the card
-    // (that is why `_folderCard` deliberately omits a chip).
-    final Finder chip = find.byType(StatusChip);
-    expect(chip, findsOneWidget);
-    expect(find.descendant(of: card, matching: chip), findsNothing);
-    expect(tester.getRect(chip).top, greaterThan(tester.getRect(card).bottom));
+    // Delivered (`done`) messages never draw a lower `● 已完成` StatusChip —
+    // neither inside the card nor in a footer row below it.
+    expect(find.byType(StatusChip), findsNothing);
+    expect(find.text('已完成'), findsNothing);
   });
 }

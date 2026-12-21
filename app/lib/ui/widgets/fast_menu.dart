@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -34,14 +36,14 @@ class FastMenuItem {
   final bool dividerBefore;
 }
 
-/// One visual row inside [OinkMenuSurface].
+/// One visual row inside [OverhopMenuSurface].
 ///
 /// Used directly by [showFastMenu] (which attaches `fast-menu-<value>` keys)
 /// and by `ConversationThread._selectionContextMenu` so every desktop context
 /// and popup menu renders with the exact same chrome.
-class OinkMenuRow {
-  /// Creates a menu row for [OinkMenuSurface].
-  const OinkMenuRow({
+class OverhopMenuRow {
+  /// Creates a menu row for [OverhopMenuSurface].
+  const OverhopMenuRow({
     required this.label,
     this.icon,
     this.destructive = false,
@@ -73,22 +75,22 @@ class OinkMenuRow {
   final VoidCallback? onTap;
 }
 
-/// The shared Oink desktop/mobile popup menu surface.
+/// The shared Overhop desktop/mobile popup menu surface.
 ///
 /// Renders a crisp 10 px continuous-curvature squircle with a 1 px hairline
 /// border, dual-layer ambient+contact shadow, 5 px outer inset padding so
 /// 7 px hover pills float cleanly inside the frame, optional aligned 15 px
 /// leading icon slots, and [dangerAction] styling for destructive actions.
-class OinkMenuSurface extends StatelessWidget {
+class OverhopMenuSurface extends StatelessWidget {
   /// Creates the shared menu surface.
-  const OinkMenuSurface({
+  const OverhopMenuSurface({
     super.key,
     required this.rows,
     required this.rowHeight,
   });
 
   /// Menu rows in display order.
-  final List<OinkMenuRow> rows;
+  final List<OverhopMenuRow> rows;
 
   /// Fixed height of each row (36 px on desktop, 48 px on mobile).
   final double rowHeight;
@@ -100,7 +102,7 @@ class OinkMenuSurface extends StatelessWidget {
     final Color line = dividerColor(theme);
     final Color borderColor =
         isDark ? Colors.white.withValues(alpha: 0.12) : line;
-    final bool hasAnyIcon = rows.any((OinkMenuRow r) => r.icon != null);
+    final bool hasAnyIcon = rows.any((OverhopMenuRow r) => r.icon != null);
     final Color normalHover = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFF111827).withValues(alpha: 0.06);
@@ -110,7 +112,7 @@ class OinkMenuSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: cardSurface(theme),
-        shape: oinkSquircleShape(
+        shape: overhopSquircleShape(
           10,
           side: BorderSide(color: borderColor, width: 1),
         ),
@@ -129,35 +131,38 @@ class OinkMenuSurface extends StatelessWidget {
       ),
       child: Material(
         type: MaterialType.transparency,
-        shape: oinkSquircleShape(10),
+        shape: overhopSquircleShape(10),
         clipBehavior: Clip.antiAlias,
         child: IntrinsicWidth(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 148, maxWidth: 260),
             child: Padding(
               padding: const EdgeInsets.all(5),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (int i = 0; i < rows.length; i++) ...<Widget>[
-                    if (i > 0 && rows[i].dividerBefore)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (int i = 0; i < rows.length; i++) ...<Widget>[
+                      if (i > 0 && rows[i].dividerBefore)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Container(height: 1, color: line),
                         ),
-                        child: Container(height: 1, color: line),
+                      _buildRow(
+                        theme: theme,
+                        row: rows[i],
+                        hasAnyIcon: hasAnyIcon,
+                        normalHover: normalHover,
+                        destructiveHover: destructiveHover,
                       ),
-                    _buildRow(
-                      theme: theme,
-                      row: rows[i],
-                      hasAnyIcon: hasAnyIcon,
-                      normalHover: normalHover,
-                      destructiveHover: destructiveHover,
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -168,7 +173,7 @@ class OinkMenuSurface extends StatelessWidget {
 
   Widget _buildRow({
     required ThemeData theme,
-    required OinkMenuRow row,
+    required OverhopMenuRow row,
     required bool hasAnyIcon,
     required Color normalHover,
     required Color destructiveHover,
@@ -228,13 +233,34 @@ class OinkMenuSurface extends StatelessWidget {
   }
 }
 
+/// Returns the safe-area insets menus should stay clear of, taking the larger
+/// of [MediaQuery.paddingOf] and [MediaQuery.viewInsetsOf] on each edge so
+/// popups also stay above on-screen soft keyboards.
+EdgeInsets fastMenuSafePaddingOf(BuildContext context) {
+  final EdgeInsets padding = MediaQuery.paddingOf(context);
+  final EdgeInsets insets = MediaQuery.viewInsetsOf(context);
+  return EdgeInsets.only(
+    left: math.max(padding.left, insets.left),
+    top: math.max(padding.top, insets.top),
+    right: math.max(padding.right, insets.right),
+    bottom: math.max(padding.bottom, insets.bottom),
+  );
+}
+
+EdgeInsets _maxEdgeInsets(EdgeInsets a, EdgeInsets b) => EdgeInsets.only(
+      left: math.max(a.left, b.left),
+      top: math.max(a.top, b.top),
+      right: math.max(a.right, b.right),
+      bottom: math.max(a.bottom, b.bottom),
+    );
+
 /// A context menu that **appears like a desktop menu**, not like a Material one.
 ///
 /// 160 ms in / 100 ms out, fade + 0.94→1.0 scale anchored to the menu's opening
-/// corner on [kSpringSoft]. Positioning uses [OinkMenuPositionDelegate] so the
+/// corner on [kSpringSoft]. Positioning uses [OverhopMenuPositionDelegate] so the
 /// menu right-aligns for trailing `⋮` buttons, opens above composer controls
-/// when requested, flips near screen edges, and clamps cleanly within an 8 px
-/// viewport margin.
+/// when requested, flips near screen edges, and clamps cleanly within safe-area
+/// insets plus an 8 px viewport margin.
 Future<String?> showFastMenu(
   BuildContext context, {
   required Offset position,
@@ -243,6 +269,7 @@ Future<String?> showFastMenu(
   bool alignRight = false,
   bool preferAbove = false,
 }) {
+  final EdgeInsets callerSafePadding = fastMenuSafePaddingOf(context);
   return Navigator.of(context, rootNavigator: true).push<String>(
     _FastMenuRoute(
       position: position,
@@ -250,6 +277,7 @@ Future<String?> showFastMenu(
       rowHeight: rowHeight,
       alignRight: alignRight,
       preferAbove: preferAbove,
+      callerSafePadding: callerSafePadding,
     ),
   );
 }
@@ -280,6 +308,7 @@ class _FastMenuRoute extends PopupRoute<String> {
     required this.rowHeight,
     required this.alignRight,
     required this.preferAbove,
+    required this.callerSafePadding,
   });
 
   final Offset position;
@@ -287,6 +316,7 @@ class _FastMenuRoute extends PopupRoute<String> {
   final double rowHeight;
   final bool alignRight;
   final bool preferAbove;
+  final EdgeInsets callerSafePadding;
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 160);
@@ -313,16 +343,18 @@ class _FastMenuRoute extends PopupRoute<String> {
     return 10.0 + items.length * rowHeight + dividers * 9.0;
   }
 
-  Alignment _scaleAlignmentFor(Size screenSize) {
-    const double margin = OinkMenuPositionDelegate.margin;
+  Alignment _scaleAlignmentFor(Size screenSize, EdgeInsets safePadding) {
+    const double margin = OverhopMenuPositionDelegate.margin;
     const double approxWidth = 180;
     final double height = _estimatedHeight();
 
-    final bool opensLeft =
-        alignRight || (position.dx + approxWidth > screenSize.width - margin);
+    final bool opensLeft = alignRight ||
+        (position.dx + approxWidth >
+            screenSize.width - safePadding.right - margin);
     final bool opensAbove = preferAbove
-        ? (position.dy - height >= margin)
-        : (position.dy + height > screenSize.height - margin);
+        ? (position.dy - height >= safePadding.top + margin)
+        : (position.dy + height >
+            screenSize.height - safePadding.bottom - margin);
 
     return Alignment(
       opensLeft ? 1.0 : -1.0,
@@ -336,11 +368,14 @@ class _FastMenuRoute extends PopupRoute<String> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    final Widget surface = OinkMenuSurface(
+    final EdgeInsets safePadding =
+        _maxEdgeInsets(callerSafePadding, fastMenuSafePaddingOf(context));
+
+    final Widget surface = OverhopMenuSurface(
       rowHeight: rowHeight,
-      rows: <OinkMenuRow>[
+      rows: <OverhopMenuRow>[
         for (final FastMenuItem item in items)
-          OinkMenuRow(
+          OverhopMenuRow(
             rowKey: ValueKey<String>('fast-menu-${item.value}'),
             label: item.label,
             icon: item.icon,
@@ -367,31 +402,34 @@ class _FastMenuRoute extends PopupRoute<String> {
         opacity: curved,
         child: ScaleTransition(
           scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          alignment: _scaleAlignmentFor(MediaQuery.sizeOf(context)),
+          alignment: _scaleAlignmentFor(MediaQuery.sizeOf(context), safePadding),
           child: surface,
         ),
       );
     }
 
     return CustomSingleChildLayout(
-      delegate: OinkMenuPositionDelegate(
+      delegate: OverhopMenuPositionDelegate(
         anchor: position,
         alignRight: alignRight,
         preferAbove: preferAbove,
+        safePadding: safePadding,
       ),
       child: animated,
     );
   }
 }
 
-/// Places an [OinkMenuSurface] at [anchor], supporting right-alignment,
-/// prefer-above placement, edge flipping, and 8 px screen margin clamping.
-class OinkMenuPositionDelegate extends SingleChildLayoutDelegate {
+/// Places an [OverhopMenuSurface] at [anchor], supporting right-alignment,
+/// prefer-above placement, edge flipping, safe-area clamping, and 8 px screen
+/// margin clearance.
+class OverhopMenuPositionDelegate extends SingleChildLayoutDelegate {
   /// Creates the menu layout delegate.
-  const OinkMenuPositionDelegate({
+  const OverhopMenuPositionDelegate({
     required this.anchor,
     this.alignRight = false,
     this.preferAbove = false,
+    this.safePadding = EdgeInsets.zero,
   });
 
   /// Screen-space anchor coordinate.
@@ -403,45 +441,69 @@ class OinkMenuPositionDelegate extends SingleChildLayoutDelegate {
   /// When `true`, places the menu above [anchor].dy if space permits.
   final bool preferAbove;
 
-  /// Minimum clearance from all four viewport edges.
+  /// Safe-area / soft-keyboard insets to keep clear of.
+  final EdgeInsets safePadding;
+
+  /// Minimum clearance from all four safe viewport edges.
   static const double margin = 8;
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen();
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final double maxW = (constraints.maxWidth -
+            safePadding.left -
+            safePadding.right -
+            margin * 2)
+        .clamp(0.0, constraints.maxWidth);
+    final double maxH = (constraints.maxHeight -
+            safePadding.top -
+            safePadding.bottom -
+            margin * 2)
+        .clamp(0.0, constraints.maxHeight);
+    return BoxConstraints(maxWidth: maxW, maxHeight: maxH);
+  }
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final double maxLeft = size.width - childSize.width - margin;
-    final double maxTop = size.height - childSize.height - margin;
+    final double minLeft = safePadding.left + margin;
+    final double maxLeft = math.max(
+      minLeft,
+      size.width - safePadding.right - childSize.width - margin,
+    );
+    final double minTop = safePadding.top + margin;
+    final double maxTop = math.max(
+      minTop,
+      size.height - safePadding.bottom - childSize.height - margin,
+    );
 
     double left = alignRight ? anchor.dx - childSize.width : anchor.dx;
-    if (!alignRight && left + childSize.width > size.width - margin) {
-      left = size.width - childSize.width - margin;
+    if (!alignRight &&
+        left + childSize.width > size.width - safePadding.right - margin) {
+      left = size.width - safePadding.right - childSize.width - margin;
     }
 
     double top;
     if (preferAbove) {
       top = anchor.dy - childSize.height;
-      if (top < margin) {
+      if (top < minTop) {
         top = anchor.dy;
       }
     } else {
       top = anchor.dy;
-      if (top + childSize.height > size.height - margin) {
+      if (top + childSize.height > size.height - safePadding.bottom - margin) {
         top = anchor.dy - childSize.height;
       }
     }
 
     return Offset(
-      left.clamp(margin, maxLeft < margin ? margin : maxLeft),
-      top.clamp(margin, maxTop < margin ? margin : maxTop),
+      left.clamp(minLeft, maxLeft),
+      top.clamp(minTop, maxTop),
     );
   }
 
   @override
-  bool shouldRelayout(OinkMenuPositionDelegate oldDelegate) =>
+  bool shouldRelayout(OverhopMenuPositionDelegate oldDelegate) =>
       oldDelegate.anchor != anchor ||
       oldDelegate.alignRight != alignRight ||
-      oldDelegate.preferAbove != preferAbove;
+      oldDelegate.preferAbove != preferAbove ||
+      oldDelegate.safePadding != safePadding;
 }

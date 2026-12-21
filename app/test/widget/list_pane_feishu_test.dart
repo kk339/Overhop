@@ -1,8 +1,8 @@
 /// 中栏顶栏的三条几何判据（`list_pane.dart`）。
 ///
-/// **★ 0.2.66（Oink 像素对齐，施工单 §2-B）把这三条的方向改了，判据本身留下**：
+/// **★ 0.2.66（Overhop 像素对齐，施工单 §2-B）把这三条的方向改了，判据本身留下**：
 /// 上一版照飞书"几乎不用线"，把标题下的线换成留白、把标题做到 20、把搜索框做成
-/// 无描边的填充块。Oink 原型反过来：三栏顶栏**齐平并各收一条 1px 发丝线**（58 → **64**，UI 复核放宽），
+/// 无描边的填充块。Overhop 原型反过来：三栏顶栏**齐平并各收一条 1px 发丝线**（58 → **64**，UI 复核放宽），
 /// 标题收到与右栏设备名同级的 15/w600，搜索框收成 36 高、12 超椭圆、有 1px 描边。
 /// 所以这里断言的仍然是**能红的字面值**，只是字面值换成了新规格。
 library;
@@ -107,7 +107,7 @@ void main() {
         reason: 'colorScheme.surfaceContainer（light）= #F6F7FA');
     final ShapeBorder shape = surface.shape;
     expect(shape, isA<ContinuousRectangleBorder>(),
-        reason: 'oinkSquircleShape(12) —— 连续曲率超椭圆，不是 BorderRadius 圆角');
+        reason: 'overhopSquircleShape(12) —— 连续曲率超椭圆，不是 BorderRadius 圆角');
     expect((shape as ContinuousRectangleBorder).side.width, 1,
         reason: '1px dividerColor 描边');
   });

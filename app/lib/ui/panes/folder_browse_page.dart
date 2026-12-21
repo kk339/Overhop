@@ -401,7 +401,7 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
           color: theme.colorScheme.primary.withValues(
             alpha: isDark ? 0.18 : 0.11,
           ),
-          shape: oinkSquircleShape(10),
+          shape: overhopSquircleShape(10),
         ),
         child: SizedBox(
           width: 34,
@@ -417,7 +417,7 @@ class _FolderBrowsePageState extends State<FolderBrowsePage> {
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        shape: oinkSquircleShape(10),
+        shape: overhopSquircleShape(10),
       ),
       child: SizedBox(
         width: 34,

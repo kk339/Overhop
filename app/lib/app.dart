@@ -8,6 +8,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'app_info.dart';
 import 'bootstrap/app_deps.dart';
 import 'ui/appearance.dart';
 import 'ui/localization.dart';
@@ -35,7 +36,7 @@ class LanlinkApp extends StatelessWidget {
           builder: (BuildContext context, Widget? _) {
             final Color seed = appearance.accent.color;
             return MaterialApp(
-              title: 'lanlink',
+              title: kAppName,
               debugShowCheckedModeBanner: false,
               localizationsDelegates: kLanlinkLocalizationsDelegates,
               supportedLocales: kLanlinkSupportedLocales,

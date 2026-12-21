@@ -50,7 +50,7 @@ class ErrorBanner extends StatelessWidget {
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: dangerAction.withValues(alpha: isDark ? 0.16 : 0.08),
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             12,
             side: BorderSide(
               color: dangerAction.withValues(alpha: isDark ? 0.36 : 0.24),

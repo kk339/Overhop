@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';
@@ -85,7 +85,7 @@ void main() {
       size: const Size(1200, 1000),
     );
 
-    expect(find.byType(OinkTransferProgressBar), findsOneWidget);
+    expect(find.byType(OverhopTransferProgressBar), findsOneWidget);
     expect(find.text('50%'), findsOneWidget);
     // The row's leading segment: this *is* a transfer, and the card says so.
     expect(find.text('传输中'), findsWidgets);
@@ -107,7 +107,7 @@ void main() {
       ),
     );
 
-    expect(find.byType(OinkTransferProgressBar), findsNothing);
+    expect(find.byType(OverhopTransferProgressBar), findsNothing);
     expect(find.textContaining('%'), findsNothing);
     expect(find.textContaining('-1'), findsNothing);
     // The downgrade keeps the "already-sent bytes only" label.
@@ -131,7 +131,7 @@ void main() {
     );
 
     expect(find.text('等待对方确认'), findsOneWidget);
-    expect(find.byType(OinkTransferProgressBar), findsNothing);
+    expect(find.byType(OverhopTransferProgressBar), findsNothing);
   });
 
   testWidgets(
@@ -242,7 +242,7 @@ void main() {
       reason: 'in-card row + status chip; the text bubble contributes none',
     );
     // Exactly ONE progress bar — the file's. The text bubble contributes none.
-    expect(find.byType(OinkTransferProgressBar), findsOneWidget);
+    expect(find.byType(OverhopTransferProgressBar), findsOneWidget);
   });
 
   testWidgets('A4-5: the "对方离线" note is drawn OUTSIDE the message bubble',

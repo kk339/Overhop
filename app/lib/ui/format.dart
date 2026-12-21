@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import '../domain/models.dart';
 import '../domain/peer_discovery.dart';
 import '../domain/selectors.dart';
+import '../domain/transfer_service.dart';
 
 /// The seven status labels (spec §8.4) — the app's only status copy.
 ///
@@ -31,6 +32,33 @@ String statusText(MessageStatus status) => switch (status) {
       MessageStatus.canceled => '已取消',
       MessageStatus.rejected => '对方已拒绝',
     };
+
+/// User-facing status label for a live inbound transfer stage.
+String inboundStageText(InboundTransferStage stage) => switch (stage) {
+      InboundTransferStage.receiving => '正在接收',
+      InboundTransferStage.verifying => '正在校验…',
+      InboundTransferStage.saving => '正在保存…',
+    };
+
+/// Formats a throughput in bytes per second (e.g. `24.8 MB/s`), or `null` when
+/// non-positive or non-finite.
+String? transferSpeedText(double bytesPerSecond) {
+  if (!bytesPerSecond.isFinite || bytesPerSecond <= 0) {
+    return null;
+  }
+  const List<String> units = <String>['B', 'KB', 'MB', 'GB', 'TB'];
+  if (bytesPerSecond < 1024) {
+    return '${bytesPerSecond.round()} B/s';
+  }
+  double value = bytesPerSecond;
+  int unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  final String digits = value.toStringAsFixed(value < 100 ? 1 : 0);
+  return '$digits ${units[unit]}/s';
+}
 
 /// Human-readable size for [size] bytes.
 ///
@@ -307,7 +335,7 @@ const String kManualPeerBadInput =
 
 /// `unreachable` — nothing answered (refused, or no reply within the deadline).
 const String kManualPeerUnreachable =
-    '连不上。确认对方开着 lanlink、两台在同一 Wi-Fi，且没开『AP 隔离』。';
+    '连不上。确认对方开着 Overhop、两台在同一 Wi-Fi，且没开『AP 隔离』。';
 
 /// `certificateMismatch` — something answered, but its identity is not the
 /// device the user thinks it is.
@@ -315,7 +343,7 @@ const String kManualPeerCertificateMismatch =
     '这个地址上的设备身份对不上。可能对方重装过，或这个 IP 分给了别的机器。';
 
 /// `notLanlink` — TCP + TLS worked, but the peer does not speak lanlink.
-const String kManualPeerNotLanlink = '这个地址上不是 lanlink。确认端口是 49494。';
+const String kManualPeerNotLanlink = '这个地址上不是 Overhop。确认端口是 49494。';
 
 /// The peer **did** answer, but the address could not be written down.
 ///

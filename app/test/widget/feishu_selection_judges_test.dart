@@ -41,7 +41,7 @@ import '../support/pump_app.dart';
 /// 认它的方式：行内**唯一**带 `borderRadius` 的 `BoxDecoration` 的那个
 /// `AnimatedContainer`。不写死颜色，所以亮/暗两套都能读（与 `phone_card_test.dart`
 /// 读卡片用的是同一个路子）。
-/// ★ 0.2.66（Oink）：选中块现在用 [ShapeDecoration] + [oinkSquircleShape] ——
+/// ★ 0.2.66（Overhop）：选中块现在用 [ShapeDecoration] + [overhopSquircleShape] ——
 /// 连续曲率超椭圆（`ContinuousRectangleBorder`），不再是 `BoxDecoration` 的
 /// `BorderRadius` 圆角。判断"这是不是选中块"的口径因此变成**两种装饰二选一**，
 /// 但"行内唯一的圆角填充块"这条判据本身没变。
@@ -57,7 +57,7 @@ import '../support/pump_app.dart';
       continue;
     }
     final RenderBox box = element.renderObject! as RenderBox;
-    // ★ 0.2.66: the row's **avatar** is a squircle too (`OinkDeviceAvatar`), so
+    // ★ 0.2.66: the row's **avatar** is a squircle too (`OverhopDeviceAvatar`), so
     // "a rounded fill inside the row" is no longer unique. The block is the only
     // one that is **row-scale** — it spans the column minus the insets (≈300 of
     // a 320 row), while the avatar is 40. 120 is comfortably between the two and
@@ -83,7 +83,7 @@ bool _isRoundedFill(Decoration? decoration) {
 
 /// The block's **design** corner radius, whatever shape carries it.
 ///
-/// `oinkSquircleShape(12)` stores `12 × kSquircleFactor` in the continuous
+/// `overhopSquircleShape(12)` stores `12 × kSquircleFactor` in the continuous
 /// rectangle, so the token is recovered by dividing it back out — the judge keeps
 /// asserting the number the design asked for (12), not the geometry Flutter
 /// happens to need.
@@ -191,7 +191,7 @@ void main() {
     final ({Rect rect, Decoration decoration})? block =
         selectionBlock(tester, rows.first);
     expect(block, isNotNull);
-    // ★ Oink 基线（0.2.65）：中栏选中底不再是 TG 的实心蓝 #419FD9，而是
+    // ★ Overhop 基线（0.2.65）：中栏选中底不再是 TG 的实心蓝 #419FD9，而是
     //   `selectionFillList(light)` 的**干净高亮面 #FFFFFF** —— 一块比
     //   `kSurfaceList(#FAFAFC)` 更亮的白，靠 1px 发丝线而不是颜色差读出"选中"。
     //   写**字面值**而不是回读 `selectionFillList(light)`：判据要能因为主题改动变红。
@@ -199,12 +199,12 @@ void main() {
       (block!.decoration as ShapeDecoration).color,
       const Color(0xFFFFFFFF),
       reason: 'selectionFillList(light) 现在返回 #FFFFFF（ui/theme.dart）；'
-          '旧基线 #419FD9 / #D2DEF5 都随 Oink 配色一起废弃。'
+          '旧基线 #419FD9 / #D2DEF5 都随 Overhop 配色一起废弃。'
           '判据的形状没变：它仍然必须是显式常量、且**不等于**导轨那个槽位。',
     );
-    // ★ Oink：kRadiusNavItem 从 8 变成 12（设计令牌直接给的），旧注释里
+    // ★ Overhop：kRadiusNavItem 从 8 变成 12（设计令牌直接给的），旧注释里
     //   "8~10 图像px ÷ 1.13 ≈ 8" 的比值推导随之作废。写**字面值** 12。
-    // 形状从 `BorderRadius.circular(12)` 变成 `oinkSquircleShape(12)` 的连续曲率
+    // 形状从 `BorderRadius.circular(12)` 变成 `overhopSquircleShape(12)` 的连续曲率
     // 超椭圆（0.2.66 与全站卡片统一）；设计令牌仍是 12，由 [blockRadius] 折算回来。
     // ★ 0.2.66：生产值从 kRadiusNavItem(12) 收敛到 **14** —— 中栏选中块要和
     //   面板/卡片的 16 同一族，12 在同尺寸下显得"角还在"。判据形状不变：仍然
@@ -213,13 +213,13 @@ void main() {
     expect(
       blockRadius(block.decoration),
       closeTo(14, 0.01),
-      reason: '0.2.66: 选中块用 oinkSquircleShape(14)，与 16 的卡片同一族',
+      reason: '0.2.66: 选中块用 overhopSquircleShape(14)，与 16 的卡片同一族',
     );
   });
 
   // ── 判据 5 ──────────────────────────────────────────────────────────────
   test('⑤ 两个槽位是两个不同的值（一个槽位扮不了两个角色）(docs/18d §4, docs/24 §1)', () {
-    // ★ Oink 基线：两个槽位各自换了来源，但"两个槽位 ≠ 一个槽位"这条判据不变。
+    // ★ Overhop 基线：两个槽位各自换了来源，但"两个槽位 ≠ 一个槽位"这条判据不变。
     //   中栏 = 实心高亮面（浅 #FFFFFF / 深 #262B36），导轨 = 种子色 alpha 叠。
     expect(selectionFillList(buildLightTheme()), const Color(0xFFFFFFFF));
     expect(selectionFillList(buildDarkTheme()), const Color(0xFF262B36));
@@ -256,7 +256,7 @@ void main() {
       reason: '这两个常量有过出处就不许再退回"我们选了个数"的说法 —— '
           '旧标注会与新的出处段落互相打架（docs/18d §5）',
     );
-    // ★ Oink 基线（0.2.65）：`kRadiusNavItem` / `kNavItemInset` 现在是设计令牌
+    // ★ Overhop 基线（0.2.65）：`kRadiusNavItem` / `kNavItemInset` 现在是设计令牌
     //   直接给的（12 / 10），旧注释里 "8~10 图像px ÷ 尺度 1.13 ≈ 8" 的比值推导
     //   已经作废，所以旧断言「源码必须出现 derived by ratio」过期了。
     //   它防的是「注释消失 / 变成谎话」，这条本意换成下面两半，**没有变弱**：

@@ -1,5 +1,5 @@
 /// The single status renderer (spec §2 `status_chip.dart`, §8.4), upgraded to
-/// Oink soft-tinted pill geometry while remaining strictly animation-free so
+/// Overhop soft-tinted pill geometry while remaining strictly animation-free so
 /// widget tests calling `pumpAndSettle` never hang.
 ///
 /// Layering (M4 §8.1): `ui/**` imports only `package:flutter/**` and this
@@ -19,6 +19,7 @@ class StatusChip extends StatelessWidget {
     super.key,
     required this.status,
     this.compact = false,
+    this.labelOverride,
   });
 
   /// The lifecycle state to render.
@@ -26,6 +27,10 @@ class StatusChip extends StatelessWidget {
 
   /// Whether to drop the leading dot and show the label only.
   final bool compact;
+
+  /// Optional label replacing the default [statusText] copy (e.g. live inbound
+  /// stages `正在接收` / `正在校验…` / `正在保存…`).
+  final String? labelOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +42,7 @@ class StatusChip extends StatelessWidget {
       _ => statusColor(status),
     };
     final Text label = Text(
-      statusText(status),
+      labelOverride ?? statusText(status),
       style: theme.textTheme.labelMedium?.copyWith(
             color: color,
             fontWeight: FontWeight.w500,

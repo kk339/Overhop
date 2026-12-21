@@ -40,6 +40,7 @@ import '../../controllers/recent_files_controller.dart';
 import '../../domain/models.dart';
 import '../../domain/platform_ports.dart';
 import '../../domain/selectors.dart';
+import '../../domain/transfer_service.dart';
 import '../format.dart';
 import '../panes/conversation_thread.dart';
 import '../panes/device_profile.dart';
@@ -47,7 +48,7 @@ import '../panes/file_detail.dart';
 import '../scope.dart';
 import '../notices.dart';
 import '../theme.dart';
-import '../widgets/oink_widgets.dart';
+import '../widgets/overhop_widgets.dart';
 import '../widgets/device_row.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/fade_in.dart';
@@ -112,6 +113,7 @@ class _DetailPaneState extends State<DetailPane> {
   ConversationController? _conversation;
   String? _boundConversationId;
   bool _listening = false;
+  StreamSubscription<List<InboundTransfer>>? _inboundSub;
 
   @override
   void didChangeDependencies() {
@@ -124,6 +126,12 @@ class _DetailPaneState extends State<DetailPane> {
       widget.shareIntake?.addListener(_onShellChanged);
       _listening = true;
     }
+    _inboundSub ??=
+        context.deps.transfer.inboundTransfers.listen((List<InboundTransfer> _) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
     _reconcileConversation();
   }
 
@@ -135,6 +143,7 @@ class _DetailPaneState extends State<DetailPane> {
       widget.shareIntake?.removeListener(_onShellChanged);
     }
     _conversation?.dispose();
+    unawaited(_inboundSub?.cancel());
     widget.controller.conversationController = null;
     super.dispose();
   }
@@ -150,6 +159,7 @@ class _DetailPaneState extends State<DetailPane> {
   /// §2.5). A no-op while the bound conversation id is unchanged, so a rebuild
   /// never re-creates or re-loads the thread.
   void _reconcileConversation() {
+    widget.controller.syncAuthoritativeConversation();
     final String? id = widget.controller.selectedConversationId;
     if (id == _boundConversationId) {
       return;
@@ -231,9 +241,10 @@ class _DetailPaneState extends State<DetailPane> {
     final ShareDraft? shareDraft = widget.shareIntake?.draftFor(conversationId);
     return Column(
       children: <Widget>[
-        _conversationHeader(context, peer),
-        if (widget.showBack) _tabBar(context),
-        const Divider(height: 1, thickness: 1),
+        if (!widget.showBack) ...<Widget>[
+          _conversationHeader(context, peer),
+          const Divider(height: 1, thickness: 1),
+        ],
         Expanded(
           child: FadeIn(
             key: ValueKey<String>(
@@ -258,20 +269,21 @@ class _DetailPaneState extends State<DetailPane> {
                     onRetargetDraft: widget.onRetargetDraft,
                   )
                 // The wall, in the pane (0.2.72). Keyed per conversation for the
-                // same reason the thread is: its `State` holds the 图片 / 视频 / 文件
+                // same reason the thread is: its `State` holds the filter
                 // selection and that conversation's disk verdicts, neither of
                 // which may leak into the next device.
                 : DeviceMediaWall(
                     key: ValueKey<String>('media-$conversationId'),
-                    // No `peer`: since 0.2.72 a card's header is the **file name**,
-                    // not 来源 — the wall is scoped to this one conversation, so the
-                    // peer name on every card said the same thing 40 times, while
-                    // the file name was nowhere.
                     conversationId: conversationId,
-                    // Re-read + re-probe when the history moves: while this was a
-                    // pushed page it could afford to be built once.
                     listen: conversation,
                     onRevealMessage: _revealMessage,
+                    detailPeer: widget.showBack ? peer : null,
+                    detailPeerOnline: widget.showBack && peer.isOnline,
+                    onStartMultiSelect:
+                        widget.showBack ? _startMobileMultiSelect : null,
+                    onArchiveConversation: widget.showBack
+                        ? () => _archiveMobileConversation(context)
+                        : null,
                   ),
           ),
         ),
@@ -279,16 +291,31 @@ class _DetailPaneState extends State<DetailPane> {
     );
   }
 
-  /// Whether [conversation] has an **outgoing** transfer in flight right now.
+  /// Whether [conversation] has an outgoing or active inbound transfer in flight
+  /// right now for [peerFingerprint].
   ///
   /// Used to stop the device marker from reading "离线" while bytes are still
   /// moving — the transfer's own state is the more truthful signal.
-  bool _isTransferring(ConversationController conversation) {
-    final List<ChatMessage>? messages = conversation.messages.valueOrNull;
-    return messages != null &&
+  bool _isTransferring(
+    ConversationController? conversation, {
+    required String peerFingerprint,
+  }) {
+    final List<ChatMessage>? messages = conversation?.messages.valueOrNull;
+    final bool outgoingActive = messages != null &&
         messages.any((ChatMessage message) =>
             message.direction == MessageDirection.outgoing &&
             message.status == MessageStatus.transferring);
+    if (outgoingActive) {
+      return true;
+    }
+    final String peerFp = normalizeDeviceFingerprint(peerFingerprint);
+    if (peerFp.isEmpty) {
+      return false;
+    }
+    return context.deps.transfer.activeInbound.any(
+      (InboundTransfer t) =>
+          normalizeDeviceFingerprint(t.senderFingerprint) == peerFp,
+    );
   }
 
   /// The device marker: an 8px dot plus a one-word status.
@@ -345,7 +372,7 @@ class _DetailPaneState extends State<DetailPane> {
       // segment's two options are drawn as chips by [_tabBar] below this point
       // (docs/18 §2.4), so this row is gone entirely — hence no header widget at
       // all. Wide / compact keep the full kPaneHeaderHeight (64 dp) header,
-      // options in an `OinkSegmented`, so the two platforms stay one product.
+      // options in an `OverhopSegmented`, so the two platforms stay one product.
       return const SizedBox.shrink();
     }
 
@@ -363,7 +390,7 @@ class _DetailPaneState extends State<DetailPane> {
         padding: const EdgeInsets.fromLTRB(18, 0, 10, 0),
         child: Row(
           children: <Widget>[
-            OinkDeviceAvatar(
+            OverhopDeviceAvatar(
               icon: deviceKindIcon(peer.kind),
               online: online,
               size: kDetailAvatarDiameter,
@@ -394,7 +421,7 @@ class _DetailPaneState extends State<DetailPane> {
                           // `titleSmall` / w600 — **not** the reference's 15.
                           // The name's measured width is a budget
                           // `desktop_device_profile_test.dart` already spends
-                          // down to a few dp (see `OinkSegmented`'s
+                          // down to a few dp (see `OverhopSegmented`'s
                           // `_segmentInset` note: 4 dp is the whole difference
                           // between a 40-character name fitting and being
                           // ellipsised). +7 % (14 → 15) would put ~40 px past
@@ -423,6 +450,7 @@ class _DetailPaneState extends State<DetailPane> {
                         child: _statusMarker(
                           theme,
                           conversation: conversation,
+                          peerFingerprint: peer.fingerprint,
                           online: online,
                           dot: onlineDot,
                         ),
@@ -444,7 +472,7 @@ class _DetailPaneState extends State<DetailPane> {
               ),
             ),
             const SizedBox(width: 8),
-            OinkSegmented<RightTab>(
+            OverhopSegmented<RightTab>(
               value: widget.controller.rightTab,
               options: RightTab.values
                   .map((RightTab t) => (t, t.label))
@@ -508,17 +536,24 @@ class _DetailPaneState extends State<DetailPane> {
   Widget _statusMarker(
     ThemeData theme, {
     required ConversationController? conversation,
+    required String peerFingerprint,
     required bool online,
     required Color dot,
   }) {
     if (conversation == null) {
-      return _statusLine(theme, transferring: false, online: online, dot: dot);
+      return _statusLine(
+        theme,
+        transferring: _isTransferring(null, peerFingerprint: peerFingerprint),
+        online: online,
+        dot: dot,
+      );
     }
     return AnimatedBuilder(
       animation: conversation,
       builder: (BuildContext context, Widget? _) => _statusLine(
         theme,
-        transferring: _isTransferring(conversation),
+        transferring:
+            _isTransferring(conversation, peerFingerprint: peerFingerprint),
         online: online,
         dot: dot,
       ),
@@ -602,27 +637,20 @@ class _DetailPaneState extends State<DetailPane> {
     }
   }
 
-  /// The `时间线 / 媒体与文件` segment, drawn as chips under the (empty) phone
-  /// header (design §1.4).
-  ///
-  /// The wide / compact header carries the same two options in an
-  /// `OinkSegmented`; this is the narrow shell's shape of the **same** control —
-  /// same values, same `setRightTab`, so there is one source of truth for which
-  /// segment is open.
-  Widget _tabBar(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: OinkSegmented<RightTab>(
-          value: widget.controller.rightTab,
-          options: <(RightTab, String)>[
-            for (final RightTab tab in RightTab.values) (tab, tab.label),
-          ],
-          onChanged: widget.controller.setRightTab,
-        ),
-      ),
-    );
+  void _startMobileMultiSelect() {
+    widget.controller.setRightTab(RightTab.timeline);
+    _conversation?.startSelecting();
+  }
+
+  void _archiveMobileConversation(BuildContext context) {
+    final String? id = widget.controller.selectedConversationId;
+    if (id == null) {
+      return;
+    }
+    context.deps.repo.archiveConversation(id);
+    widget.controller.setRightTab(RightTab.timeline);
+    widget.controller.clearSelection();
+    widget.controller.closeDetail();
   }
 
   /// The peer for the conversation header — the merged card (with live

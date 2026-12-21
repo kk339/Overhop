@@ -129,7 +129,7 @@ class DragOutGripBadge extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: ShapeDecoration(
             color: cardSurface(theme).withValues(alpha: 0.94),
-            shape: oinkSquircleShape(
+            shape: overhopSquircleShape(
               7,
               side: BorderSide(color: dividerColor(theme), width: 1),
             ),

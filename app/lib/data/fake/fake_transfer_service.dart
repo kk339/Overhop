@@ -42,6 +42,9 @@ class FakeTransferService implements TransferService {
       StreamController<UploadRejected>.broadcast();
   final StreamController<ReceivedText> _receivedText =
       StreamController<ReceivedText>.broadcast();
+  final StreamController<List<InboundTransfer>> _inboundTransfers =
+      StreamController<List<InboundTransfer>>.broadcast();
+  List<InboundTransfer> _activeInbound = const <InboundTransfer>[];
 
   bool _accepting;
   int? _localPort;
@@ -101,6 +104,13 @@ class FakeTransferService implements TransferService {
 
   @override
   Stream<ReceivedTransfer> get received => _received.stream;
+
+  @override
+  List<InboundTransfer> get activeInbound => _activeInbound;
+
+  @override
+  Stream<List<InboundTransfer>> get inboundTransfers =>
+      _inboundTransfers.stream;
 
   @override
   Stream<DiscoveredPeer> get registrations => _registrations.stream;
@@ -351,11 +361,25 @@ class FakeTransferService implements TransferService {
   /// Pushes a refusal (the receiver turned away an inbound request).
   void emitUploadRejected(UploadRejected event) => _uploadRejected.add(event);
 
+  /// Replaces the active inbound transfer list immediately (no anti-flicker
+  /// delay) for deterministic widget tests.
+  void setInboundTransfers(List<InboundTransfer> transfers) {
+    _activeInbound = List<InboundTransfer>.unmodifiable(transfers);
+    if (!_inboundTransfers.isClosed) {
+      _inboundTransfers.add(_activeInbound);
+    }
+  }
+
+  /// Clears all active inbound transfers immediately.
+  void clearInboundTransfers() =>
+      setInboundTransfers(const <InboundTransfer>[]);
+
   /// Releases the event streams.
   void dispose() {
     _received.close();
     _registrations.close();
     _uploadRejected.close();
     _receivedText.close();
+    _inboundTransfers.close();
   }
 }

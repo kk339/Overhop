@@ -1,4 +1,4 @@
-/// The persistent informational banner (P0-7 follow-up), styled with Oink UI
+/// The persistent informational banner (P0-7 follow-up), styled with Overhop UI
 /// flat neutral surface, 1px hairline, and bounded entrance motion.
 ///
 /// Layering (M4 §8.1): `ui/**` imports only `package:flutter/**` and this
@@ -45,7 +45,7 @@ class NoticeBanner extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Material(
           color: cardSurface(theme),
-          shape: oinkSquircleShape(
+          shape: overhopSquircleShape(
             12,
             side: BorderSide(color: dividerColor(theme), width: 1),
           ),
@@ -59,7 +59,7 @@ class NoticeBanner extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: ShapeDecoration(
                     color: scheme.surfaceContainer,
-                    shape: oinkSquircleShape(8),
+                    shape: overhopSquircleShape(8),
                   ),
                   child: Icon(icon, size: 15, color: scheme.onSurfaceVariant),
                 ),

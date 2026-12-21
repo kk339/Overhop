@@ -17,7 +17,7 @@ import 'package:lanlink_app/data/fake/scenarios.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/theme.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -38,13 +38,13 @@ Color iconColorAt(WidgetTester tester, int index) => tester
 
 /// The **status dot** colour for the [index]-th [DeviceRow].
 ///
-/// This is where the 灰→彩 signal lives after 0.2.66: `OinkDeviceAvatar`'s
+/// This is where the 灰→彩 signal lives after 0.2.66: `OverhopDeviceAvatar`'s
 /// bottom-right dot — emerald while the peer is online, the outline colour
 /// otherwise. The *fact* is unchanged; only the pixel that carries it moved.
 Color dotColorAt(WidgetTester tester, int index) {
   final Finder avatar = find.descendant(
     of: find.byType(DeviceRow).at(index),
-    matching: find.byType(OinkDeviceAvatar),
+    matching: find.byType(OverhopDeviceAvatar),
   );
   for (final Container box in tester.widgetList<Container>(
     find.descendant(of: avatar, matching: find.byType(Container)),

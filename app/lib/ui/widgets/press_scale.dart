@@ -30,11 +30,11 @@ library;
 
 import 'package:flutter/material.dart';
 
-import 'oink_widgets.dart';
+import 'overhop_widgets.dart';
 
 /// Shrinks [child] to 97% while a pointer is held down on it.
 ///
-/// Delegates to the unified [OinkPressScale] primitive while preserving the
+/// Delegates to the unified [OverhopPressScale] primitive while preserving the
 /// `PressScale` type and timing constants verified by `press_scale_test.dart`.
 class PressScale extends StatelessWidget {
   /// Wraps [child] in a press-driven scale.
@@ -57,7 +57,7 @@ class PressScale extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OinkPressScale(
+    return OverhopPressScale(
       enabled: enabled,
       pressedScale: pressedScale,
       pressDuration: pressDuration,

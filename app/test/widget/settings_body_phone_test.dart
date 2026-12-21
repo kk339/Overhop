@@ -14,7 +14,7 @@ import '../support/pump_app.dart';
 ///
 /// Judgements only — no probing of private widgets: everything here reads the
 /// rendered tree, which is what the user sees.
-/// ★ **Oink 基线（0.2.65）加了「外观」卡**（`AppearanceSettingsSection`：外观模式
+/// ★ **Overhop 基线（0.2.65）加了「外观」卡**（`AppearanceSettingsSection`：外观模式
 /// + 主题强调色），整页比上一版高了一屏。手机设置页是 `ListView`，屏幕外的行
 /// **根本不 build** —— `find.text('关于我们')` 因此从"找得到"变成"找不到"，
 /// 但那一行**没有消失**，只是落到了折线以下。所以下面几条用例先滚过去再断言，
@@ -57,7 +57,7 @@ void main() {
 
     // Between groups it is air, not a line.
     //
-    // ★ Oink（0.2.65）：量的是**相邻的两张卡** —— 「关于我们」和它下面的
+    // ★ Overhop（0.2.65）：量的是**相邻的两张卡** —— 「关于我们」和它下面的
     //   「退出软件」。上一版这里量的是 本机名称 → 关于我们，但新加的「外观」卡和
     //   「手动添加的设备」卡把这两行隔开了，它们已经不是相邻卡了（那条断言会变成
     //   "隔了两张卡当然有空气"的假通过）。判据本意没变：**两组之间是空气，不是线**。

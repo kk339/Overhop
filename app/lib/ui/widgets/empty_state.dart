@@ -32,7 +32,7 @@ class EmptyState extends StatelessWidget {
   /// as [footer]).
   const EmptyState.devices({super.key, this.footer})
       : title = '还没有发现设备',
-        message = '请确认对方已打开 lanlink，且两台设备连在同一个局域网',
+        message = '请确认对方已打开 Overhop，且两台设备连在同一个局域网',
         icon = Icons.devices_other_outlined;
 
   /// The conversation "no messages" empty (PRD §4.2).
@@ -94,7 +94,7 @@ class EmptyState extends StatelessWidget {
               alignment: Alignment.center,
               decoration: ShapeDecoration(
                 color: theme.colorScheme.surfaceContainer,
-                shape: oinkSquircleShape(
+                shape: overhopSquircleShape(
                   16,
                   side: BorderSide(color: dividerColor(theme), width: 1),
                 ),

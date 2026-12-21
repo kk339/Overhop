@@ -23,6 +23,7 @@ import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/panes/device_profile.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -70,7 +71,13 @@ void main() {
       settle: true,
       initialPeer: _peer(),
     );
-    await tester.tap(find.text(_kEntry));
+    if (size.width < 760) {
+      await tester.tap(
+        find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+      );
+    } else {
+      await tester.tap(find.text(_kEntry));
+    }
     await tester.pumpAndSettle();
     expect(find.byType(DeviceMediaWall), findsOneWidget);
     return backend;
@@ -81,17 +88,21 @@ void main() {
   }
 
   testWidgets(
-      'entry: the segment is called 媒体与文件, and 设备设置 is gone from the phone',
-      (WidgetTester tester) async {
+      'entry: mobile conversation uses ☰ button and drops second-row segment '
+      'bar and old 设备设置', (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
     await pumpShell(tester, backend: backend, settle: true, initialPeer: _peer());
 
-    expect(find.text(_kEntry), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+      findsOneWidget,
+    );
+    expect(find.text(_kEntry), findsNothing);
     expect(find.byTooltip(_kOldEntry), findsNothing);
     expect(find.byIcon(Icons.tune), findsNothing);
-    expect(find.text(RightTab.timeline.label), findsOneWidget);
+    expect(find.text(RightTab.timeline.label), findsNothing);
   });
 
   testWidgets(
@@ -148,7 +159,9 @@ void main() {
       settle: true,
       initialPeer: _peer(),
     );
-    await tester.tap(find.text(_kEntry));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -160,9 +173,11 @@ void main() {
 
     expect(find.text('spec.pdf'), findsOneWidget);
     expect(find.textContaining('2.0 KB'), findsOneWidget);
+    // Peer alias appears once in the mobile Device Detail header, not repeated
+    // inside the file-list group card.
     expect(
       find.descendant(
-        of: find.byType(DeviceMediaWall),
+        of: find.byType(OverhopGroup).last,
         matching: find.text('Alice Laptop'),
       ),
       findsNothing,
@@ -181,7 +196,9 @@ void main() {
       settle: true,
       initialPeer: _peer(),
     );
-    await tester.tap(find.text(_kEntry));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -209,7 +226,9 @@ void main() {
       settle: true,
       initialPeer: _peer(),
     );
-    await tester.tap(find.text(_kEntry));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(

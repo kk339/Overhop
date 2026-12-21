@@ -165,24 +165,13 @@ void main() {
     expect(nameRect.left, cardRect.left,
         reason: 'left-aligned with the thumbnail, the way the desktop does it');
 
-    // 4. The status follows the name, also outside the card.
-    final Finder chip = find.byType(StatusChip);
-    expect(chip, findsOneWidget);
-    expect(find.descendant(of: card, matching: chip), findsNothing);
-    expect(tester.getRect(chip).top, greaterThanOrEqualTo(nameRect.bottom));
-    expect(find.text('已完成'), findsOneWidget,
-        reason: 'the status stays readable — it did not become a casualty of '
-            'moving the meta row out of the bubble');
+    // 4. Delivered (`done`) messages never draw a lower `● 已完成` StatusChip.
+    expect(find.byType(StatusChip), findsNothing);
+    expect(find.text('已完成'), findsNothing);
 
-    // 5. The whole row got 24 dp shorter (306 → 282 on a 600 dp phone): the 12 dp
-    //    inset on each side of the old blue box is gone, and nothing new was
-    //    added in its place.
-    //
-    //    ★ Oink（0.2.65）：282 → **288**（+6），全部来自卡**下面**那一行 ——
-    //    `StatusChip` 从「8 dp 圆点 + 一行字」(16 dp) 变成带 3 dp 上下内边距的
-    //    软色药丸 (22 dp)。卡片本身仍是 `240 × 240`、名字仍在卡下 4 dp，
-    //    上面 1–4 条断言照旧全绿，就是证据。
-    expect(tester.getSize(find.byType(MessageBubble)), const Size(576.0, 288.0));
+    // 5. With the `● 已完成` footer removed (6 dp gap + 22 dp pill = 28 dp),
+    //    the bare card + 4 dp gap + 16 dp name collapses cleanly to 260.0 dp.
+    expect(tester.getSize(find.byType(MessageBubble)), const Size(576.0, 260.0));
   });
 
   testWidgets(
@@ -195,7 +184,7 @@ void main() {
       files: <FileAttachment>[_attachment('f-1', _videoName, 'video/mp4')],
     );
 
-    // ★ Oink（0.2.65）：卡**仍是 240 × 240、仍贴气泡左缘、仍在 y=189**，
+    // ★ Overhop（0.2.65）：卡**仍是 240 × 240、仍贴气泡左缘、仍在 y=189**，
     //   整块只往左挪了 14 —— 因为下面那行的 `StatusChip` 变成了带内边距的药丸
     //   （66 宽 vs 51.5），那行是气泡最宽的孩子，气泡右对齐，于是整块向左长。
     //   名字的 top +3 是同一件事的另一半：名字 (16 dp) 与药丸 (22 dp) 在同一个
@@ -210,9 +199,10 @@ void main() {
     expect(tester.getRect(find.byType(FileThumbnail)),
         const Rect.fromLTRB(528.0, 125.0, 768.0, 365.0));
     expect(tester.getRect(find.text(_videoName)),
-        const Rect.fromLTRB(528.0, 372.0, 748.0, 388.0),
-        reason: 'the name below the card, still 220 wide (the 220 cap), '
-            'left-aligned with it');
+        const Rect.fromLTRB(528.0, 369.0, 748.0, 385.0),
+        reason: 'the name sits 4 dp below the card (365 + 4 = 369) with no '
+            'StatusChip next to it, still 220 wide, left-aligned with it');
+    expect(find.byType(StatusChip), findsNothing);
     expect(find.byType(FileTile), findsNothing,
         reason: 'a single video is a hero card, not a file row — on both surfaces');
   });

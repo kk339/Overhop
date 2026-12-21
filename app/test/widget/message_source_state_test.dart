@@ -309,8 +309,9 @@ void main() {
         reason: 'nor the row-level 「源文件不可用」: the copy went *because* the '
             'send worked');
 
-    // (c) …and it is not merely blank.
-    expect(find.text(_kDone), findsOneWidget);
+    // (c) …and it is not merely blank: no lower `● 已完成` footer on `done`,
+    //     while the file row itself renders cleanly.
+    expect(find.text(_kDone), findsNothing);
     final FileTile tile = tester.widget<FileTile>(find.byType(FileTile).first);
     expect(tile.unavailable, isFalse,
         reason: 'the row keeps its normal shape — name + size, not dimmed, not '
@@ -331,7 +332,8 @@ void main() {
     expect(find.byIcon(Icons.link_off), findsNothing);
     expect(find.text(_kResend), findsNothing);
     expect(find.text(_kUnavailable), findsNothing);
-    expect(find.text(_kDone), findsOneWidget);
+    expect(find.text(_kDone), findsNothing);
+    expect(find.byType(FileTile), findsOneWidget);
   });
 
   // ── criterion 3 / 5: the real loss that must keep being reported ────────────

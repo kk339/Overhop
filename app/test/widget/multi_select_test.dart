@@ -178,11 +178,15 @@ Future<FakeBackend> _pump(WidgetTester tester,
   return backend;
 }
 
-/// ⋯ → 多选.
+/// ☰ (Device Detail) → 多选消息.
 Future<void> _enterSelection(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('更多').first);
+  await tester.tap(
+    find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
+  );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('多选').last);
+  await tester.tap(
+    find.byKey(const ValueKey<String>('device-detail-multi-select')),
+  );
   await tester.pumpAndSettle();
 }
 

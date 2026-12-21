@@ -135,7 +135,7 @@ void main() {
 
     // It is genuinely the crash surface, not a blank frame: the Chinese caption
     // and the reason are on screen.
-    expect(find.textContaining('lanlink 启动失败'), findsOneWidget);
+    expect(find.textContaining('Overhop 启动失败'), findsOneWidget);
     expect(find.textContaining('数据库打不开'), findsOneWidget);
 
     // The `SelectableText` is the reason this surface needs the delegates: its

@@ -1,6 +1,6 @@
 /// Phase 4 Mobile v0.3 experience tests:
 ///  * directional push transition between list and detail (clean unmount at rest);
-///  * zero `ChoiceChip`s in `PhoneShell` / `DetailPane` (replaced by `OinkSegmented`);
+///  * zero `ChoiceChip`s in `PhoneShell` / `DetailPane` (replaced by `OverhopSegmented`);
 ///  * 2-column nearby online device tiles with 36dp `快捷发送` button & bottom sheet;
 ///  * cross-tab opaque `LiveTransferPill` jumping straight to the active peer;
 ///  * top clipboard quick-send card on mobile.
@@ -14,7 +14,7 @@ import 'package:lanlink_app/data/fake/scenarios.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import 'support/pump_app.dart';
 
@@ -84,7 +84,7 @@ void main() {
   });
 
   testWidgets(
-      'PhoneShell and DetailPane use OinkSegmented with zero ChoiceChips',
+      'PhoneShell and DetailPane use OverhopSegmented with zero ChoiceChips',
       (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(390, 844));
     final FakeBackend backend = Scenarios.e16SelectionSync();
@@ -93,15 +93,16 @@ void main() {
 
     await pumpShell(tester, backend: backend, settle: true);
 
-    // Check 文件 tab secondary segment uses OinkSegmented, not ChoiceChip.
+    // Check 文件 tab secondary segment uses OverhopSegmented, not ChoiceChip.
     await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(ChoiceChip), findsNothing);
-    expect(find.byType(OinkSegmented<dynamic>), findsNothing);
+    expect(find.byType(OverhopSegmented<dynamic>), findsNothing);
     expect(find.text('最近文件'), findsOneWidget);
     expect(find.text('已归档'), findsOneWidget);
 
-    // Return to 设备 and open Alice Laptop detail -> 时间线/媒体与文件 uses OinkSegmented.
+    // Return to 设备 and open Alice Laptop detail -> bottom bar hidden,
+    // second-row 时间线/媒体与文件 strip removed, ☰ button opens Device Detail.
     await tester.tap(find.byIcon(Icons.chat_bubble_outline_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(DeviceRow, 'Alice Laptop'));
@@ -109,8 +110,22 @@ void main() {
 
     expect(find.byType(ConversationThread), findsOneWidget);
     expect(find.byType(ChoiceChip), findsNothing);
-    expect(find.text('时间线'), findsOneWidget);
-    expect(find.text('媒体与文件'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('overhop-bottom-bar')),
+      findsNothing,
+    );
+    expect(find.text('时间线'), findsNothing);
+    expect(find.text('媒体与文件'), findsNothing);
+    final Finder detailBtn =
+        find.byKey(const ValueKey<String>('phone-conversation-detail-button'));
+    expect(detailBtn, findsOneWidget);
+
+    await tester.tap(detailBtn);
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    for (final String tab in <String>['图片', '视频', '文件', '文字']) {
+      expect(find.text(tab), findsOneWidget);
+    }
   });
 
   testWidgets(

@@ -91,7 +91,7 @@ class StartupErrorApp extends StatelessWidget {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: SelectableText(
-              'lanlink 启动失败 / failed to start\n\n'
+              'Overhop 启动失败 / failed to start\n\n'
               '原因 / reason:\n$error\n\n'
               '调用栈 / stack:\n$stackTrace',
               // ★ `fontFamilyFallback` **here**, not only on the theme: this style

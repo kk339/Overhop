@@ -26,7 +26,7 @@ import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
 import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
-import 'package:lanlink_app/ui/widgets/oink_widgets.dart';
+import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
 
@@ -105,7 +105,7 @@ void _comeToForeground(WidgetTester tester) {
 
 /// The bar's current fraction — the number the user is looking at.
 double? _barValue(WidgetTester tester) => tester
-    .widget<OinkTransferProgressBar>(find.byType(OinkTransferProgressBar))
+    .widget<OverhopTransferProgressBar>(find.byType(OverhopTransferProgressBar))
     .value;
 
 /// A mounted thread plus the handles a test needs to drive and tear it down.

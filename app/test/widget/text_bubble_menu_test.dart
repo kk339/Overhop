@@ -206,7 +206,7 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byType(OinkMenuSurface),
+        of: find.byType(OverhopMenuSurface),
         matching: find.text('复制'),
       ),
       findsOneWidget,
@@ -331,6 +331,62 @@ void main() {
       await _rightClickAt(tester, tester.getCenter(find.text(_body)));
       expect(find.text('复制文字'), findsOneWidget);
       expect(find.text('删除消息'), findsOneWidget);
+    });
+  });
+
+  testWidgets(
+      'mobile selection renders AdaptiveTextSelectionToolbar (not OverhopMenuSurface) '
+      'with zero overflow and preserves 删除消息 alongside standard buttons',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await _pump(tester, size: const Size(390, 700), mobile: true);
+
+      await tester.longPress(find.text(_body));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+      expect(find.byType(OverhopMenuSurface), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AdaptiveTextSelectionToolbar),
+          matching: find.text('复制'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AdaptiveTextSelectionToolbar),
+          matching: find.text('删除消息'),
+        ),
+        findsOneWidget,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets(
+      'desktop selection still renders OverhopMenuSurface (overhop-text-context-menu)',
+      (WidgetTester tester) async {
+    await _onWindows(() async {
+      await _pump(tester, mobile: false);
+      await _selectSomeText(tester);
+
+      final Rect box = tester.getRect(find.text(_body));
+      await _rightClickAt(
+        tester,
+        Offset(box.left + box.width * 0.2, box.center.dy),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey<String>('overhop-text-context-menu')),
+        findsOneWidget,
+      );
+      expect(find.byType(OverhopMenuSurface), findsOneWidget);
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
     });
   });
 }

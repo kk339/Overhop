@@ -136,8 +136,8 @@ void main() {
         reason: 'nothing was pushed, so there is nothing to go back from');
     expect(find.byType(ConversationThread), findsNothing,
         reason: 'the segment replaces the thread instead of covering it');
-    // Exactly the three filters, reused from the phone presentation (no 文字).
-    for (final String label in <String>['图片', '视频', '文件']) {
+    // All four history filters (图片 / 视频 / 文件 / 文字) are present on desktop.
+    for (final String label in <String>['图片', '视频', '文件', '文字']) {
       expect(
         find.descendant(
             of: find.byType(DeviceMediaWall), matching: find.text(label)),
@@ -145,7 +145,6 @@ void main() {
         reason: '$label filter missing on the desktop wall',
       );
     }
-    expect(find.text('文字'), findsNothing);
   });
 
   testWidgets('no conversation selected ⇒ no segment and no ⋮',
@@ -233,8 +232,8 @@ void main() {
   // ── 3. the phone is the same one control ────────────────────────────────
 
   testWidgets(
-      '600×1200 phone: still exactly ONE 媒体与文件 — the chips under the bar — '
-      'and it leads to the same wall', (WidgetTester tester) async {
+      '600×1200 phone: second-row 媒体与文件 strip is gone; ☰ button opens '
+      'the same wall with Device Detail', (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 1200));
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
@@ -245,16 +244,16 @@ void main() {
       initialPeer: _peer('AAAA1111', alias: 'Alice Laptop', online: true),
     );
 
-    // The narrow shell draws no header row (`DetailPane.showBack`), so the chips
-    // are the only 媒体与文件 on the page. `findsOneWidget` is the regression
-    // guard for "two identical doors appeared" — which is exactly what the
-    // 0.2.27 tune button did while the 消息 / 文件 chips were also there.
-    expect(find.text('媒体与文件'), findsOneWidget);
+    expect(find.text('媒体与文件'), findsNothing);
+    expect(find.text('时间线'), findsNothing);
+    final Finder detailBtn =
+        find.byKey(const ValueKey<String>('phone-conversation-detail-button'));
+    expect(detailBtn, findsOneWidget);
 
-    await tester.tap(find.text('媒体与文件'));
+    await tester.tap(detailBtn);
     await tester.pumpAndSettle();
     expect(find.byType(DeviceMediaWall), findsOneWidget);
-    // Same wall, same counts as the desktop: one implementation, one segment.
+    // Same wall, same counts as the desktop: one implementation.
     expect(_wallCards(tester), 1);
     await _tapFilter(tester, '视频');
     expect(_wallCards(tester), 1);

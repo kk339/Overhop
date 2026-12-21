@@ -780,7 +780,7 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
       _onLog?.call('discovery rebuild failed after $_kMaxRecoveries attempts');
       _setStatus(
         DiscoveryPhase.failed,
-        message: '设备发现已中断，请点击重试或重启 lanlink',
+        message: '设备发现已中断，请点击重试或重启 Overhop',
       );
     } finally {
       _recovering = false;
@@ -895,7 +895,7 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
       // Giving up is **visible**: the E10 banner reads this status, and its
       // retry (`HomeController.retryDiscovery` → [start]) now really rebuilds,
       // because a failed [_restartMulticast] leaves `_multicast` null.
-      const String message = '设备发现已中断，请点击重试或重启 lanlink';
+      const String message = '设备发现已中断，请点击重试或重启 Overhop';
       _onLog?.call('rejoin: discovery rebuild failed after '
           '$_kResumeAttempts attempts');
       _setStatus(DiscoveryPhase.failed, message: message);
@@ -1029,7 +1029,7 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
       // Rebuilding failed; stay honest about it rather than looking healthy.
       _setStatus(
         DiscoveryPhase.failed,
-        message: '设备发现已中断，请点击重试或重启 lanlink',
+        message: '设备发现已中断，请点击重试或重启 Overhop',
       );
     }
   }
@@ -1048,7 +1048,7 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
       if (!await _restartMulticast()) {
         _setStatus(
           DiscoveryPhase.failed,
-          message: '设备发现启动失败，请点击重试或重启 lanlink',
+          message: '设备发现启动失败，请点击重试或重启 Overhop',
         );
         throw StateError('无法启动设备发现');
       }
@@ -1071,7 +1071,7 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
     if (!await _restartMulticast()) {
       _setStatus(
         DiscoveryPhase.failed,
-        message: '设备发现已中断，请点击重试或重启 lanlink',
+        message: '设备发现已中断，请点击重试或重启 Overhop',
       );
     }
     throw StateError('无法以新名称 "$alias" 重新公告（已恢复为 "$previousAlias"）');

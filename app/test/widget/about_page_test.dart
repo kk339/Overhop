@@ -208,7 +208,7 @@ void main() {
     }
 
     // 6) The footer.
-    expect(inAbout(find.text('© 2026 lanlink')), findsOneWidget);
+    expect(inAbout(find.text('© 2026 Overhop')), findsOneWidget);
 
     // 7) …and 使用帮助 really opens the page the steps moved to.
     await tester.tap(inAbout(find.text('使用帮助')));
@@ -407,7 +407,7 @@ void main() {
     }
 
     // 6) The footer.
-    expect(inBody(find.text('© 2026 lanlink')), findsOneWidget, reason: where);
+    expect(inBody(find.text('© 2026 Overhop')), findsOneWidget, reason: where);
 
     // 7) …and each 其他 row really does its thing — from **this** host, i.e. the
     //    `BuildContext` the body is mounted in is a working one.

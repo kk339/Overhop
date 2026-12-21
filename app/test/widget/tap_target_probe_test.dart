@@ -417,6 +417,8 @@ void main() {
     // pane** — so that layout keeps the row that pushes `AboutPage`, and the
     // three-card column is only drawn where the window is wide enough to give the
     // body a middle *and* a right column.
+    await tester.tap(find.byTooltip('返回列表'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     _probe(tester, '设置 保存名称', find.text('保存名称'));
@@ -460,6 +462,8 @@ void main() {
     _probe(tester, 'mobile 打开', find.byIcon(Icons.open_in_new));
     _probe(tester, 'mobile 分享', find.byIcon(Icons.share));
 
+    await tester.tap(find.byTooltip('返回列表'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
     _probe(tester, 'mobile 关于', find.text('关于我们'));
