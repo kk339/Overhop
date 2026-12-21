@@ -25,6 +25,7 @@ import '../security/fingerprint.dart';
 import '../security/hash_worker.dart';
 import '../security/isolate_hasher.dart';
 import '../security/relative_path.dart';
+import 'inbound_progress.dart';
 import 'upload_stats.dart';
 
 /// Called for every `hello` request received from a peer.
@@ -101,6 +102,10 @@ const int _kPeerTouchEveryBytes = 8 * 1024 * 1024;
 /// the whole point of logging a rate rather than only a total.
 const int _kRecvRateLogEveryMicros = 1000 * 1000;
 
+/// How often [_streamUpload] emits live [InboundTransferUpdate] progress ticks,
+/// in microseconds (~150 ms so overhead is negligible on 100+ MiB/s LAN links).
+const int _kInboundProgressEveryMicros = 150 * 1000;
+
 
 /// How long an idle upload session is kept before a later `prepare` reclaims it
 /// (0.2.41).
@@ -137,6 +142,8 @@ class PeerServer {
     this.onUploadFinished,
     this.onUploadRejected,
     this.onTextReceived,
+    this.onInboundProgress,
+    this.onInboundSessionEnded,
     this.onLog,
     this.hashWorkerSpawner,
     this.beforeResolveTarget,
@@ -206,6 +213,12 @@ class PeerServer {
   /// Same form as [onUploadFinished] / [onUploadRejected]: this layer speaks
   /// callbacks; the app layer turns it into a stream.
   final TextReceivedCallback? onTextReceived;
+
+  /// Invoked periodically while an inbound upload is streaming or verifying.
+  final InboundProgressCallback? onInboundProgress;
+
+  /// Invoked once a session that emitted inbound progress completes or aborts.
+  final InboundSessionEndedCallback? onInboundSessionEnded;
 
   /// Optional diagnostic sink. When `null` the server stays silent.
   final void Function(String message)? onLog;
@@ -292,6 +305,13 @@ class PeerServer {
   Future<void> stop() async {
     await _server?.close(force: true);
     _server = null;
+    if (_sessions.isNotEmpty) {
+      final List<_UploadSession> active = _sessions.values.toList();
+      _sessions.clear();
+      for (final _UploadSession session in active) {
+        _notifySessionEnded(session, completed: false);
+      }
+    }
   }
 
   Future<void> _handle(HttpRequest request) async {
@@ -568,11 +588,23 @@ class PeerServer {
       relativePaths[entry.key] = normalized.isEmpty ? null : normalized;
     }
 
+    var totalBytes = 0;
+    for (final file in payload.files.values) {
+      if (file.size < 0) {
+        totalBytes = -1;
+        break;
+      }
+      totalBytes += file.size;
+    }
+    final int totalFiles = max(payload.files.length, folder?.count ?? 0);
+
     final session = _UploadSession(
       id: _randomHex(16),
       peer: payload.info,
       lastActivityAt: _now(),
       folder: folder,
+      totalBytes: totalBytes,
+      totalFiles: totalFiles,
     );
     final tokens = <String, String>{};
     final received = <String, int>{};
@@ -661,7 +693,10 @@ class PeerServer {
       return;
     }
     for (final String id in idle) {
-      _sessions.remove(id);
+      final _UploadSession? removed = _sessions.remove(id);
+      if (removed != null) {
+        _notifySessionEnded(removed, completed: false);
+      }
     }
     _log('session sweep: dropped ${idle.length} idle session(s), '
         '${_sessions.length} still open (idle > ${kSessionIdleTimeout.inSeconds}s)');
@@ -849,6 +884,9 @@ class PeerServer {
         HttpStatus.internalServerError,
         receiveFailureMessage(error),
       );
+      if (session.activeUploads <= 1) {
+        _notifySessionEnded(session, completed: false);
+      }
       return;
     }
 
@@ -865,6 +903,9 @@ class PeerServer {
           'fileId=$fileId (root="$rootPath", target="$targetPath")');
       await _drainQuietly(request);
       _writeError(request, HttpStatus.badRequest, 'malformed prepare frame');
+      if (session.activeUploads <= 1) {
+        _notifySessionEnded(session, completed: false);
+      }
       return;
     }
 
@@ -891,9 +932,13 @@ class PeerServer {
     var loopTimed = false;
     var rateMarkMicros = 0;
     var rateMarkBytes = 0;
+    var progressMarkMicros = 0;
+    var progressMarkBytes = 0;
+    var smoothedBps = 0.0;
     var received = 0;
     var overflowed = false;
     var streamFailed = false;
+    var uploadSucceeded = false;
     // Kept only so a failed write can answer the peer in its own words instead
     // of `'$error'` (`docs/22` §4.3).
     FileSystemException? streamError;
@@ -907,6 +952,16 @@ class PeerServer {
     // [_handleUpload] before [_resolveTarget], so that the landing-directory I/O
     // is covered too. Only the hash worker is torn down on the way out.
     try {
+      session.progressEmitted = true;
+      _emitInboundProgress(
+        session: session,
+        meta: meta,
+        pending: pending,
+        fileId: fileId,
+        fileBytesReceived: 0,
+        phase: InboundTransferPhase.receiving,
+        bytesPerSecond: 0,
+      );
       try {
         // Stream straight to disk: the file is never fully buffered in memory.
         await for (final chunk in request) {
@@ -939,6 +994,27 @@ class PeerServer {
             nextTouchAt = received + _kPeerTouchEveryBytes;
             _touchPeer(request, session.peer);
           }
+          if (tAfterHash - progressMarkMicros >= _kInboundProgressEveryMicros) {
+            final int deltaMicros = tAfterHash - progressMarkMicros;
+            final int deltaBytes = received - progressMarkBytes;
+            if (deltaMicros > 0 && deltaBytes >= 0) {
+              final double instantBps = deltaBytes * 1000000.0 / deltaMicros;
+              smoothedBps = smoothedBps <= 0
+                  ? instantBps
+                  : (smoothedBps * 0.6 + instantBps * 0.4);
+            }
+            progressMarkMicros = tAfterHash;
+            progressMarkBytes = received;
+            _emitInboundProgress(
+              session: session,
+              meta: meta,
+              pending: pending,
+              fileId: fileId,
+              fileBytesReceived: received,
+              phase: InboundTransferPhase.receiving,
+              bytesPerSecond: smoothedBps,
+            );
+          }
           // 1 Hz receive-side rate line (0.2.17). The sender logs `upload rate:`;
           // the receiver logged nothing, and the receive direction is precisely
           // the one under investigation. The clock is already in hand
@@ -961,6 +1037,20 @@ class PeerServer {
         }
         stats.loopMicros = loopWatch.elapsedMicroseconds;
         loopTimed = true;
+        if (!overflowed) {
+          if (smoothedBps <= 0 && stats.loopMicros > 0 && received > 0) {
+            smoothedBps = received * 1000000.0 / stats.loopMicros;
+          }
+          _emitInboundProgress(
+            session: session,
+            meta: meta,
+            pending: pending,
+            fileId: fileId,
+            fileBytesReceived: received,
+            phase: InboundTransferPhase.verifying,
+            bytesPerSecond: smoothedBps,
+          );
+        }
         final flushWatch = Stopwatch()..start();
         await sink.flush();
         stats.flushMicros = flushWatch.elapsedMicroseconds;
@@ -1073,6 +1163,9 @@ class PeerServer {
       }
 
       pending.completed = true;
+      uploadSucceeded = true;
+      session.completedFiles += 1;
+      session.completedBytes += received;
       // `docs/22` §D8: record the path the file **really** has. `relative` is
       // computed from the resolved target, so a duplicate that landed as
       // `x (1).dll` records `x (1).dll`; recording the requested name instead
@@ -1133,6 +1226,9 @@ class PeerServer {
           '${folderName == null ? '' : ' folder="$folderName" '
               'path="${record.relativePath}"'}');
       onUploadFinished?.call(record);
+      if (session.completedFiles >= session.files.length) {
+        _notifySessionEnded(session, completed: true);
+      }
 
       _writeJson(
         request,
@@ -1150,6 +1246,9 @@ class PeerServer {
       // method *and* the landing-directory resolution that precedes it, so the
       // two halves of `activeUploads` live in one place instead of two.
       await hash.dispose();
+      if (!uploadSucceeded && session.activeUploads <= 1) {
+        _notifySessionEnded(session, completed: false);
+      }
     }
   }
 
@@ -1162,14 +1261,59 @@ class PeerServer {
 
   Future<void> _handleCancel(HttpRequest request) async {
     final sessionId = request.uri.queryParameters['session'];
-    if (sessionId != null && _sessions.remove(sessionId) != null) {
+    final _UploadSession? removed =
+        sessionId == null ? null : _sessions.remove(sessionId);
+    if (removed != null) {
       _log('session $sessionId cancelled');
+      _notifySessionEnded(removed, completed: false);
     }
     _writeJson(
       request,
       HttpStatus.ok,
       encodeFrame(kFrameAck, <String, dynamic>{}),
     );
+  }
+
+  void _emitInboundProgress({
+    required _UploadSession session,
+    required FileMetadata meta,
+    required _PendingUpload pending,
+    required String fileId,
+    required int fileBytesReceived,
+    required InboundTransferPhase phase,
+    required double bytesPerSecond,
+  }) {
+    final callback = onInboundProgress;
+    if (callback == null) {
+      return;
+    }
+    callback(
+      InboundTransferUpdate(
+        sessionId: session.id,
+        sender: session.peer,
+        fileId: fileId,
+        fileName: meta.fileName,
+        mimeType: meta.fileType,
+        fileSize: meta.size,
+        fileBytesReceived: fileBytesReceived,
+        completedFiles: session.completedFiles,
+        totalFiles: session.totalFiles,
+        completedBytes: session.completedBytes,
+        totalBytes: session.totalBytes,
+        phase: phase,
+        bytesPerSecond: bytesPerSecond < 0 ? 0 : bytesPerSecond,
+        folder: session.folder,
+        relativePath: pending.relativePath,
+      ),
+    );
+  }
+
+  void _notifySessionEnded(_UploadSession session, {required bool completed}) {
+    if (!session.progressEmitted || session.endedNotified) {
+      return;
+    }
+    session.endedNotified = true;
+    onInboundSessionEnded?.call(session.id, completed: completed);
   }
 
   /// Reports [peer] as freshly seen through [onPeerSeen].
@@ -1337,6 +1481,8 @@ class _UploadSession {
     required this.id,
     required this.peer,
     required this.lastActivityAt,
+    required this.totalBytes,
+    required this.totalFiles,
     this.folder,
   });
 
@@ -1357,6 +1503,24 @@ class _UploadSession {
   /// activity-time-only rule would delete the session out from under it.
   /// Incremented when a `put` is about to stream, decremented in its `finally`.
   int activeUploads = 0;
+
+  /// Number of files in this session that have finished verification.
+  int completedFiles = 0;
+
+  /// Cumulative bytes received across files already completed in this session.
+  int completedBytes = 0;
+
+  /// Total declared bytes across all files in this session, or `-1` if unknown.
+  final int totalBytes;
+
+  /// Total files expected in this session (`max(files.length, folder?.count ?? 0)`).
+  final int totalFiles;
+
+  /// Whether at least one inbound progress update was emitted for this session.
+  bool progressEmitted = false;
+
+  /// Guards against emitting [PeerServer.onInboundSessionEnded] more than once.
+  bool endedNotified = false;
 
   /// The folder this whole session belongs to, with its name **already
   /// sanitised** at `prepare` time; `null` for a plain, flat transfer.

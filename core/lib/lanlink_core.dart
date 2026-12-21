@@ -28,6 +28,7 @@ export 'src/discovery/peer_registry.dart';
 export 'src/discovery/subnet_broadcast.dart';
 export 'src/discovery/subnet_scan.dart';
 export 'src/identity/device_certificate.dart';
+export 'src/net/inbound_progress.dart';
 export 'src/net/local_interfaces.dart';
 export 'src/net/peer_client.dart';
 export 'src/net/peer_server.dart';
