@@ -76,6 +76,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/fade_in.dart';
 import '../widgets/fast_menu.dart';
+import '../widgets/image_gallery_viewer.dart';
 import '../widgets/loading_state.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/missing_files_note.dart';
@@ -1680,6 +1681,11 @@ class _ConversationThreadState extends State<ConversationThread>
                     ? inbound.bytesPerSecond
                     : null,
             progressIndeterminate: inbound.totalBytes <= 0,
+            onCancel: inbound.stage == InboundTransferStage.saving
+                ? null
+                : () => unawaited(
+                      context.deps.transfer.cancelInbound(inbound.sessionId),
+                    ),
             isMobile: context.deps.platform.isMobile,
             clock: widget.clock ?? context.deps.clock,
             selectableText: false,
@@ -3280,56 +3286,188 @@ class _ConversationThreadState extends State<ConversationThread>
                     ?.copyWith(color: theme.colorScheme.error),
               ),
             ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
-            decoration: ShapeDecoration(
-              color: theme.colorScheme.surfaceContainer,
-              shape: overhopSquircleShape(
-                20,
-                side: BorderSide(color: dividerColor(theme), width: 1),
+          if (context.deps.platform.isMobile)
+            _mobileTwoRowComposer(
+              context,
+              theme: theme,
+              canSend: canSend,
+              canSubmit: canSubmit,
+            )
+          else
+            Container(
+              padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                shape: overhopSquircleShape(
+                  20,
+                  side: BorderSide(color: dividerColor(theme), width: 1),
+                ),
               ),
-            ),
-            child: Row(
-              crossAxisAlignment: context.deps.platform.isMobile
-                  ? CrossAxisAlignment.end
-                  : CrossAxisAlignment.center,
-              children: <Widget>[
-                _attachMenu(canSend: canSend),
-                if (context.deps.platform.supportsPickMedia)
-                  _photoButton(canSend: canSend),
-                Expanded(
-                  child: _composerKeys(
-                    isMobile: context.deps.platform.isMobile,
-                    child: TextField(
-                      controller: _composerController,
-                      enabled: canSend,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.newline,
-                      decoration: const InputDecoration(
-                        hintText: '说点什么…',
-                        isDense: true,
-                        filled: false,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 10,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  _attachMenu(canSend: canSend),
+                  if (context.deps.platform.supportsPickMedia)
+                    _photoButton(canSend: canSend),
+                  Expanded(
+                    child: _composerKeys(
+                      isMobile: false,
+                      child: TextField(
+                        controller: _composerController,
+                        enabled: canSend,
+                        minLines: 1,
+                        maxLines: 4,
+                        textInputAction: TextInputAction.newline,
+                        decoration: const InputDecoration(
+                          hintText: '说点什么…',
+                          isDense: true,
+                          filled: false,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                         ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: '发送',
+                    child: FilledButton(
+                      onPressed: canSubmit ? () => unawaited(_sendText()) : null,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(56, 34),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 0,
+                        ),
+                        shape: overhopSquircleShape(14),
+                      ),
+                      child: const Text('发送'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Mobile-only two-row quick composer (P7): full-width text field on Row 1,
+  /// direct quick-action icon buttons (`照片` / `文件` / `文件夹`) + `发送` pill
+  /// on Row 2. Desktop keeps the compact single-row composer above untouched.
+  Widget _mobileTwoRowComposer(
+    BuildContext context, {
+    required ThemeData theme,
+    required bool canSend,
+    required bool canSubmit,
+  }) {
+    final PlatformPorts platform = context.deps.platform;
+    final bool canAttach = canSend && !_preparing;
+    final Color iconColor = theme.colorScheme.onSurfaceVariant;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            color: theme.colorScheme.surfaceContainer,
+            shape: overhopSquircleShape(
+              16,
+              side: BorderSide(color: dividerColor(theme), width: 1),
+            ),
+          ),
+          child: TextField(
+            controller: _composerController,
+            enabled: canSend,
+            minLines: 1,
+            maxLines: 4,
+            textInputAction: TextInputAction.newline,
+            decoration: const InputDecoration(
+              hintText: '说点什么…',
+              isDense: true,
+              filled: false,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 11,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 44,
+          child: Row(
+            children: <Widget>[
+              if (platform.supportsPickMedia)
+                OverhopPressScale(
+                  enabled: canAttach,
+                  child: IconButton(
+                    key: const ValueKey<String>('mobile-composer-photo'),
+                    tooltip: '发送照片',
+                    icon: const Icon(Icons.photo_library_outlined),
+                    iconSize: 22,
+                    color: iconColor,
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 40,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: canAttach ? () => unawaited(_sendMedia()) : null,
+                  ),
                 ),
-                const SizedBox(width: 6),
-                Tooltip(
-                  message: '发送',
+              OverhopPressScale(
+                enabled: canAttach,
+                child: IconButton(
+                  key: const ValueKey<String>('mobile-composer-file'),
+                  tooltip: '发送文件',
+                  icon: const Icon(Icons.insert_drive_file_outlined),
+                  iconSize: 22,
+                  color: iconColor,
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed:
+                      canAttach ? () => unawaited(_send(FileKind.any)) : null,
+                ),
+              ),
+              if (platform.supportsSendFolder)
+                OverhopPressScale(
+                  enabled: canAttach,
+                  child: IconButton(
+                    key: const ValueKey<String>('mobile-composer-folder'),
+                    tooltip: '发送文件夹',
+                    icon: const Icon(Icons.folder_outlined),
+                    iconSize: 22,
+                    color: iconColor,
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 40,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: canAttach ? () => unawaited(_sendFolder()) : null,
+                  ),
+                ),
+              const Spacer(),
+              Tooltip(
+                message: '发送',
+                child: OverhopPressScale(
+                  enabled: canSubmit,
                   child: FilledButton(
                     onPressed: canSubmit ? () => unawaited(_sendText()) : null,
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(56, 34),
+                      minimumSize: const Size(64, 36),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
+                        horizontal: 16,
                         vertical: 0,
                       ),
                       shape: overhopSquircleShape(14),
@@ -3337,11 +3475,11 @@ class _ConversationThreadState extends State<ConversationThread>
                     child: const Text('发送'),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -4084,12 +4222,124 @@ class _ConversationThreadState extends State<ConversationThread>
   /// `markGone` write would drift. What stays here is what is genuinely this
   /// surface's: **which** `SourceAvailability` is written (this thread's) and how
   /// to repaint it (this `State`). The three sentences are unchanged.
-  Future<void> _openAttachment(FileAttachment file) => openLocalPath(
+  Future<void> _openAttachment(FileAttachment file) async {
+    if (classifyFile(file.fileName, mime: file.mime) == FileClass.image) {
+      final String? path = file.localPath;
+      final bool present = path != null &&
+          path.isNotEmpty &&
+          await context.deps.platform.exists(path);
+      if (!mounted) {
+        return;
+      }
+      if (!present) {
+        await openLocalPath(
+          context,
+          path: file.localPath,
+          sources: _sources,
+          onRepaint: () => setState(() {}),
+        );
+        return;
+      }
+      final List<ChatMessage> threadMessages =
+          widget.controller.messages.valueOrNull ?? const <ChatMessage>[];
+      final List<GalleryImageItem> items = <GalleryImageItem>[];
+      final Map<String, ChatMessage> messageById = <String, ChatMessage>{};
+      for (final ChatMessage msg in threadMessages) {
+        messageById[msg.id] = msg;
+        for (final FileAttachment att in widget.controller.filesOf(msg.id)) {
+          final String? attPath = att.localPath;
+          if (attPath == null || attPath.isEmpty) {
+            continue;
+          }
+          if (classifyFile(att.fileName, mime: att.mime) != FileClass.image) {
+            continue;
+          }
+          if (att.id != file.id && !_sources.isOnDisk(attPath)) {
+            continue;
+          }
+          items.add(
+            GalleryImageItem(
+              fileId: att.id,
+              fileName: att.fileName,
+              localPath: attPath,
+              size: att.size,
+              messageId: msg.id,
+              mime: att.mime,
+              timestamp: msg.createdAt,
+            ),
+          );
+        }
+      }
+      int initialIndex =
+          items.indexWhere((GalleryImageItem item) => item.fileId == file.id);
+      if (initialIndex < 0) {
+        items.add(
+          GalleryImageItem(
+            fileId: file.id,
+            fileName: file.fileName,
+            localPath: path,
+            size: file.size,
+            messageId: file.messageId,
+            mime: file.mime,
+          ),
+        );
+        initialIndex = items.length - 1;
+      }
+      await showImageGalleryViewer(
         context,
-        path: file.localPath,
-        sources: _sources,
-        onRepaint: () => setState(() {}),
+        items: items,
+        initialIndex: initialIndex,
+        onOpenExternal: (GalleryImageItem item) => unawaited(
+          openLocalPath(
+            context,
+            path: item.localPath,
+            sources: _sources,
+            onRepaint: () => setState(() {}),
+          ),
+        ),
+        onShareOrReveal: (GalleryImageItem item) =>
+            unawaited(_shareOrRevealGalleryItem(item)),
+        onForward: (GalleryImageItem item) {
+          final ChatMessage? owning =
+              item.messageId == null ? null : messageById[item.messageId!];
+          if (owning != null) {
+            unawaited(_forwardMessage(owning));
+          }
+        },
+        onRevealMessage: (GalleryImageItem item) {
+          final String? msgId = item.messageId;
+          if (msgId != null && msgId.isNotEmpty) {
+            widget.controller.requestReveal(msgId);
+          }
+        },
       );
+      return;
+    }
+    await openLocalPath(
+      context,
+      path: file.localPath,
+      sources: _sources,
+      onRepaint: () => setState(() {}),
+    );
+  }
+
+  Future<void> _shareOrRevealGalleryItem(GalleryImageItem item) async {
+    final PlatformPorts platform = context.deps.platform;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      if (platform.isMobile) {
+        await platform.shareFile(item.localPath);
+      } else {
+        await platform.revealInFolder(item.localPath);
+      }
+    } on Object catch (error) {
+      showTransientNoticeOn(
+        messenger,
+        platform.isMobile ? '分享失败：$error' : '打开位置失败：$error',
+        bottomInset: kComposerNoticeInset,
+      );
+    }
+  }
 
   /// 0.2.45 — hands [files] to the OS as a **copy-only** drag, then re-checks
   /// them (criterion: 拖出去之后源文件还在).

@@ -18,6 +18,8 @@
 /// `lanlink_core` / `lanlink_store`.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../domain/models.dart';
@@ -26,6 +28,7 @@ import '../format.dart';
 import '../theme.dart';
 import '../widgets/fade_in.dart';
 import '../widgets/file_thumbnail.dart';
+import '../widgets/image_gallery_viewer.dart';
 import '../widgets/overhop_widgets.dart';
 import '../widgets/type_icon.dart';
 
@@ -107,30 +110,57 @@ class FileDetail extends StatelessWidget {
         location.isNotEmpty &&
         classifyFile(fileName, mime: mime) == FileClass.image;
     final Widget preview = canPreview
-        ? DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: ShapeDecoration(
-              shape: overhopSquircleShape(
-                14,
-                side: BorderSide(color: line, width: 1),
-              ),
-            ),
-            child: ClipPath(
-              clipper: ShapeBorderClipper(shape: overhopSquircleShape(14)),
-              child: FileThumbnail(
-                fileName: fileName,
-                mime: mime,
-                path: location,
-                edge: _previewEdge,
-                radius: 14,
-                // The large preview must not distort: keep the source ratio
-                // within the 320×320 cap (PRD §5) — same rule as a bubble's
-                // single image.
-                preserveAspect: true,
-                // On a phone the preview itself is tap-to-open (M5 §D); the
-                // desktop keeps its non-tappable preview (the 打开文件 button
-                // remains).
-                onTap: isMobile && available ? onOpen : null,
+        ? MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Tooltip(
+              message: '点击全屏查看',
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: ShapeDecoration(
+                  shape: overhopSquircleShape(
+                    14,
+                    side: BorderSide(color: line, width: 1),
+                  ),
+                ),
+                child: ClipPath(
+                  clipper: ShapeBorderClipper(shape: overhopSquircleShape(14)),
+                  child: Stack(
+                    children: <Widget>[
+                      FileThumbnail(
+                        fileName: fileName,
+                        mime: mime,
+                        path: location,
+                        edge: _previewEdge,
+                        radius: 14,
+                        // The large preview must not distort: keep the source ratio
+                        // within the 320×320 cap (PRD §5) — same rule as a bubble's
+                        // single image.
+                        preserveAspect: true,
+                        onTap: () => _openImageGallery(context, location),
+                      ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0x99111827),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(5),
+                              child: Icon(
+                                Icons.zoom_in_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           )
@@ -281,6 +311,31 @@ class FileDetail extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _openImageGallery(BuildContext context, String location) {
+    final VoidCallback? shareOrReveal = isMobile ? onShare : onReveal;
+    unawaited(
+      showImageGalleryViewer(
+        context,
+        items: <GalleryImageItem>[
+          GalleryImageItem(
+            fileId: location,
+            fileName: fileName,
+            localPath: location,
+            size: size,
+            mime: mime,
+            timestamp: at,
+          ),
+        ],
+        initialIndex: 0,
+        onOpenExternal:
+            onOpen == null ? null : (GalleryImageItem _) => onOpen!(),
+        onShareOrReveal: shareOrReveal == null
+            ? null
+            : (GalleryImageItem _) => shareOrReveal(),
       ),
     );
   }

@@ -67,6 +67,7 @@ import '../../domain/platform_ports.dart'
         PickDownloadsFolderOutcome,
         PlatformPorts,
         ViewInDownloadsOutcome;
+import '../../domain/system_presence.dart' show SystemPresencePort;
 import '../about_page.dart';
 import '../appearance.dart';
 import '../format.dart';
@@ -441,6 +442,10 @@ class _SettingsBodyState extends State<SettingsBody> {
         ),
       ]),
       const SizedBox(height: kCardGap),
+      if (_presenceGroup(context, theme) case final Widget presenceGroup) ...<Widget>[
+        presenceGroup,
+        const SizedBox(height: kCardGap),
+      ],
       // Card 1b — 手动添加的设备 (0.2.54; **always drawn** since 0.2.56).
       //
       // It used to be hidden while the list was empty, on the theory that the
@@ -1656,6 +1661,10 @@ class _SettingsBodyState extends State<SettingsBody> {
             _savePathCell(theme),
           ],
         ),
+        if (_presenceGroup(context, theme) case final Widget presenceGroup) ...<Widget>[
+          const SizedBox(height: 20),
+          presenceGroup,
+        ],
         const SizedBox(height: 20),
         // 手动添加的设备 (0.2.54) — always drawn (0.2.56): the add row inside it
         // is the only durable door into the feature once the device list has a
@@ -1675,6 +1684,49 @@ class _SettingsBodyState extends State<SettingsBody> {
         // phone affordance (docs/18 §3.5, and `about_page_test` guards the other
         // direction: a desktop settings page must not grow that row) — the
         // desktop closes its own window.
+      ],
+    );
+  }
+
+  /// The 「后台与通知」 settings section, rendered only on platforms that expose
+  /// system tray or background notification controls.
+  Widget? _presenceGroup(BuildContext context, ThemeData theme) {
+    final SystemPresencePort presence = context.deps.systemPresence;
+    if (!presence.supportsTray && !presence.supportsBackgroundNotifications) {
+      return null;
+    }
+    return OverhopGroup(
+      title: '后台与通知',
+      children: <Widget>[
+        if (presence.supportsTray)
+          _row(
+            theme,
+            title: '关闭窗口时最小化到托盘',
+            desc: '点击关闭按钮时留在右下角托盘继续收发文件',
+            trailing: OverhopSwitch(
+              key: const ValueKey<String>('settings-close-to-tray'),
+              value: widget.controller.closeToTray,
+              onChanged: widget.controller.ready
+                  ? (bool value) =>
+                      unawaited(widget.controller.setCloseToTray(value))
+                  : null,
+            ),
+          ),
+        if (presence.supportsBackgroundNotifications)
+          _row(
+            theme,
+            title: '后台收到消息时通知',
+            desc: '应用在后台时弹出系统通知，点击直达对应会话',
+            trailing: OverhopSwitch(
+              key: const ValueKey<String>('settings-notify-background-receive'),
+              value: widget.controller.notifyOnBackgroundReceive,
+              onChanged: widget.controller.ready
+                  ? (bool value) => unawaited(
+                        widget.controller.setNotifyOnBackgroundReceive(value),
+                      )
+                  : null,
+            ),
+          ),
       ],
     );
   }

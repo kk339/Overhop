@@ -50,6 +50,12 @@ class SettingsController extends ChangeNotifier {
   /// Whether the receiver accepts uploads (single source: [TransferService]).
   bool get accepting => _transfer.accepting;
 
+  /// Whether closing the desktop window minimizes to the system tray.
+  bool get closeToTray => _current.closeToTray;
+
+  /// Whether background incoming transfers trigger system notifications.
+  bool get notifyOnBackgroundReceive => _current.notifyOnBackgroundReceive;
+
   /// The last localised error, or `null` (cleared on the next success).
   String? get error => _error;
 
@@ -201,6 +207,41 @@ class SettingsController extends ChangeNotifier {
       await _persist(next);
     } catch (error) {
       _fail('保存外观设置失败：$error');
+      return;
+    }
+    _succeed();
+  }
+
+  /// Persists whether closing the desktop window minimizes to the system tray.
+  Future<void> setCloseToTray(bool value) async {
+    if (!ready) {
+      return;
+    }
+    if (value == _current.closeToTray) {
+      return;
+    }
+    try {
+      await _persist(_current.copyWith(closeToTray: value));
+    } catch (error) {
+      _fail('保存托盘设置失败：$error');
+      return;
+    }
+    _succeed();
+  }
+
+  /// Persists whether incoming transfers notify while the app is in the
+  /// background.
+  Future<void> setNotifyOnBackgroundReceive(bool value) async {
+    if (!ready) {
+      return;
+    }
+    if (value == _current.notifyOnBackgroundReceive) {
+      return;
+    }
+    try {
+      await _persist(_current.copyWith(notifyOnBackgroundReceive: value));
+    } catch (error) {
+      _fail('保存通知设置失败：$error');
       return;
     }
     _succeed();

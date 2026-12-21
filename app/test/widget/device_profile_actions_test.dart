@@ -23,6 +23,7 @@ import 'package:lanlink_app/ui/panes/conversation_thread.dart';
 import 'package:lanlink_app/ui/panes/device_profile.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
+import 'package:lanlink_app/ui/widgets/image_gallery_viewer.dart';
 import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
@@ -255,6 +256,15 @@ void main() {
     final FakeBackend backend = await openProfile(tester);
 
     await tester.tap(_photoCard());
+    await tester.pumpAndSettle();
+
+    // P7: tapping an existing image on the media wall opens the in-app
+    // fullscreen gallery; tapping 「用系统打开」 invokes openLocalPath.
+    expect(find.byType(ImageGalleryViewer), findsOneWidget);
+    expect(find.text(_kGoneNotice), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('gallery-action-open-external')),
+    );
     await tester.pumpAndSettle();
 
     expect(backend.platform.opened, <String>[_kPhotoPath]);

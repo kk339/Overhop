@@ -1138,6 +1138,8 @@ class AppSettings {
     this.manualPeers = const <ManualPeerTarget>[],
     this.themeMode = 'system',
     this.accent = 'blue',
+    this.closeToTray = true,
+    this.notifyOnBackgroundReceive = true,
   });
 
   /// This device's display name (applied to discovery + transfer service).
@@ -1200,6 +1202,14 @@ class AppSettings {
   /// `violet` / `amber`).
   final String accent;
 
+  /// Whether closing the desktop window minimizes to the system tray instead of
+  /// exiting.
+  final bool closeToTray;
+
+  /// Whether incoming files or messages trigger a system notification while the
+  /// app is in the background.
+  final bool notifyOnBackgroundReceive;
+
   /// Returns a copy with the given fields replaced.
   AppSettings copyWith({
     String? alias,
@@ -1209,6 +1219,8 @@ class AppSettings {
     List<ManualPeerTarget>? manualPeers,
     String? themeMode,
     String? accent,
+    bool? closeToTray,
+    bool? notifyOnBackgroundReceive,
   }) =>
       AppSettings(
         alias: alias ?? this.alias,
@@ -1222,6 +1234,9 @@ class AppSettings {
         manualPeers: manualPeers ?? this.manualPeers,
         themeMode: themeMode ?? this.themeMode,
         accent: accent ?? this.accent,
+        closeToTray: closeToTray ?? this.closeToTray,
+        notifyOnBackgroundReceive:
+            notifyOnBackgroundReceive ?? this.notifyOnBackgroundReceive,
       );
 
   @override
@@ -1233,7 +1248,9 @@ class AppSettings {
       other.receivedSubdirectory == receivedSubdirectory &&
       _sameManualPeers(other.manualPeers, manualPeers) &&
       other.themeMode == themeMode &&
-      other.accent == accent;
+      other.accent == accent &&
+      other.closeToTray == closeToTray &&
+      other.notifyOnBackgroundReceive == notifyOnBackgroundReceive;
 
   @override
   int get hashCode => Object.hash(
@@ -1244,6 +1261,8 @@ class AppSettings {
         Object.hashAll(manualPeers),
         themeMode,
         accent,
+        closeToTray,
+        notifyOnBackgroundReceive,
       );
 
   @override
@@ -1252,5 +1271,7 @@ class AppSettings {
       'receivedSubdirectory: $receivedSubdirectory, '
       'manualPeers: $manualPeers, '
       'themeMode: $themeMode, '
-      'accent: $accent)';
+      'accent: $accent, '
+      'closeToTray: $closeToTray, '
+      'notifyOnBackgroundReceive: $notifyOnBackgroundReceive)';
 }

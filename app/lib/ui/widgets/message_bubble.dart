@@ -2228,10 +2228,11 @@ class MessageBubble extends StatelessWidget {
   Widget? _actions() {
     final bool outgoing = message.direction == MessageDirection.outgoing;
     final MessageStatus status = message.status;
-    // The three states the store can move to `canceled` **and** the controller
-    // really cancels (0.2.22). Kept as an explicit set rather than "not done":
-    // a state the click cannot act on must not draw the button (docs/18 §8.2).
-    final bool cancelable = outgoing && kCancelableStatuses.contains(status);
+    // Outgoing messages can be canceled in any of the three cancelable states;
+    // live incoming receiving bubbles can also be canceled while transferring
+    // when the caller wires [onCancel] (hidden during final storage save).
+    final bool cancelable = (outgoing && kCancelableStatuses.contains(status)) ||
+        (!outgoing && status == MessageStatus.transferring);
     // ★ 0.2.49 — **the button is drawn only for the two states that can act on
     // it.** 0.2.48 added `|| sourceUnavailable` here, i.e. the bare disk fact, and
     // that fact is true on **every completed Android send** (its cache copy has

@@ -2,6 +2,10 @@ package io.github.kk339.lanlink
 
 import android.Manifest
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
@@ -90,6 +94,9 @@ class MainActivity : FlutterActivity() {
     private val shareInboxChannelName = "lanlink/share_inbox"
     private val publicStorageChannelName = "lanlink/public_storage"
     private val folderPickerChannelName = "lanlink/folder_picker"
+    private val notificationsChannelName = "lanlink/system_notifications"
+    private val receivedNotificationChannelId = "overhop.received"
+    private val extraNotificationPeer = "io.github.kk339.lanlink.extra.NOTIFICATION_PEER"
     private val pickRequestCode = 4311
 
     /**
@@ -230,6 +237,11 @@ class MainActivity : FlutterActivity() {
      */
     private var shareInitialTaken = false
 
+    // ── background receive notifications ────────────────────────────────────
+    private var isActivityResumed: Boolean = false
+    private var pendingNotificationPeer: String? = null
+    private var notificationsChannel: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -358,6 +370,24 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        notificationsChannel = MethodChannel(messenger, notificationsChannelName)
+        notificationsChannel!!.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "showNotification" -> {
+                    val title = call.argument<String>("title") ?: ""
+                    val body = call.argument<String>("body") ?: ""
+                    val senderFingerprint = call.argument<String>("senderFingerprint") ?: ""
+                    result.success(showReceivedNotification(title, body, senderFingerprint))
+                }
+                "takeInitialNotificationPeer" -> {
+                    val peer = pendingNotificationPeer
+                    pendingNotificationPeer = null
+                    result.success(peer)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     // ── inbound share: intent lifecycle (0.2.18) ────────────────────────────
@@ -378,8 +408,19 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) {
             handleShareIntent(intent)
+            handleNotificationIntent(intent)
         }
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isActivityResumed = true
+    }
+
+    override fun onPause() {
+        isActivityResumed = false
+        super.onPause()
     }
 
     /**
@@ -393,6 +434,93 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShareIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        if (intent == null) {
+            return
+        }
+        val peerFp = intent.getStringExtra(extraNotificationPeer)?.trim()
+        if (peerFp.isNullOrEmpty()) {
+            return
+        }
+        intent.removeExtra(extraNotificationPeer)
+        val channel = notificationsChannel
+        if (channel != null) {
+            channel.invokeMethod("onNotificationTap", peerFp)
+        } else {
+            pendingNotificationPeer = peerFp
+        }
+    }
+
+    private fun showReceivedNotification(
+        title: String,
+        body: String,
+        senderFingerprint: String,
+    ): Boolean {
+        if (isActivityResumed) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return try {
+            val manager =
+                getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (manager.getNotificationChannel(receivedNotificationChannelId) == null) {
+                    val channel = NotificationChannel(
+                        receivedNotificationChannelId,
+                        "Overhop 收件提醒",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ).apply {
+                        description = "后台收到其他设备发来的文件或文字时提醒"
+                        setShowBadge(true)
+                    }
+                    manager.createNotificationChannel(channel)
+                }
+            }
+            val notificationId = 0x2a00 + (senderFingerprint.hashCode() and 0x0fff)
+            val tapIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(extraNotificationPeer, senderFingerprint)
+            }
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    0
+                }
+            val pendingIntent = PendingIntent.getActivity(
+                this,
+                notificationId,
+                tapIntent,
+                pendingFlags,
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, receivedNotificationChannelId)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            val notification = builder
+                .setAutoCancel(true)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(pendingIntent)
+                .build()
+            manager.notify(notificationId, notification)
+            true
+        } catch (error: Exception) {
+            Log.i(logTag, "showNotification failed: ${error.message ?: error.javaClass.simpleName}")
+            false
+        }
     }
 
     /**

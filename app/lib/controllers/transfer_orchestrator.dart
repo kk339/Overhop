@@ -14,12 +14,17 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../domain/clock.dart';
 import '../domain/device_mapping.dart';
 import '../domain/models.dart';
 import '../domain/session_repository.dart';
 import '../domain/transfer_service.dart';
+
+/// Maximum number of files uploaded concurrently within a single multi-file
+/// transfer session.
+const int kMaxConcurrentFileUploads = 3;
 
 /// How often in-flight progress may be **persisted** (not reported).
 ///
@@ -566,43 +571,35 @@ class TransferOrchestrator {
       return SendOutcome.failed('$error');
     }
 
-    // Cancelled while the peer was confirming (`awaitingConfirm`): the row is
-    // already `canceled`, so this must stop **before** `transferring` and before
-    // any byte is offered. There was no session to announce yet — `prepared`
-    // arrived after the cancel — so the peer drops the session on its own
-    // timeout; a second `/cancel` here would race the first one.
-    if (entry.abandoned) {
-      return _abandonedOutcome(entry);
-    }
-
-    entry.sessionId = prepared.sessionId;
-    for (final OutgoingFile file in files) {
-      final String? token = prepared.tokens[file.id];
-      if (token != null) {
-        _repo.attachSession(
-          fileId: file.id,
-          sessionId: prepared.sessionId,
-          token: token,
-        );
-      }
-    }
-    _repo.setStatus(
-      messageId: messageId,
-      from: MessageStatus.awaitingConfirm,
-      to: MessageStatus.transferring,
-    );
-
-    for (final OutgoingFile file in files) {
+    try {
+      // Cancelled while the peer was confirming (`awaitingConfirm`): the row is
+      // already `canceled`, so this must stop **before** `transferring` and
+      // before any byte is offered. There was no session to announce yet —
+      // `prepared` arrived after the cancel — so the peer drops the session on
+      // its own timeout; a second `/cancel` here would race the first one.
       if (entry.abandoned) {
         return _abandonedOutcome(entry);
       }
-      // Per-file throttle state: the first callback always persists (so the bar
-      // leaves 0% immediately), then at most one write per interval.
-      DateTime? lastPersist;
-      // Per-file stall supervisor (0.2.22): one upload = one "no progress"
-      // window. A cancel or a stall stops it in [cancelInFlight] / on stall, and
-      // the `finally` below always stops it — a live timer per finished file
-      // would be a leak that also keeps firing on a dead send.
+
+      entry.sessionId = prepared.sessionId;
+      for (final OutgoingFile file in files) {
+        final String? token = prepared.tokens[file.id];
+        if (token != null) {
+          _repo.attachSession(
+            fileId: file.id,
+            sessionId: prepared.sessionId,
+            token: token,
+          );
+        }
+      }
+      _repo.setStatus(
+        messageId: messageId,
+        from: MessageStatus.awaitingConfirm,
+        to: MessageStatus.transferring,
+      );
+
+      // Single session-wide stall supervisor: any active worker moving bytes
+      // heartbeats the session, and a stall aborts the entire session.
       final _UploadSupervisor supervisor = _UploadSupervisor(
         clock: _clock,
         timeout: stallTimeout,
@@ -611,66 +608,146 @@ class TransferOrchestrator {
         onStall: () => _onStalled(entry, messageId, prepared),
       );
       entry.supervisor = supervisor;
-      try {
-        final int sent = await _transfer.upload(
-          peer: peer,
-          prepared: prepared,
-          file: file,
-          // Live progress: the client reports the bytes that have actually left
-          // (throttled to ~1 MiB), so the UI shows a moving percentage rather
-          // than 0% until the very end. **Persisting** is throttled further
-          // (kProgressPersistInterval) — the callback frequency itself is left
-          // alone because the throughput probe reads it.
-          onProgress: (int bytesSent) {
-            // Any byte movement is a heartbeat: it is what the supervisor
-            // measures, and it is deliberately fed **before** the persist
-            // throttle below, so a link that is slow but alive (every callback
-            // throttled out of a write) is never declared dead.
-            supervisor.noteProgress();
-            final DateTime now = _clock.nowUtc();
-            final DateTime? last = lastPersist;
-            if (last != null &&
-                now.difference(last) < progressPersistInterval) {
-              return;
-            }
 
-            lastPersist = now;
-            _repo.markTransferProgress(
-              fileId: file.id,
-              bytesDone: bytesSent,
+      PeerRejectedException? rejectedByPeer;
+      Object? firstError;
+      bool localCanceled = false;
+      bool abortedOnRejection = false;
+
+      Future<void> uploadOne(OutgoingFile file) async {
+        final int rawOffset = prepared.receivedOffsets[file.id] ?? 0;
+        final int resumeOffset =
+            (rawOffset > 0 && rawOffset < file.size) ? rawOffset : 0;
+        if (resumeOffset > 0 && !entry.abandoned) {
+          _repo.markTransferProgress(fileId: file.id, bytesDone: resumeOffset);
+        }
+        // Per-file throttle state: the first callback always persists (so the
+        // bar leaves 0% immediately), then at most one write per interval.
+        DateTime? lastPersist;
+        try {
+          final int sent = await _transfer.upload(
+            peer: peer,
+            prepared: prepared,
+            file: file,
+            offset: resumeOffset,
+            // Live progress: the client reports the bytes that have actually
+            // left (throttled to ~1 MiB), so the UI shows a moving percentage
+            // rather than 0% until the very end. **Persisting** is throttled
+            // further (kProgressPersistInterval) — the callback frequency
+            // itself is left alone because the throughput probe reads it.
+            onProgress: (int bytesSent) {
+              // Any byte movement is a heartbeat: it is what the supervisor
+              // measures, and it is deliberately fed **before** the persist
+              // throttle below, so a link that is slow but alive (every
+              // callback throttled out of a write) is never declared dead.
+              supervisor.noteProgress();
+              if (entry.abandoned || rejectedByPeer != null) {
+                return;
+              }
+              final DateTime now = _clock.nowUtc();
+              final DateTime? last = lastPersist;
+              if (last != null &&
+                  now.difference(last) < progressPersistInterval) {
+                return;
+              }
+
+              lastPersist = now;
+              _repo.markTransferProgress(
+                fileId: file.id,
+                bytesDone: bytesSent,
+              );
+            },
+          );
+          // Terminal value: always written, never throttled — and **not** after
+          // an abort or peer rejection, where the row belongs to the terminal
+          // handler.
+          if (!entry.abandoned && rejectedByPeer == null) {
+            _repo.markTransferProgress(fileId: file.id, bytesDone: sent);
+          }
+        } on TransferCanceledException {
+          // Local cancel/abort — handled cleanly after workers join (do not
+          // treat as an error).
+          localCanceled = true;
+        } on PeerRejectedException catch (error) {
+          rejectedByPeer ??= error;
+          if (files.length > 1 && !abortedOnRejection && !entry.abandoned) {
+            abortedOnRejection = true;
+            unawaited(
+              _transfer
+                  .cancel(peer: peer, sessionId: prepared.sessionId)
+                  .catchError((_) {}),
             );
-          },
-        );
-        // Terminal value: always written, never throttled — and **not** after an
-        // abort, where the row belongs to the supervisor / the canceller.
-        if (!entry.abandoned) {
-          _repo.markTransferProgress(fileId: file.id, bytesDone: sent);
+          }
+        } catch (error) {
+          if (!entry.abandoned && rejectedByPeer == null) {
+            firstError ??= error;
+          }
         }
-      } on TransferCanceledException {
-        // Ours: the transport aborted on our own request, so the terminal status
-        // is already written and only the outcome is left to report.
-        return _abandonedOutcome(entry);
-      } catch (error) {
-        if (entry.abandoned) {
-          // A `SocketException` from a forced close is the *expected* shape of
-          // our own abort; reporting it as a failure would overwrite `canceled`.
-          return _abandonedOutcome(entry);
+      }
+
+      try {
+        if (files.length == 1) {
+          if (!entry.abandoned) {
+            await uploadOne(files.single);
+          }
+        } else if (files.length > 1) {
+          int nextIndex = 0;
+          final int workerCount =
+              math.min(kMaxConcurrentFileUploads, files.length);
+
+          Future<void> worker() async {
+            while (true) {
+              if (entry.abandoned ||
+                  rejectedByPeer != null ||
+                  firstError != null ||
+                  localCanceled) {
+                return;
+              }
+              if (nextIndex >= files.length) {
+                return;
+              }
+              final OutgoingFile file = files[nextIndex++];
+              await uploadOne(file);
+            }
+          }
+
+          await Future.wait<void>(
+            List<Future<void>>.generate(workerCount, (_) => worker()),
+          );
         }
-        _repo.markSendFailed(messageId: messageId, error: '$error');
-        return SendOutcome.failed('$error');
       } finally {
         supervisor.stop();
         if (identical(entry.supervisor, supervisor)) {
           entry.supervisor = null;
         }
       }
-    }
 
-    if (entry.abandoned) {
-      return _abandonedOutcome(entry);
+      if (entry.abandoned) {
+        return _abandonedOutcome(entry);
+      }
+      final PeerRejectedException? rejected = rejectedByPeer;
+      if (rejected != null) {
+        _repo.setStatus(
+          messageId: messageId,
+          from: MessageStatus.transferring,
+          to: MessageStatus.rejected,
+        );
+        return SendOutcome.rejected(rejected.message);
+      }
+      if (localCanceled) {
+        return _abandonedOutcome(entry);
+      }
+      if (firstError != null) {
+        _repo.markSendFailed(messageId: messageId, error: '$firstError');
+        return SendOutcome.failed('$firstError');
+      }
+      _repo.markSendSucceeded(messageId: messageId);
+      return const SendOutcome.delivered();
+    } finally {
+      try {
+        await _transfer.finishSession(prepared.sessionId);
+      } catch (_) {}
     }
-    _repo.markSendSucceeded(messageId: messageId);
-    return const SendOutcome.delivered();
   }
 
   /// The stall supervisor gave up: no byte moved for [stallTimeout].

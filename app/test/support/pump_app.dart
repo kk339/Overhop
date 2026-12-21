@@ -15,6 +15,7 @@ import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/domain/picked_cache.dart';
 import 'package:lanlink_app/domain/share_inbox.dart';
+import 'package:lanlink_app/domain/system_presence.dart';
 import 'package:lanlink_app/ui/localization.dart';
 import 'package:lanlink_app/ui/scope.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
@@ -49,6 +50,7 @@ AppDeps testDeps(
   AppConfig config = testAppConfig,
   ShareInboxPort? shareInbox,
   PickedCachePort? pickedCache,
+  SystemPresencePort? systemPresence,
 }) =>
     AppDeps(
       repo: backend.repo,
@@ -60,6 +62,7 @@ AppDeps testDeps(
       config: config,
       shareInbox: shareInbox,
       pickedCache: pickedCache,
+      systemPresence: systemPresence,
     );
 
 /// Wraps [child] in `AppScope(deps) → MaterialApp`, ready to pump.
@@ -113,13 +116,19 @@ Future<FakeBackend> pumpApp(
   bool settle = false,
   ShareInboxPort? shareInbox,
   PickedCachePort? pickedCache,
+  SystemPresencePort? systemPresence,
 }) async {
   final FakeBackend resolved = backend ?? FakeBackend();
   await tester.pumpWidget(
     appWithScope(
       child: child,
-      deps: testDeps(resolved,
-          config: config, shareInbox: shareInbox, pickedCache: pickedCache),
+      deps: testDeps(
+        resolved,
+        config: config,
+        shareInbox: shareInbox,
+        pickedCache: pickedCache,
+        systemPresence: systemPresence,
+      ),
       theme: theme,
     ),
   );
@@ -162,6 +171,7 @@ Future<FakeBackend> pumpShell(
   String? initialFileMessageId,
   ShareInboxPort? shareInbox,
   PickedCachePort? pickedCache,
+  SystemPresencePort? systemPresence,
 }) =>
     pumpApp(
       tester,
@@ -177,6 +187,7 @@ Future<FakeBackend> pumpShell(
       settle: settle,
       shareInbox: shareInbox,
       pickedCache: pickedCache,
+      systemPresence: systemPresence,
     );
 
 /// Sizes the test window to [size] **logical** pixels at device-pixel-ratio 1,

@@ -173,13 +173,21 @@ class InboundTransfer {
 /// The peer's response to `prepare-upload` (spec §3.2).
 class PreparedUpload {
   /// Creates a prepared upload.
-  const PreparedUpload({required this.sessionId, required this.tokens});
+  const PreparedUpload({
+    required this.sessionId,
+    required this.tokens,
+    this.receivedOffsets = const <String, int>{},
+  });
 
   /// The peer-assigned session id.
   final String sessionId;
 
   /// Per-file upload tokens: `fileId -> token`.
   final Map<String, String> tokens;
+
+  /// Per-file byte offsets already held by the receiver (`fileId -> offset`)
+  /// for resumable uploads.
+  final Map<String, int> receivedOffsets;
 }
 
 /// Thrown when the peer refuses a `prepare` (HTTP `204/403/413/503`).
@@ -441,12 +449,23 @@ abstract interface class TransferService {
   /// Throws a [TransferCanceledException] when the transfer was aborted locally
   /// (a [cancel] for the same session, or a local watchdog): the implementation
   /// must therefore abort its own stream, not only tell the peer.
+  ///
+  /// [offset] is the resume byte offset (`0` for a fresh upload).
   Future<int> upload({
     required PeerDevice peer,
     required PreparedUpload prepared,
     required OutgoingFile file,
+    int offset = 0,
     void Function(int bytesSent)? onProgress,
   });
+
+  /// Releases any pooled session-scoped resources (e.g. keep-alive client) for
+  /// [sessionId] once the batch finishes or aborts.
+  Future<void> finishSession(String sessionId);
+
+  /// Aborts an in-flight inbound upload session [sessionId] from the receiver
+  /// side and removes its live inbound UI entry.
+  Future<void> cancelInbound(String sessionId);
 
   /// POST `text` (docs/13 §7.3): sends one native text frame — no
   /// prepare/upload handshake.

@@ -907,10 +907,10 @@ class FakeSessionRepository implements SessionRepository {
       files.isEmpty ? null : files.first.fileName;
 }
 
-/// The fourteen legal status edges, mirroring `store`'s state machine (M3
+/// The fifteen legal status edges, mirroring `store`'s state machine (M3
 /// §5.5 + the two text `pending → done` / `pending → rejected` edges of
-/// docs/13 §7.3). The fake keeps its own copy because it may not import
-/// `lanlink_store`.
+/// docs/13 §7.3 + receiver cancel `transferring → rejected`). The fake keeps
+/// its own copy because it may not import `lanlink_store`.
 const Set<(MessageStatus, MessageStatus)> _legalEdges =
     <(MessageStatus, MessageStatus)>{
   (MessageStatus.pending, MessageStatus.awaitingConfirm),
@@ -923,6 +923,7 @@ const Set<(MessageStatus, MessageStatus)> _legalEdges =
   (MessageStatus.awaitingConfirm, MessageStatus.failed),
   (MessageStatus.awaitingConfirm, MessageStatus.canceled),
   (MessageStatus.transferring, MessageStatus.done),
+  (MessageStatus.transferring, MessageStatus.rejected),
   (MessageStatus.transferring, MessageStatus.failed),
   (MessageStatus.transferring, MessageStatus.canceled),
   (MessageStatus.failed, MessageStatus.pending),

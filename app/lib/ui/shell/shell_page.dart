@@ -23,6 +23,7 @@ import '../../controllers/home_controller.dart';
 import '../../controllers/recent_files_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../domain/models.dart';
+import '../../domain/system_presence.dart';
 import '../appearance.dart';
 import '../scope.dart';
 import '../notices.dart';
@@ -69,13 +70,38 @@ class ShellPage extends StatefulWidget {
   State<ShellPage> createState() => _ShellPageState();
 }
 
+class _PendingFileNotification {
+  _PendingFileNotification({
+    required this.senderFingerprint,
+    required this.senderAlias,
+    required this.firstFileName,
+    this.folderName,
+  });
+
+  final String senderFingerprint;
+  String senderAlias;
+  final String firstFileName;
+  String? folderName;
+  int count = 0;
+  Timer? timer;
+}
+
 class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
+  static const Duration _fileNotificationDebounce = Duration(milliseconds: 350);
+
   ShellController? _shell;
   HomeController? _home;
   RecentFilesController? _recentFiles;
   SettingsController? _settings;
   ShareIntake? _shareIntake;
   AppearanceController? _appearance;
+  StreamSubscription<SystemPresenceEvent>? _presenceSub;
+  StreamSubscription<ReceivedTransfer>? _receivedSub;
+  StreamSubscription<ReceivedText>? _receivedTextSub;
+  final Map<String, _PendingFileNotification> _pendingFileNotices =
+      <String, _PendingFileNotification>{};
+  bool? _lastTrayCloseToTray;
+  bool? _lastTrayAccepting;
 
   @override
   void didChangeDependencies() {
@@ -137,7 +163,24 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     // App-level controllers start once, here (design §2.5): `HomeController`
     // carries startup (zombie cleanup + receiver + discovery), so it must keep
     // running across module switches.
-    home.init();
+    settings.addListener(_syncTrayFromSettings);
+    _presenceSub = deps.systemPresence.events.listen(_onPresenceEvent);
+    _receivedSub = deps.transfer.received.listen(_onReceivedFile);
+    _receivedTextSub = deps.transfer.receivedText.listen(_onReceivedText);
+
+    unawaited(
+      home.init().then((_) async {
+        if (!mounted) {
+          return;
+        }
+        final String? initialPeer =
+            await deps.systemPresence.takeInitialNotificationPeer();
+        if (!mounted || initialPeer == null || initialPeer.isEmpty) {
+          return;
+        }
+        _openPeerByFingerprint(initialPeer);
+      }),
+    );
     recentFiles.load();
     final AppearanceController appearance = AppearanceScope.of(context);
     _appearance = appearance;
@@ -153,11 +196,216 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
             accent: loaded.accent,
           );
         }
+        _syncTrayFromSettings();
         appearance.attachPersistence((String mode, String accent) {
           unawaited(settings.setAppearance(themeMode: mode, accent: accent));
         });
       }),
     );
+  }
+
+  void _syncTrayFromSettings() {
+    if (!mounted) {
+      return;
+    }
+    final SystemPresencePort presence = context.deps.systemPresence;
+    if (!presence.supportsTray) {
+      return;
+    }
+    final SettingsController? settings = _settings;
+    if (settings == null || !settings.ready) {
+      return;
+    }
+    final bool closeToTray = settings.closeToTray;
+    final bool accepting = settings.accepting;
+    if (_lastTrayCloseToTray == closeToTray && _lastTrayAccepting == accepting) {
+      return;
+    }
+    _lastTrayCloseToTray = closeToTray;
+    _lastTrayAccepting = accepting;
+    unawaited(
+      presence.configureTray(
+        closeToTray: closeToTray,
+        accepting: accepting,
+      ),
+    );
+  }
+
+  void _onPresenceEvent(SystemPresenceEvent event) {
+    if (!mounted) {
+      return;
+    }
+    switch (event) {
+      case OpenPeerFromNotification(:final String senderFingerprint):
+        _openPeerByFingerprint(senderFingerprint);
+      case ToggleAcceptingFromTray():
+        final SettingsController? settings = _settings;
+        if (settings != null && settings.ready) {
+          unawaited(settings.setAccepting(!settings.accepting));
+        }
+    }
+  }
+
+  void _openPeerByFingerprint(String rawFingerprint) {
+    final ShellController? shell = _shell;
+    if (!mounted || shell == null) {
+      return;
+    }
+    final String normalized = _normalizeFingerprint(rawFingerprint);
+    if (normalized.isEmpty) {
+      return;
+    }
+    final PeerDevice? peer = _findPeerByFingerprint(rawFingerprint, normalized);
+    if (peer == null) {
+      return;
+    }
+    shell.selectModule(ShellModule.conversations);
+    shell.setRightTab(RightTab.timeline);
+    shell.selectPeer(peer);
+  }
+
+  PeerDevice? _findPeerByFingerprint(String rawFingerprint, String normalized) {
+    final List<PeerDevice>? cards = _home?.cards.valueOrNull;
+    if (cards != null) {
+      for (final PeerDevice card in cards) {
+        if (_normalizeFingerprint(card.fingerprint) == normalized) {
+          return card;
+        }
+      }
+    }
+    final AppDeps deps = context.deps;
+    final PeerDevice? direct =
+        deps.repo.device(rawFingerprint) ?? deps.repo.device(normalized);
+    if (direct != null) {
+      return direct;
+    }
+    for (final PeerDevice stored in deps.repo.devices()) {
+      if (_normalizeFingerprint(stored.fingerprint) == normalized) {
+        return stored;
+      }
+    }
+    for (final DiscoveredPeer online in deps.discovery.online) {
+      if (_normalizeFingerprint(online.fingerprint) == normalized) {
+        return PeerDevice(
+          fingerprint: online.fingerprint,
+          alias: online.alias,
+          kind: online.kind,
+          model: online.model,
+          isOnline: online.isOnline,
+          lastPort: online.port,
+          lastIp: online.address,
+          lastSeenAt: online.lastSeen,
+        );
+      }
+    }
+    return null;
+  }
+
+  void _onReceivedFile(ReceivedTransfer event) {
+    if (!mounted) {
+      return;
+    }
+    final SystemPresencePort presence = context.deps.systemPresence;
+    if (!presence.supportsBackgroundNotifications) {
+      return;
+    }
+    if (!(_settings?.notifyOnBackgroundReceive ?? true)) {
+      return;
+    }
+    final String rawFp = event.sender.fingerprint;
+    final String normalized = _normalizeFingerprint(rawFp);
+    final String key = normalized.isEmpty ? rawFp : normalized;
+    final _PendingFileNotification pending = _pendingFileNotices.putIfAbsent(
+      key,
+      () => _PendingFileNotification(
+        senderFingerprint: rawFp,
+        senderAlias: event.sender.alias.trim(),
+        firstFileName: event.file.fileName,
+        folderName: event.folderName,
+      ),
+    );
+    pending.count += 1;
+    final String alias = event.sender.alias.trim();
+    if (alias.isNotEmpty) {
+      pending.senderAlias = alias;
+    }
+    if (event.isFolder &&
+        (pending.folderName == null || pending.folderName!.isEmpty)) {
+      pending.folderName = event.folderName;
+    }
+    pending.timer?.cancel();
+    pending.timer = Timer(_fileNotificationDebounce, () {
+      _flushFileNotification(key);
+    });
+  }
+
+  void _flushFileNotification(String key) {
+    final _PendingFileNotification? pending = _pendingFileNotices.remove(key);
+    if (pending == null || !mounted) {
+      return;
+    }
+    if (!(_settings?.notifyOnBackgroundReceive ?? true)) {
+      return;
+    }
+    final String alias =
+        pending.senderAlias.isNotEmpty ? pending.senderAlias : '附近设备';
+    final String title;
+    final String body;
+    final String? folderName = pending.folderName;
+    if (folderName != null && folderName.isNotEmpty) {
+      title = '收到来自 $alias 的文件夹';
+      body = folderName;
+    } else if (pending.count > 1) {
+      title = '收到来自 $alias 的 ${pending.count} 个文件';
+      body = pending.firstFileName;
+    } else {
+      title = '收到来自 $alias 的文件';
+      body = pending.firstFileName;
+    }
+    unawaited(
+      context.deps.systemPresence.showIncomingNotification(
+        title: title,
+        body: body,
+        senderFingerprint: pending.senderFingerprint,
+      ),
+    );
+  }
+
+  void _onReceivedText(ReceivedText event) {
+    if (!mounted) {
+      return;
+    }
+    final SystemPresencePort presence = context.deps.systemPresence;
+    if (!presence.supportsBackgroundNotifications) {
+      return;
+    }
+    if (!(_settings?.notifyOnBackgroundReceive ?? true)) {
+      return;
+    }
+    final String alias = event.sender.alias.trim().isNotEmpty
+        ? event.sender.alias.trim()
+        : '附近设备';
+    unawaited(
+      presence.showIncomingNotification(
+        title: '$alias 发来一条消息',
+        body: _truncateNotificationPreview(event.text),
+        senderFingerprint: event.sender.fingerprint,
+      ),
+    );
+  }
+
+  static String _normalizeFingerprint(String fingerprint) =>
+      fingerprint.trim().replaceAll(':', '').toUpperCase();
+
+  static String _truncateNotificationPreview(
+    String text, {
+    int maxChars = 80,
+  }) {
+    final String singleLine = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (singleLine.length <= maxChars) {
+      return singleLine;
+    }
+    return '${singleLine.substring(0, maxChars - 1)}…';
   }
 
   /// Surfaces a share notice ("已收到 3 个文件，选择要发给谁") **once**, and asks
@@ -308,6 +556,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   void dispose() {
     _appearance?.attachPersistence(null);
     WidgetsBinding.instance.removeObserver(this);
+    _settings?.removeListener(_syncTrayFromSettings);
+    _presenceSub?.cancel();
+    _receivedSub?.cancel();
+    _receivedTextSub?.cancel();
+    for (final _PendingFileNotification pending in _pendingFileNotices.values) {
+      pending.timer?.cancel();
+    }
+    _pendingFileNotices.clear();
     _shareIntake?.removeListener(_onShareIntakeChanged);
     _shareIntake?.dispose();
     _shell?.dispose();

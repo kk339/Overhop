@@ -62,6 +62,7 @@ class FakeTransferService implements TransferService {
   String _rejectPrepareMessage = '';
   Object? _prepareError;
   Completer<void>? _prepareHold;
+  Map<String, int> _nextPreparedOffsets = const <String, int>{};
   Object? _uploadError;
   int? _uploadedBytesOverride;
   Completer<void>? _uploadHold;
@@ -72,7 +73,30 @@ class FakeTransferService implements TransferService {
   String _rejectTextMessage = '';
   Object? _textError;
 
+  /// Optional test hook intercepting [upload] calls (e.g. to assert peak
+  /// concurrency or inject per-file behavior).
+  Future<int> Function({
+    required PeerDevice peer,
+    required PreparedUpload prepared,
+    required OutgoingFile file,
+    required int offset,
+    void Function(int bytesSent)? onProgress,
+  })? onUpload;
+
   final List<String> cancelledSessions = <String>[];
+
+  /// Every session id passed to [finishSession], in order.
+  final List<String> finishedSessions = <String>[];
+
+  /// Every session id passed to [cancelInbound], in order.
+  final List<String> canceledInboundSessions = <String>[];
+
+  /// Most recent `offset` passed to [upload] per `fileId`.
+  final Map<String, int> uploadedOffsets = <String, int>{};
+
+  /// Every [upload] invocation recorded as `(sessionId, fileId, offset)`.
+  final List<({String sessionId, String fileId, int offset})> uploadCalls =
+      <({String sessionId, String fileId, int offset})>[];
 
   /// Every [cancel] call as `(peer, sessionId)` (0.2.22), so a test can pin that
   /// the abort targeted the peer and session the bytes were actually going to.
@@ -209,7 +233,13 @@ class FakeTransferService implements TransferService {
     final tokens = <String, String>{
       for (final file in files) file.id: _ids.newId(),
     };
-    return PreparedUpload(sessionId: sessionId, tokens: tokens);
+    final Map<String, int> receivedOffsets = _nextPreparedOffsets;
+    _nextPreparedOffsets = const <String, int>{};
+    return PreparedUpload(
+      sessionId: sessionId,
+      tokens: tokens,
+      receivedOffsets: receivedOffsets,
+    );
   }
 
   @override
@@ -217,8 +247,23 @@ class FakeTransferService implements TransferService {
     required PeerDevice peer,
     required PreparedUpload prepared,
     required OutgoingFile file,
+    int offset = 0,
     void Function(int bytesSent)? onProgress,
   }) async {
+    uploadedOffsets[file.id] = offset;
+    uploadCalls.add(
+      (sessionId: prepared.sessionId, fileId: file.id, offset: offset),
+    );
+    final handler = onUpload;
+    if (handler != null) {
+      return handler(
+        peer: peer,
+        prepared: prepared,
+        file: file,
+        offset: offset,
+        onProgress: onProgress,
+      );
+    }
     // A held upload parks here *before* reporting progress, so a test can
     // observe the in-flight window (progress ticker, live percentage) instead
     // of racing an upload that otherwise finishes in one microtask.
@@ -302,7 +347,27 @@ class FakeTransferService implements TransferService {
     }
   }
 
+  @override
+  Future<void> finishSession(String sessionId) async {
+    finishedSessions.add(sessionId);
+  }
+
+  @override
+  Future<void> cancelInbound(String sessionId) async {
+    canceledInboundSessions.add(sessionId);
+    final List<InboundTransfer> next = _activeInbound
+        .where((InboundTransfer t) => t.sessionId != sessionId)
+        .toList(growable: false);
+    if (next.length != _activeInbound.length) {
+      setInboundTransfers(next);
+    }
+  }
+
   // ── programmable control (test / preview only) ────────────────────────
+
+  /// Sets the `receivedOffsets` map returned by the next [prepare] call.
+  void setNextPreparedOffsets(Map<String, int> offsets) =>
+      _nextPreparedOffsets = Map<String, int>.unmodifiable(offsets);
 
   /// The next [prepare] throws a [PeerRejectedException] with [statusCode].
   void rejectNextPrepare(int statusCode, [String message = '']) {

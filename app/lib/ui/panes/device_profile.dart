@@ -83,6 +83,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/drag_out.dart';
 import '../../domain/models.dart';
+import '../../domain/platform_ports.dart';
 import '../../domain/selectors.dart';
 import '../../domain/source_availability.dart';
 import '../format.dart';
@@ -94,6 +95,7 @@ import '../widgets/drag_out_region.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/fast_menu.dart';
 import '../widgets/file_thumbnail.dart';
+import '../widgets/image_gallery_viewer.dart';
 import '../widgets/overhop_widgets.dart';
 import '../widgets/open_local_path.dart';
 import '../widgets/press_scale.dart';
@@ -859,6 +861,7 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
                 theme,
                 group.value[index],
                 side,
+                allGalleryItems: items,
               ),
               childCount: group.value.length,
             ),
@@ -1111,13 +1114,15 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
     BuildContext context,
     ThemeData theme,
     ConversationFileItem item,
-    double side,
-  ) {
+    double side, {
+    required List<ConversationFileItem> allGalleryItems,
+  }) {
     final FileAttachment file = item.file;
     final bool broken = _isBroken(file);
     final bool canDragOut = context.deps.platform.supportsDragOut && !broken;
-    final bool isVideo =
-        classifyFile(file.fileName, mime: file.mime) == FileClass.video;
+    final FileClass kind = classifyFile(file.fileName, mime: file.mime);
+    final bool isImage = kind == FileClass.image;
+    final bool isVideo = kind == FileClass.video;
     final String sizeText = file.size < 0 ? '' : fileSizeText(file.size);
 
     return DragOutRegion(
@@ -1130,12 +1135,16 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
           waitDuration: const Duration(milliseconds: 500),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => unawaited(openLocalPath(
-              context,
-              path: file.localPath,
-              sources: _sources,
-              onRepaint: () => setState(() {}),
-            )),
+            onTap: () => unawaited(
+              isImage
+                  ? _openWallImage(context, item, allGalleryItems)
+                  : openLocalPath(
+                      context,
+                      path: file.localPath,
+                      sources: _sources,
+                      onRepaint: () => setState(() {}),
+                    ),
+            ),
             onLongPressStart: (LongPressStartDetails details) =>
                 unawaited(_showCardMenu(context, item, details.globalPosition)),
             onSecondaryTapDown: (TapDownDetails details) =>
@@ -1429,6 +1438,118 @@ class _DeviceMediaWallState extends State<DeviceMediaWall> {
         );
       },
     );
+  }
+
+  Future<void> _openWallImage(
+    BuildContext context,
+    ConversationFileItem tapped,
+    List<ConversationFileItem> allGalleryItems,
+  ) async {
+    final FileAttachment file = tapped.file;
+    final String? path = file.localPath;
+    if (_isBroken(file) ||
+        path == null ||
+        path.isEmpty ||
+        !await context.deps.platform.exists(path)) {
+      if (!context.mounted) {
+        return;
+      }
+      await openLocalPath(
+        context,
+        path: file.localPath,
+        sources: _sources,
+        onRepaint: () => setState(() {}),
+      );
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final List<GalleryImageItem> galleryItems = <GalleryImageItem>[];
+    for (final ConversationFileItem entry in allGalleryItems) {
+      final FileAttachment att = entry.file;
+      final String? attPath = att.localPath;
+      if (attPath == null || attPath.isEmpty) {
+        continue;
+      }
+      if (classifyFile(att.fileName, mime: att.mime) != FileClass.image) {
+        continue;
+      }
+      if (att.id != file.id && _isBroken(att)) {
+        continue;
+      }
+      galleryItems.add(
+        GalleryImageItem(
+          fileId: att.id,
+          fileName: att.fileName,
+          localPath: attPath,
+          size: att.size,
+          messageId: entry.messageId,
+          mime: att.mime,
+          timestamp: entry.messageCreatedAt,
+        ),
+      );
+    }
+    int initialIndex = galleryItems
+        .indexWhere((GalleryImageItem item) => item.fileId == file.id);
+    if (initialIndex < 0) {
+      galleryItems.add(
+        GalleryImageItem(
+          fileId: file.id,
+          fileName: file.fileName,
+          localPath: path,
+          size: file.size,
+          messageId: tapped.messageId,
+          mime: file.mime,
+          timestamp: tapped.messageCreatedAt,
+        ),
+      );
+      initialIndex = galleryItems.length - 1;
+    }
+    await showImageGalleryViewer(
+      context,
+      items: galleryItems,
+      initialIndex: initialIndex,
+      onOpenExternal: (GalleryImageItem img) => unawaited(
+        openLocalPath(
+          context,
+          path: img.localPath,
+          sources: _sources,
+          onRepaint: () => setState(() {}),
+        ),
+      ),
+      onShareOrReveal: (GalleryImageItem img) =>
+          unawaited(_shareOrRevealGalleryItem(context, img)),
+      onRevealMessage: widget.onRevealMessage == null
+          ? null
+          : (GalleryImageItem img) {
+              final String? msgId = img.messageId;
+              if (msgId != null && msgId.isNotEmpty) {
+                widget.onRevealMessage!(msgId);
+              }
+            },
+    );
+  }
+
+  Future<void> _shareOrRevealGalleryItem(
+    BuildContext context,
+    GalleryImageItem item,
+  ) async {
+    final PlatformPorts platform = context.deps.platform;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      if (platform.isMobile) {
+        await platform.shareFile(item.localPath);
+      } else {
+        await platform.revealInFolder(item.localPath);
+      }
+    } on Object catch (error) {
+      showTransientNoticeOn(
+        messenger,
+        platform.isMobile ? '分享失败：$error' : '打开位置失败：$error',
+        bottomInset: kComposerNoticeInset,
+      );
+    }
   }
 
   /// The card's secondary menu: 「打开」 then 「转到消息」 (0.2.59).

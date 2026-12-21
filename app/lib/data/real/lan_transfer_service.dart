@@ -66,6 +66,7 @@ class LanTransferService implements TransferService {
     required String alias,
     required int tcpPort,
     required String saveDirectory,
+    String? partialDirectory,
     bool acceptUploads = false,
     int maxUploadBytes = kDefaultMaxUploadBytes,
     int maxSessions = kDefaultMaxSessions,
@@ -78,6 +79,7 @@ class LanTransferService implements TransferService {
         _alias = alias,
         _tcpPort = tcpPort,
         _saveDirectory = saveDirectory,
+        _partialDirectory = partialDirectory,
         _accepting = acceptUploads,
         _maxUploadBytes = maxUploadBytes,
         _maxSessions = maxSessions,
@@ -89,6 +91,7 @@ class LanTransferService implements TransferService {
   final DeviceCertificate _certificate;
   final Clock _clock;
   final int _tcpPort;
+  final String? _partialDirectory;
   final int _maxUploadBytes;
   final int _maxSessions;
   final DeviceType _deviceType;
@@ -150,6 +153,14 @@ class LanTransferService implements TransferService {
   /// on 传输中 and 取消 did nothing. Closing the entry's client is what actually
   /// stops the bytes, and it is what makes the concurrent `upload` throw
   /// [TransferCanceledException] instead of hanging.
+  /// Session-scoped keep-alive [PeerClient] pool keyed by `sessionId`.
+  ///
+  /// Created in [prepare] and reused across all concurrent file uploads in the
+  /// same batch so TLS handshakes and TCP connections stay warm, then closed
+  /// deterministically by [finishSession], [cancel], [stopReceiver], or
+  /// [dispose].
+  final Map<String, PeerClient> _sessionClients = <String, PeerClient>{};
+
   final Map<String, List<_ActiveUpload>> _activeUploads =
       <String, List<_ActiveUpload>>{};
 
@@ -228,6 +239,7 @@ class LanTransferService implements TransferService {
     _server = null;
     await server?.stop();
     _clearInboundSessions();
+    _closeAllSessionClients();
   }
 
   @override
@@ -287,8 +299,9 @@ class LanTransferService implements TransferService {
     required List<OutgoingFile> files,
     FolderRef? folder,
   }) async {
-    final client = _clientFor(peer);
+    final PeerClient client = _clientFor(peer);
     _reportPeerActivity(peer);
+    var keepClient = false;
     try {
       final response = await client.prepareUpload(
         self: _selfInfo(),
@@ -308,15 +321,22 @@ class LanTransferService implements TransferService {
           'the peer has no file to accept',
         );
       }
+      final PeerClient? previous = _sessionClients.remove(response.sessionId);
+      previous?.close();
+      _sessionClients[response.sessionId] = client;
+      keepClient = true;
       return PreparedUpload(
         sessionId: response.sessionId,
         tokens: response.files,
+        receivedOffsets: response.received,
       );
     } on PeerHttpException catch (error) {
       // A `prepare-upload` refusal (403/413/503/…) is a "rejected" outcome.
       throw PeerRejectedException(error.statusCode, error.message);
     } finally {
-      client.close();
+      if (!keepClient) {
+        client.close();
+      }
     }
   }
 
@@ -325,6 +345,7 @@ class LanTransferService implements TransferService {
     required PeerDevice peer,
     required PreparedUpload prepared,
     required OutgoingFile file,
+    int offset = 0,
     void Function(int bytesSent)? onProgress,
   }) async {
     final token = prepared.tokens[file.id];
@@ -333,7 +354,9 @@ class LanTransferService implements TransferService {
         'the peer granted no upload token for fileId=${file.id}',
       );
     }
-    final client = _clientFor(peer);
+    final PeerClient? pooled = _sessionClients[prepared.sessionId];
+    final PeerClient client = pooled ?? _clientFor(peer);
+    final bool ownsClient = pooled == null;
     final _ActiveUpload active = _ActiveUpload(client);
     // Keep-alive (docs/13 §4): mark the peer active now, then keep re-marking it
     // while the (possibly multi-minute) upload streams, so it never times out as
@@ -348,8 +371,8 @@ class LanTransferService implements TransferService {
     // can be told apart by the *shape* of the curve. This only *observes* — it
     // is handed to `client.upload` as the progress callback that already
     // exists, so the transfer path itself is untouched.
-    var latestBytes = 0;
-    var lastReportedBytes = 0;
+    var latestBytes = offset;
+    var lastReportedBytes = offset;
     final Stopwatch sinceRate = Stopwatch()..start();
     final rateTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final int sentNow = latestBytes;
@@ -369,19 +392,14 @@ class LanTransferService implements TransferService {
         ),
       );
     });
-    try {
-      // Any `PeerHttpException` / IO error propagates: an upload failure is a
-      // `failed` outcome, not a rejection (spec §4.4), and the orchestrator maps
-      // it with `markSendFailed`. A local abort is the one exception — see
-      // [_withActiveUpload].
-      return await _withActiveUpload(
-        prepared.sessionId,
-        active,
-        () => client.upload(
+    Future<int> runUpload(int effectiveOffset) async {
+      try {
+        return await client.upload(
           sessionId: prepared.sessionId,
           fileId: file.id,
           token: token,
           file: File(file.localPath),
+          offset: effectiveOffset,
           // Forward the streamed-bytes report so the UI can show real progress
           // instead of sitting at 0% until the upload finishes. Also feeds the
           // rate probe above.
@@ -389,13 +407,58 @@ class LanTransferService implements TransferService {
             latestBytes = bytesSent;
             onProgress?.call(bytesSent);
           },
-        ),
+        );
+      } on PeerHttpException catch (error) {
+        if (error.statusCode == HttpStatus.conflict &&
+            error.body.contains('canceled_by_receiver')) {
+          throw PeerRejectedException(HttpStatus.conflict, '对方已取消接收');
+        }
+        if (effectiveOffset > 0 &&
+            error.statusCode == HttpStatus.conflict &&
+            error.body.contains('offset_mismatch')) {
+          latestBytes = 0;
+          lastReportedBytes = 0;
+          return runUpload(0);
+        }
+        rethrow;
+      }
+    }
+
+    try {
+      // Any `PeerHttpException` / IO error propagates: an upload failure is a
+      // `failed` outcome, not a rejection (spec §4.4), and the orchestrator maps
+      // it with `markSendFailed`. Receiver-side cancel (`409
+      // canceled_by_receiver`) is mapped to `PeerRejectedException`, and a
+      // local abort maps to [TransferCanceledException] via [_withActiveUpload].
+      return await _withActiveUpload(
+        prepared.sessionId,
+        active,
+        () => runUpload(offset),
       );
     } finally {
       rateTimer.cancel();
       keepAlive.cancel();
-      client.close();
+      if (ownsClient) {
+        client.close();
+      }
     }
+  }
+
+  @override
+  Future<void> finishSession(String sessionId) async {
+    if (sessionId.isEmpty) {
+      return;
+    }
+    _sessionClients.remove(sessionId)?.close();
+  }
+
+  @override
+  Future<void> cancelInbound(String sessionId) async {
+    if (sessionId.isEmpty) {
+      return;
+    }
+    _server?.cancelSession(sessionId);
+    _removeInboundSession(sessionId);
   }
 
   @override
@@ -437,6 +500,7 @@ class LanTransferService implements TransferService {
         entry.client.close();
       }
     }
+    _sessionClients.remove(sessionId)?.close();
     // 2. Then tell the peer (best effort, separate client): it stops its own
     //    session timer and frees the partial file at once instead of waiting for
     //    its timeout. Errors are the caller's to swallow — the orchestrator does,
@@ -452,6 +516,7 @@ class LanTransferService implements TransferService {
   /// Stops the receiver (if running) and releases the event streams.
   Future<void> dispose() async {
     await stopReceiver();
+    _closeAllSessionClients();
     if (!_received.isClosed) {
       await _received.close();
     }
@@ -530,6 +595,8 @@ class LanTransferService implements TransferService {
         certificates: _certificate,
         port: _tcpPort,
         saveDirectory: directory,
+        partialDirectory:
+            _partialDirectory == null ? null : Directory(_partialDirectory),
         acceptUploads: accepting,
         maxUploadBytes: _maxUploadBytes,
         maxSessions: _maxSessions,
@@ -821,6 +888,17 @@ class LanTransferService implements TransferService {
     _inboundSessions.clear();
     if (hadVisible) {
       _emitInboundSnapshot();
+    }
+  }
+
+  void _closeAllSessionClients() {
+    if (_sessionClients.isEmpty) {
+      return;
+    }
+    final List<PeerClient> clients = _sessionClients.values.toList();
+    _sessionClients.clear();
+    for (final PeerClient client in clients) {
+      client.close();
     }
   }
 

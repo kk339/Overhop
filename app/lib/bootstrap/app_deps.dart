@@ -16,6 +16,7 @@ import '../domain/picked_cache.dart';
 import '../domain/platform_ports.dart';
 import '../domain/session_repository.dart';
 import '../domain/share_inbox.dart';
+import '../domain/system_presence.dart';
 import '../domain/transfer_service.dart';
 
 /// Immutable startup configuration, fixed at launch (spec §3.2 / §8.2).
@@ -88,11 +89,13 @@ class AppDeps {
     OutboxPump? outbox,
     ShareInboxPort? shareInbox,
     PickedCachePort? pickedCache,
+    SystemPresencePort? systemPresence,
   })  : orchestrator = orchestrator ??
             TransferOrchestrator(repo: repo, transfer: transfer),
         _outbox = outbox,
         shareInbox = shareInbox ?? const NoopShareInbox(),
-        pickedCache = pickedCache ?? const NoopPickedCache();
+        pickedCache = pickedCache ?? const NoopPickedCache(),
+        systemPresence = systemPresence ?? const NoopSystemPresence();
 
   /// Session-history access.
   final SessionRepository repo;
@@ -163,4 +166,10 @@ class AppDeps {
   /// reclaimed (after a successful send, on a discarded draft, and on launch).
   /// [NoopPickedCache] on platforms that pick in place.
   final PickedCachePort pickedCache;
+
+  /// System tray & background receive notification port.
+  ///
+  /// Defaults to [NoopSystemPresence] on Web and in tests that do not exercise
+  /// system presence; `create_deps_native.dart` wires `NativeSystemPresence`.
+  final SystemPresencePort systemPresence;
 }

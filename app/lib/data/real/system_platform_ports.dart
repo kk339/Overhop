@@ -743,6 +743,11 @@ class SystemPlatformPorts implements PlatformPorts {
         manualPeers: ManualPeerTarget.listFromJson(decoded['manualPeers']),
         themeMode: _parseWireString(decoded['themeMode'], fallback: 'system'),
         accent: _parseWireString(decoded['accent'], fallback: 'blue'),
+        closeToTray:
+            decoded['closeToTray'] is bool ? decoded['closeToTray'] as bool : true,
+        notifyOnBackgroundReceive: decoded['notifyOnBackgroundReceive'] is bool
+            ? decoded['notifyOnBackgroundReceive'] as bool
+            : true,
       );
 
       // The cached value the publish step reads must be in step with what was
@@ -852,6 +857,8 @@ class SystemPlatformPorts implements PlatformPorts {
       ],
       'themeMode': settings.themeMode,
       'accent': settings.accent,
+      'closeToTray': settings.closeToTray,
+      'notifyOnBackgroundReceive': settings.notifyOnBackgroundReceive,
     });
     await file.writeAsString(json, flush: true);
   }
