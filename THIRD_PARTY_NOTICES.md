@@ -17,15 +17,16 @@
 | `path_provider` | `app` | BSD-3-Clause（Flutter Authors） |
 | `file_selector` | `app`（桌面选文件） | BSD-3-Clause（Flutter Authors） |
 | **`desktop_drop`** | `app`（Windows 拖入） | **Apache-2.0** |
+| **`com.google.zxing:core`** | `app`（Android 原生相机二维码解码，纯 Java 无 GMS） | **Apache-2.0** |
 
-## 关于 `desktop_drop`（唯一一个 Apache-2.0 直接依赖）
+## 关于 Apache-2.0 直接依赖（`desktop_drop`、`ZXing Core`）
 
 Apache-2.0 不是传染性许可证，可以与本项目一起以 MIT 分发。它的要求是：
-随分发物**附带许可证全文**、保留原始版权声明、并标注被修改过的文件（我们**没有修改**它的源码）。
+随分发物**附带许可证全文**、保留原始版权声明、并标注被修改过的文件（我们**没有修改**它们的源码）。
 
 - 许可证全文：<https://www.apache.org/licenses/LICENSE-2.0>
-- 上游项目：<https://pub.dev/packages/desktop_drop>
-- 版权：`Copyright [2021] [Mixin]` —— 上游 `MixinNetwork/flutter-plugins`（这是 Apache-2.0 §4(c) 要求保留的原文，不能改写成别的名字）
+- `desktop_drop` 上游：<https://pub.dev/packages/desktop_drop>（版权：`Copyright [2021] [Mixin]`）
+- `com.google.zxing:core` 上游：<https://github.com/zxing/zxing>（版权：`ZXing authors`）
 
 不修改源码时，`NOTICES`（由 Flutter 构建自动生成，随产物分发）已满足这些要求。
 
