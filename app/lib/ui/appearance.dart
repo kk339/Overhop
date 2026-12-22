@@ -2,13 +2,13 @@
 /// colour presets.
 ///
 /// Layering (spec §8.1): `ui/**` imports only `package:flutter/*` and sibling
-/// `ui/**`; never `dart:io` / `lanlink_core` / `lanlink_store`.
+/// `ui/**`; never `dart:io` / `overhop_core` / `overhop_store`.
 library;
 
 import 'package:flutter/material.dart';
 
 /// Supported brand accent presets selectable in 「设置 → 外观」.
-enum LanlinkAccent {
+enum OverhopAccent {
   /// Default restrained brand blue (matches original `kSeedColor`).
   blue('克制蓝', Color(0xFF3B6EF6)),
 
@@ -24,7 +24,7 @@ enum LanlinkAccent {
   /// Muted amber gold.
   amber('琥珀', Color(0xFFD98218));
 
-  const LanlinkAccent(this.label, this.color);
+  const OverhopAccent(this.label, this.color);
 
   /// Localised display name shown in 「设置 → 外观」.
   final String label;
@@ -33,13 +33,13 @@ enum LanlinkAccent {
   final Color color;
 
   /// Parses a stored wire name (`blue` / `pink` / `orange` / `violet` / `amber`).
-  static LanlinkAccent fromWire(String? wire) {
-    for (final LanlinkAccent preset in LanlinkAccent.values) {
+  static OverhopAccent fromWire(String? wire) {
+    for (final OverhopAccent preset in OverhopAccent.values) {
       if (preset.name == wire) {
         return preset;
       }
     }
-    return LanlinkAccent.blue;
+    return OverhopAccent.blue;
   }
 }
 
@@ -53,30 +53,30 @@ ThemeMode themeModeFromWire(String? wire) => switch (wire) {
       _ => ThemeMode.system,
     };
 
-/// Holds the active [ThemeMode] and [LanlinkAccent] for the app.
+/// Holds the active [ThemeMode] and [OverhopAccent] for the app.
 ///
 /// Uses a shared [instance] fallback so widget tests that mount `ShellPage`
-/// directly (without `LanlinkApp`) still read valid defaults and stay green.
+/// directly (without `OverhopApp`) still read valid defaults and stay green.
 class AppearanceController extends ChangeNotifier {
   /// Creates an appearance controller.
   AppearanceController({
     ThemeMode initialThemeMode = ThemeMode.system,
-    LanlinkAccent initialAccent = LanlinkAccent.blue,
+    OverhopAccent initialAccent = OverhopAccent.blue,
   })  : _themeMode = initialThemeMode,
         _accent = initialAccent;
 
-  /// App-wide default instance wired by `LanlinkApp`.
+  /// App-wide default instance wired by `OverhopApp`.
   static final AppearanceController instance = AppearanceController();
 
   ThemeMode _themeMode;
-  LanlinkAccent _accent;
+  OverhopAccent _accent;
   void Function(String themeMode, String accent)? _onPersist;
 
   /// Active theme mode (`system` / `light` / `dark`).
   ThemeMode get themeMode => _themeMode;
 
   /// Active brand accent preset.
-  LanlinkAccent get accent => _accent;
+  OverhopAccent get accent => _accent;
 
   /// Attaches (or detaches when `null`) a persistence callback invoked on user
   /// edits to [themeMode] or [accent].
@@ -89,7 +89,7 @@ class AppearanceController extends ChangeNotifier {
   /// Hydrates from persisted settings without firing [_onPersist].
   void hydrateFromWire({required String themeMode, required String accent}) {
     final ThemeMode nextMode = themeModeFromWire(themeMode);
-    final LanlinkAccent nextAccent = LanlinkAccent.fromWire(accent);
+    final OverhopAccent nextAccent = OverhopAccent.fromWire(accent);
     if (_themeMode == nextMode && _accent == nextAccent) {
       return;
     }
@@ -109,7 +109,7 @@ class AppearanceController extends ChangeNotifier {
   }
 
   /// Updates [accent] and notifies listeners if changed.
-  void setAccent(LanlinkAccent next) {
+  void setAccent(OverhopAccent next) {
     if (_accent == next) {
       return;
     }

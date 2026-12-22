@@ -16,7 +16,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:path/path.dart' as p;
 
 import '../../domain/clock.dart';
@@ -565,8 +565,8 @@ class LanTransferService implements TransferService {
       if (!await directory.exists()) {
         throw const FileSystemException('directory was not created');
       }
-      final File probe = File(p.join(path, '.lanlink-write-probe'));
-      await probe.writeAsString('lanlink', flush: true);
+      final File probe = File(p.join(path, '.overhop-write-probe'));
+      await probe.writeAsString('overhop', flush: true);
       await probe.delete();
     } on Object catch (error) {
       _onLog?.call('SAVE 保存位置不可用：$path（$error）');

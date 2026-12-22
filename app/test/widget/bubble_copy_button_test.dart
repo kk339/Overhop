@@ -29,10 +29,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/widgets/fast_menu.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/status_chip.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/widgets/fast_menu.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/ui/widgets/status_chip.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';

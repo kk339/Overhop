@@ -8,9 +8,9 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app_info.dart';
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/ui/shell/nav_rail.dart';
+import 'package:overhop_app/app_info.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/ui/shell/nav_rail.dart';
 
 import '../support/pump_app.dart';
 

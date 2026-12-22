@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/lan_transfer_service.dart';
+import 'package:overhop_app/data/real/lan_transfer_service.dart';
 
 /// The rate line is what a human reads to judge the link, so its units are
 /// pinned here: bytes in, **MiB/s** out, divided by the *measured* interval.

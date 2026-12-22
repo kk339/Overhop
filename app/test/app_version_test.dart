@@ -8,7 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/app_info.dart';
+import 'package:overhop_app/app_info.dart';
 
 void main() {
   test('kAppVersion matches pubspec.yaml version (drift guard)', () {

@@ -27,16 +27,16 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/controllers/home_controller.dart';
-import 'package:lanlink_app/controllers/recent_files_controller.dart';
-import 'package:lanlink_app/controllers/settings_controller.dart';
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/ui/shell/list_pane.dart';
-import 'package:lanlink_app/ui/shell/nav_rail.dart';
-import 'package:lanlink_app/ui/shell/phone_shell.dart';
-import 'package:lanlink_app/ui/shell/shell_controller.dart';
-import 'package:lanlink_app/ui/widgets/accept_toggle.dart';
-import 'package:lanlink_app/ui/widgets/notice_banner.dart';
+import 'package:overhop_app/controllers/home_controller.dart';
+import 'package:overhop_app/controllers/recent_files_controller.dart';
+import 'package:overhop_app/controllers/settings_controller.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/ui/shell/list_pane.dart';
+import 'package:overhop_app/ui/shell/nav_rail.dart';
+import 'package:overhop_app/ui/shell/phone_shell.dart';
+import 'package:overhop_app/ui/shell/shell_controller.dart';
+import 'package:overhop_app/ui/widgets/accept_toggle.dart';
+import 'package:overhop_app/ui/widgets/notice_banner.dart';
 
 import '../support/pump_app.dart';
 

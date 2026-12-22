@@ -58,7 +58,7 @@
 - **原生级 Windows 桌面体验**
   支持拖拽文件到设备行直发、拖出气泡文件到资源管理器、`Ctrl+V` 直接粘贴剪贴板截图或文件发送；关闭窗口可常驻右下角系统托盘，后台收到消息弹出系统通知，点击直达对应会话。
 - **顺手的 Android 移动端体验**
-  支持系统「分享」菜单直接发送文件、沉浸式会话页与两行快捷输入栏（照片 / 文件 / 文件夹一步直达）、前台保活与后台收件通知，收到文件自动保存至系统公共下载目录 `Download/lanlink`。
+  支持系统「分享」菜单直接发送文件、沉浸式会话页与两行快捷输入栏（照片 / 文件 / 文件夹一步直达）、前台保活与后台收件通知，收到文件自动保存至系统公共下载目录 `Download/Overhop`。
 - **深浅双主题与完全本地化**
   支持跟随系统 / 浅色 / 深色模式与多套强调色；所有传输走局域网 TLS 加密直连，不依赖任何云端服务器或账号体系。
 
@@ -68,7 +68,7 @@
 
 前往 [**Releases**](https://github.com/kk339/lanlink/releases/latest) 获取最新预编译包（支持 **Windows 10/11 x64** 与 **Android 7.0+**）：
 
-- **Windows**：完整解压压缩包后运行 `lanlink_app.exe`（请保持 exe 与同目录 `data/` 及 `.dll` 在一起）。首次启动若出现 SmartScreen 或防火墙提示，选择放行「专用网络」即可。
+- **Windows**：完整解压压缩包后运行 `Overhop.exe`（请保持 exe 与同目录 `data/` 及 `.dll` 在一起）。首次启动若出现 SmartScreen 或防火墙提示，选择放行「专用网络」即可。
 - **Android**：直接安装 APK，首次安装按系统提示允许「未知来源」即可。两端处于同一 Wi-Fi 后自动发现；若未自动出现，点手机首页右上角 **扫一扫** 扫描电脑二维码即可秒连。
 
 > **局域网使用提示**：Overhop 专为自己可控的家庭/个人局域网设计，默认开启自动接收。在公司、宿舍或公共 Wi-Fi 等共享网络环境下，建议在设置或系统托盘中临时关闭「接收模式」。
@@ -102,7 +102,7 @@ cd app && flutter pub get && flutter build windows --release
 cd app && flutter pub get && flutter build apk --release
 
 # 命令行工具
-cd cli && dart pub get && dart run bin/lanlink.dart --help
+cd cli && dart pub get && dart run bin/overhop.dart --help
 
 # 全仓静态检查与测试（1,621 条）
 cd core  && dart analyze && dart test
@@ -119,12 +119,12 @@ cd app   && dart analyze lib test && flutter test
 </details>
 
 <details>
-<summary><b>项目架构、传输协议与兼容说明</b></summary>
+<summary><b>项目架构与传输协议</b></summary>
 
 ### 目录结构
 
 ```text
-core/    纯 Dart（零 Flutter 依赖）：lanlink/v1 协议、发现层、TLS、长连接池、断点续传、Isolate SHA-256 校验
+core/    纯 Dart（零 Flutter 依赖）：overhop/v1 协议、发现层、TLS、长连接池、断点续传、Isolate SHA-256 校验
 store/   纯 Dart（零 Flutter 依赖）：SQLite 会话/文件/传输存储、幂等消息 ID、状态机
 cli/     纯 Dart：命令行客户端（discover / announce / send / history）
 app/     Flutter：桌面三栏 & 手机沉浸双级界面、Win32 原生托盘/拖出/剪贴板/缩略图、Android Camera2+ZXing 扫码/通知/MediaStore
@@ -133,12 +133,9 @@ app/     Flutter：桌面三栏 & 手机沉浸双级界面、Win32 原生托盘/
 单向依赖：`app → core + store`、`cli → core + store`、`store → core`。
 
 ### 协议与安全边界
-- 自有局域网协议 `lanlink/v1`（`/api/lanlink/v1`，默认端口 `49494`）：支持设备发现、`hello` 握手、`text` 消息、`prepare` 断点偏移协商、`GET /resume` 查询、`POST /put?offset=` 流式续传、`POST /cancel` / `409 canceled_by_receiver` 双向取消，以及向前兼容的 `POST /finish` 批次收尾信号。
+- 自有局域网协议 `overhop/v1`（`/api/overhop/v1`，默认端口 `49494`）：支持设备发现、`hello` 握手、`text` 消息、`prepare` 断点偏移协商、`GET /resume` 查询、`POST /put?offset=` 流式续传、`POST /cancel` / `409 canceled_by_receiver` 双向取消，以及 `POST /finish` 批次收尾信号。
 - 链路层使用本地自签证书 TLS 加密（SHA-256 指纹作为设备 ID，主动发送侧采用 TOFU 指纹固定）；接收端不校验客户端证书，默认信任同网段发送方。
 - 「删除消息」仅清理本机记录，不删除磁盘原文件与对端记录。
-
-### 关于命名兼容
-本产品对外名称为 **Overhop**；仓库地址、Android `applicationId`（`io.github.kk339.lanlink`）、本地数据目录与线协议 `lanlink/v1` 保持不变，以确保旧版本无缝覆盖升级、数据零迁移且新旧版本互通。
 
 </details>
 

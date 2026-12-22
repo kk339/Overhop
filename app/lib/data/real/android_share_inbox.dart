@@ -30,10 +30,10 @@ import 'package:flutter/services.dart';
 import '../../domain/share_inbox.dart';
 
 /// The host channel that carries inbound shares.
-const MethodChannel _shareChannel = MethodChannel('lanlink/share_inbox');
+const MethodChannel _shareChannel = MethodChannel('overhop/share_inbox');
 
 /// The picker's channel — reused here for its streaming copy (`copyUris`).
-const MethodChannel _pickerChannel = MethodChannel('lanlink/file_picker');
+const MethodChannel _pickerChannel = MethodChannel('overhop/file_picker');
 
 /// The method the picker channel must expose for [AndroidShareInbox.materialize].
 const String kCopyUrisMethod = 'copyUris';

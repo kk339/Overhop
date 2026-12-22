@@ -19,8 +19,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/ui/help_page.dart';
-import 'package:lanlink_app/ui/theme.dart';
+import 'package:overhop_app/ui/help_page.dart';
+import 'package:overhop_app/ui/theme.dart';
 
 import '../support/pump_app.dart';
 
@@ -50,10 +50,10 @@ const List<String> _bodies = <String>[
       '手机端会常驻一条通知，用于保持息屏或切到后台后不掉线；该通知与传输进度无关。'
       '通知未显示时，请检查通知权限（Android 13 及以上需允许通知）。',
   '默认接收位置如下，可在「设置」中修改：\n'
-      '· Windows：%LOCALAPPDATA%\\lanlink\\received\n'
-      '· 手机：Download/lanlink（文件管理器和相册可见）',
-  '日志文件为 lanlink.log，第一行记录日志自身的完整路径。\n'
-      '手机端另存一份到 /Android/data/<包名>/files/lanlink.log，'
+      '· Windows：%LOCALAPPDATA%\\Overhop\\received\n'
+      '· 手机：Download/Overhop（文件管理器和相册可见）',
+  '日志文件为 overhop.log，第一行记录日志自身的完整路径。\n'
+      '手机端另存一份到 /Android/data/<包名>/files/overhop.log，'
       '可通过文件管理器或 USB 取出。',
   '速度由链路决定：网线 > 5GHz WiFi > 2.4GHz WiFi。'
       '出现 2–3 MB/s 通常表示连接在 2.4GHz 或信号较弱；'
@@ -171,10 +171,10 @@ void main() {
       'Android 13',
       // 0.2.19 moved Android's received files here; until this revision the page
       // still sent the user to the private app directory, where nothing lands.
-      'Download/lanlink',
-      r'%LOCALAPPDATA%\lanlink\received',
-      'lanlink.log',
-      '/Android/data/<包名>/files/lanlink.log',
+      'Download/Overhop',
+      r'%LOCALAPPDATA%\Overhop\received',
+      'overhop.log',
+      '/Android/data/<包名>/files/overhop.log',
       '网线 > 5GHz WiFi > 2.4GHz WiFi',
       '2–3 MB/s',
     ]) {

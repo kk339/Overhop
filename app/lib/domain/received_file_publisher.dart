@@ -18,7 +18,7 @@ library;
 
 import 'package:path/path.dart' as p;
 
-import 'downloads_folder.dart' show kLanlinkDownloadsSubdirectory;
+import 'downloads_folder.dart' show kOverhopDownloadsSubdirectory;
 import 'models.dart';
 import 'public_storage.dart';
 
@@ -78,7 +78,7 @@ class ReceivedFilePublisher {
 
   /// The shipped default, as a top-level tear-off so the constructor default
   /// stays `const`.
-  static String _defaultSubdirectory() => kLanlinkDownloadsSubdirectory;
+  static String _defaultSubdirectory() => kOverhopDownloadsSubdirectory;
 
   final PublicStoragePort _storage;
   final DeleteLocalFile _deleteLocalFile;

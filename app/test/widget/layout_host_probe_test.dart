@@ -14,12 +14,12 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/shell/nav_rail.dart';
-import 'package:lanlink_app/ui/widgets/error_banner.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/notice_banner.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/shell/nav_rail.dart';
+import 'package:overhop_app/ui/widgets/error_banner.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/ui/widgets/notice_banner.dart';
 
 import '../support/pump_app.dart';
 

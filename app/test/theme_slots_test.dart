@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/ui/theme.dart';
+import 'package:overhop_app/ui/theme.dart';
 
 /// The semantic colour slots (docs/18 §1) — **one definition each**, so no
 /// widget has to inline a hex, and the user's "don't copy Flix's orange" ruling

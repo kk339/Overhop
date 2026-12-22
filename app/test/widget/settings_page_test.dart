@@ -11,9 +11,9 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/widgets/error_banner.dart';
-import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/widgets/error_banner.dart';
+import 'package:overhop_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';

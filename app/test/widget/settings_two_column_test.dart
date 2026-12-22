@@ -24,12 +24,12 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app.dart';
-import 'package:lanlink_app/app_info.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/ui/about_page.dart';
-import 'package:lanlink_app/ui/appearance.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/app.dart';
+import 'package:overhop_app/app_info.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/ui/about_page.dart';
+import 'package:overhop_app/ui/appearance.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
 
 import '../support/pump_app.dart';
 
@@ -233,7 +233,7 @@ void main() {
       // `AppearanceController.instance` is the app-wide singleton; a test that
       // re-seeds it must hand it back, or the next test starts in pink.
       AppearanceController.instance
-        ..setAccent(LanlinkAccent.blue)
+        ..setAccent(OverhopAccent.blue)
         ..setThemeMode(ThemeMode.system);
     });
 
@@ -248,7 +248,7 @@ void main() {
       // MaterialApp`, i.e. exactly the wiring production uses. A test that
       // mounted `ShellPage` under a fixed `MaterialApp` could not see the theme
       // follow at all.
-      await tester.pumpWidget(LanlinkApp(deps: testDeps(backend)));
+      await tester.pumpWidget(OverhopApp(deps: testDeps(backend)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.settings_outlined));
@@ -258,8 +258,8 @@ void main() {
       await tester.tap(_entryCard('appearance'));
       await tester.pumpAndSettle();
 
-      const LanlinkAccent from = LanlinkAccent.blue;
-      const LanlinkAccent to = LanlinkAccent.pink;
+      const OverhopAccent from = OverhopAccent.blue;
+      const OverhopAccent to = OverhopAccent.pink;
       expect(AppearanceController.instance.accent, from,
           reason: 'precondition: the singleton starts on 克制蓝');
       MaterialApp app = tester.widget<MaterialApp>(find.byType(MaterialApp));

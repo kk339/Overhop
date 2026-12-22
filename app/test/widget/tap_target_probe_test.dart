@@ -40,17 +40,17 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
-import 'package:lanlink_app/ui/panes/file_detail.dart';
-import 'package:lanlink_app/ui/shell/nav_rail.dart';
-import 'package:lanlink_app/ui/widgets/device_row.dart';
-import 'package:lanlink_app/ui/widgets/error_banner.dart';
-import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
-import 'package:lanlink_app/ui/widgets/file_tile.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/notice_banner.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/ui/panes/file_detail.dart';
+import 'package:overhop_app/ui/shell/nav_rail.dart';
+import 'package:overhop_app/ui/widgets/device_row.dart';
+import 'package:overhop_app/ui/widgets/error_banner.dart';
+import 'package:overhop_app/ui/widgets/file_thumbnail.dart';
+import 'package:overhop_app/ui/widgets/file_tile.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/ui/widgets/notice_banner.dart';
 
 import '../support/pump_app.dart';
 

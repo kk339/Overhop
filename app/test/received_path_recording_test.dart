@@ -12,10 +12,10 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/public_storage.dart';
-import 'package:lanlink_app/domain/received_file_publisher.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/public_storage.dart';
+import 'package:overhop_app/domain/received_file_publisher.dart';
 
 import 'support/fakes.dart';
 

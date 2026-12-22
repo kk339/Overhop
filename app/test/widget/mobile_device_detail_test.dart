@@ -19,12 +19,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
-import 'package:lanlink_app/ui/panes/device_profile.dart';
-import 'package:lanlink_app/ui/shell/shell_page.dart';
-import 'package:lanlink_app/ui/widgets/device_row.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/ui/panes/device_profile.dart';
+import 'package:overhop_app/ui/shell/shell_page.dart';
+import 'package:overhop_app/ui/widgets/device_row.dart';
 
 import '../support/pump_app.dart';
 

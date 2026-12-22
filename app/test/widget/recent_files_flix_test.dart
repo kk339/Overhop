@@ -16,11 +16,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/selectors.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/theme.dart';
-import 'package:lanlink_app/ui/widgets/file_tile.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/selectors.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/theme.dart';
+import 'package:overhop_app/ui/widgets/file_tile.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';

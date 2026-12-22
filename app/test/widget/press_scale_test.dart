@@ -11,7 +11,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/ui/widgets/press_scale.dart';
+import 'package:overhop_app/ui/widgets/press_scale.dart';
 
 /// The scale actually being painted, read off the transform the implicit
 /// animation drives (`ScaleTransition` → `Transform`).

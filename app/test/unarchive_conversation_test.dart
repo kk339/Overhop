@@ -18,11 +18,11 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/data/fake/fake_session_repository.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/session_repository.dart';
-import 'package:lanlink_app/domain/selectors.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/data/fake/fake_session_repository.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/session_repository.dart';
+import 'package:overhop_app/domain/selectors.dart';
 
 /// One active + one archived thread, both bound to a seeded device.
 FakeBackend _fixture() {

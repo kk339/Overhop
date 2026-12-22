@@ -27,7 +27,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "io.github.kk339.lanlink"
+    namespace = "io.github.kk339.overhop"
     compileSdk = flutter.compileSdkVersion
     // ndkVersion = flutter.ndkVersion
     //   ^ Deliberately disabled. This app is pure Dart (no hand-written native
@@ -44,7 +44,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.kk339.lanlink"
+        applicationId = "io.github.kk339.overhop"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

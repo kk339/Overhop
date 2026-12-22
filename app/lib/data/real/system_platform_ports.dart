@@ -33,10 +33,10 @@ import 'package:file_selector/file_selector.dart'
     show XFile, XTypeGroup, getDirectoryPath, openFiles;
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException, PlatformException;
-import 'package:lanlink_core/lanlink_core.dart' show sha256FileHex;
+import 'package:overhop_core/overhop_core.dart' show sha256FileHex;
 
 import '../../domain/downloads_folder.dart'
-    show kLanlinkDownloadsSubdirectory, normalizeDownloadsSubdirectory;
+    show kOverhopDownloadsSubdirectory, normalizeDownloadsSubdirectory;
 import '../../domain/drag_out.dart';
 import '../../domain/folder_send.dart';
 import '../../domain/media_file_name.dart';
@@ -82,7 +82,7 @@ const XTypeGroup _videoGroup = XTypeGroup(
 );
 
 /// Transient probe filename used to prove a directory is writable.
-const String _probeName = '.lanlink-write-probe';
+const String _probeName = '.overhop-write-probe';
 
 /// Schema version of the `settings.json` document (0.2.25, now 3).
 ///
@@ -185,7 +185,7 @@ class SystemPlatformPorts implements PlatformPorts {
   /// refreshed in the two places the document changes: [loadSettings] and
   /// [saveSettings] (after a successful write, never before: a failed save must
   /// leave both the document *and* the live value on the old folder).
-  String _receivedSubdirectory = kLanlinkDownloadsSubdirectory;
+  String _receivedSubdirectory = kOverhopDownloadsSubdirectory;
 
   @override
   String get receivedSubdirectory => _receivedSubdirectory;
@@ -425,7 +425,7 @@ class SystemPlatformPorts implements PlatformPorts {
   /// Explorer shows — so the desktop can display what a video looks like without
   /// bundling a decoder. Registered in `windows/runner/thumbnail_channel.cpp`.
   static const MethodChannel _thumbnailChannel =
-      MethodChannel('lanlink/thumbnail');
+      MethodChannel('overhop/thumbnail');
 
   /// Whether this build can drag a file **out** of the app (0.2.45).
   ///
@@ -467,7 +467,7 @@ class SystemPlatformPorts implements PlatformPorts {
     } on MissingPluginException catch (error) {
       // An older runner (or a non-Windows host): the answer must say so, not
       // pretend the drag ended with no effect.
-      throw DragOutException('当前运行器不支持拖出（lanlink/drag_out 未注册）：$error');
+      throw DragOutException('当前运行器不支持拖出（overhop/drag_out 未注册）：$error');
     } on PlatformException catch (error) {
       // The runner's own words: "OleInitialize failed…", "DoDragDrop failed…".
       // `code` is the fallback when a message was not supplied.
@@ -485,10 +485,10 @@ class SystemPlatformPorts implements PlatformPorts {
   /// of `copy` / `none` / `canceled`. It **blocks** until the user lets go, by
   /// design: the platform thread is running the shell's modal drag loop.
   static const MethodChannel _dragOutChannel =
-      MethodChannel('lanlink/drag_out');
+      MethodChannel('overhop/drag_out');
 
   static const MethodChannel _clipboardChannel =
-      MethodChannel('lanlink/clipboard');
+      MethodChannel('overhop/clipboard');
 
   @override
   Future<List<String>> readClipboardFiles() async {
@@ -497,7 +497,7 @@ class SystemPlatformPorts implements PlatformPorts {
     }
     try {
       final String tempDir =
-          '${Directory.systemTemp.path}${Platform.pathSeparator}lanlink-clipboard';
+          '${Directory.systemTemp.path}${Platform.pathSeparator}overhop-clipboard';
       final List<Object?>? raw =
           await _clipboardChannel.invokeListMethod<Object?>(
         'readFilesOrImage',

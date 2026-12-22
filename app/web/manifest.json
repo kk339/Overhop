@@ -1,11 +1,11 @@
 {
-    "name": "lanlink_app",
-    "short_name": "lanlink_app",
+    "name": "Overhop",
+    "short_name": "Overhop",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Overhop - 局域网跨端文件互传",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

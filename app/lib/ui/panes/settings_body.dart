@@ -57,7 +57,7 @@ import '../../domain/downloads_folder.dart'
         downloadsFolderLabel,
         downloadsFolderPath,
         isDefaultDownloadsSubdirectory,
-        kLanlinkDownloadsSubdirectory;
+        kOverhopDownloadsSubdirectory;
 import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
 import '../../domain/peer_discovery.dart' show DiscoveryStatus;
@@ -834,7 +834,7 @@ class _SettingsBodyState extends State<SettingsBody> {
   /// controller is what the page already rebuilds on.
   String get _receivedSubdirectory =>
       widget.controller.settings.valueOrNull?.receivedSubdirectory ??
-      kLanlinkDownloadsSubdirectory;
+      kOverhopDownloadsSubdirectory;
 
   /// 「文件保存位置」 tapped on a phone (0.2.26 → 0.2.29): ask, don't assume.
   ///
@@ -917,7 +917,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                     icon: Icons.restart_alt,
                     title: '恢复默认',
                     subtitle: downloadsFolderLabel(
-                      kLanlinkDownloadsSubdirectory,
+                      kOverhopDownloadsSubdirectory,
                     ),
                     onTap: () => Navigator.of(sheetContext).pop('reset'),
                   ),
@@ -938,7 +938,7 @@ class _SettingsBodyState extends State<SettingsBody> {
         await _pickDownloadsFolder(context);
       case 'reset':
         await widget.controller
-            .setReceivedSubdirectory(kLanlinkDownloadsSubdirectory);
+            .setReceivedSubdirectory(kOverhopDownloadsSubdirectory);
     }
   }
 
@@ -1545,7 +1545,7 @@ class _SettingsBodyState extends State<SettingsBody> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              for (final LanlinkAccent preset in LanlinkAccent.values)
+              for (final OverhopAccent preset in OverhopAccent.values)
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: _accentDot(theme, appearance, preset),
@@ -1569,7 +1569,7 @@ class _SettingsBodyState extends State<SettingsBody> {
   Widget _accentDot(
     ThemeData theme,
     AppearanceController appearance,
-    LanlinkAccent preset,
+    OverhopAccent preset,
   ) {
     final bool selected = appearance.accent == preset;
     return Tooltip(

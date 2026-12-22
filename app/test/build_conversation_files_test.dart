@@ -7,8 +7,8 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/selectors.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/selectors.dart';
 
 ChatMessage _message(
   String id, {

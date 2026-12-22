@@ -45,20 +45,20 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/bootstrap/app_deps.dart';
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/data/fake/fake_platform_ports.dart';
-import 'package:lanlink_app/data/fake/fake_session_repository.dart';
-import 'package:lanlink_app/domain/clock.dart';
-import 'package:lanlink_app/domain/draft_store.dart';
-import 'package:lanlink_app/domain/id_factory.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/platform_ports.dart';
-import 'package:lanlink_app/domain/session_repository.dart';
-import 'package:lanlink_app/domain/transfer_service.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/bootstrap/app_deps.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/data/fake/fake_platform_ports.dart';
+import 'package:overhop_app/data/fake/fake_session_repository.dart';
+import 'package:overhop_app/domain/clock.dart';
+import 'package:overhop_app/domain/draft_store.dart';
+import 'package:overhop_app/domain/id_factory.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/platform_ports.dart';
+import 'package:overhop_app/domain/session_repository.dart';
+import 'package:overhop_app/domain/transfer_service.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
 
 import '../support/pump_app.dart';
 

@@ -15,11 +15,11 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/picked_cache.dart';
-import 'package:lanlink_app/domain/share_inbox.dart';
-import 'package:lanlink_app/ui/shell/share_intake.dart';
-import 'package:lanlink_app/ui/shell/shell_controller.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/picked_cache.dart';
+import 'package:overhop_app/domain/share_inbox.dart';
+import 'package:overhop_app/ui/shell/share_intake.dart';
+import 'package:overhop_app/ui/shell/shell_controller.dart';
 
 import 'support/fakes.dart';
 

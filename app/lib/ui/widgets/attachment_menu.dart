@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../domain/downloads_folder.dart' show isInLanlinkDownloadsFolder;
+import '../../domain/downloads_folder.dart' show isInOverhopDownloadsFolder;
 import '../../domain/models.dart';
 import '../../domain/platform_ports.dart';
 import '../../domain/selectors.dart' show fileExtension;
@@ -80,7 +80,7 @@ Future<void> showAttachmentMenu(
   final bool canViewInDownloads = platform.supportsViewInDownloads &&
       path != null &&
       path.isNotEmpty &&
-      isInLanlinkDownloadsFolder(path, subdirectory: subdirectory);
+      isInOverhopDownloadsFolder(path, subdirectory: subdirectory);
 
   // A mouse menu is not a touch menu. Material's `PopupMenuItem` defaults to 48
   // (the *finger* floor); five items at 48 read as a long, airy strip, which is

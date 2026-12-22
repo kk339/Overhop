@@ -21,7 +21,7 @@ import 'package:flutter/services.dart';
 import '../../domain/media_file_name.dart';
 import '../../domain/platform_ports.dart';
 
-const MethodChannel _channel = MethodChannel('lanlink/file_picker');
+const MethodChannel _channel = MethodChannel('overhop/file_picker');
 
 /// A streaming picker backed by the Android host.
 class AndroidFilePicker {

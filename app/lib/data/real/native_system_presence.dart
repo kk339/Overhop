@@ -1,10 +1,10 @@
 /// Native platform adapter for [SystemPresencePort].
 ///
 /// Wires:
-/// * Windows `lanlink/desktop_tray` (`configureTray`, `setWindowTheme`,
+/// * Windows `overhop/desktop_tray` (`configureTray`, `setWindowTheme`,
 ///   `showNotification`, `restoreWindow`, and host callbacks
 ///   `onNotificationTap` / `onToggleAccepting`).
-/// * Android `lanlink/system_notifications` (`showNotification`,
+/// * Android `overhop/system_notifications` (`showNotification`,
 ///   `takeInitialNotificationPeer`, and host callback `onNotificationTap`).
 ///
 /// Every platform channel invocation is guarded against [PlatformException] and
@@ -20,11 +20,11 @@ import 'package:flutter/services.dart';
 import '../../domain/system_presence.dart';
 
 /// Windows desktop tray & notification channel.
-const MethodChannel _windowsTrayChannel = MethodChannel('lanlink/desktop_tray');
+const MethodChannel _windowsTrayChannel = MethodChannel('overhop/desktop_tray');
 
 /// Android background receive notification channel.
 const MethodChannel _androidNotificationsChannel =
-    MethodChannel('lanlink/system_notifications');
+    MethodChannel('overhop/system_notifications');
 
 /// Native implementation of [SystemPresencePort].
 class NativeSystemPresence implements SystemPresencePort {

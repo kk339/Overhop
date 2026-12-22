@@ -1,4 +1,4 @@
-package io.github.kk339.lanlink
+package io.github.kk339.overhop
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,7 +15,7 @@ import android.os.PowerManager
 import android.util.Log
 
 /**
- * Keeps lanlink's process alive while the app is in the background.
+ * Keeps Overhop's process alive while the app is in the background.
  *
  * WHY THIS EXISTS (docs/13 §4, and the "在线一会儿就离线" report): discovery
  * timers, the multicast sockets and the resident HTTPS server all live in the
@@ -36,18 +36,18 @@ import android.util.Log
  * it can never outlive the UI as an orphan notification. Nothing here runs from
  * device boot — there is no `BOOT_COMPLETED` receiver.
  */
-class LanlinkForegroundService : Service() {
+class OverhopForegroundService : Service() {
 
     companion object {
-        private const val CHANNEL_ID = "lanlink.alive"
+        private const val CHANNEL_ID = "overhop.alive"
         private const val NOTIFICATION_ID = 0x1a11
-        private const val LOG_TAG = "lanlink-fgs"
+        private const val LOG_TAG = "overhop-fgs"
 
         /** Action that starts (or re-asserts) the foreground state. */
-        const val ACTION_START = "io.github.kk339.lanlink.action.FGS_START"
+        const val ACTION_START = "io.github.kk339.overhop.action.FGS_START"
 
         /** Action that stops the service. */
-        const val ACTION_STOP = "io.github.kk339.lanlink.action.FGS_STOP"
+        const val ACTION_STOP = "io.github.kk339.overhop.action.FGS_STOP"
 
         /** Whether the service currently holds the foreground state. */
         @Volatile
@@ -66,7 +66,7 @@ class LanlinkForegroundService : Service() {
 
         /** Builds an intent that [onStartCommand] understands. */
         fun intent(context: Context, action: String): Intent =
-            Intent(context, LanlinkForegroundService::class.java).setAction(action)
+            Intent(context, OverhopForegroundService::class.java).setAction(action)
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -141,7 +141,7 @@ class LanlinkForegroundService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    /** The always-present "lanlink is running" notice. */
+    /** The always-present "Overhop is running" notice. */
     private fun buildNotification(): Notification {
         val open = packageManager.getLaunchIntentForPackage(packageName)
         val builder = newBuilder()
@@ -183,7 +183,7 @@ class LanlinkForegroundService : Service() {
      *   multicast announcements, so peers cannot find us (docs/13 §4).
      *
      * The multicast lock keeps the DEFAULT reference counting and shares
-     * `MainActivity`'s `lanlink` tag, so this holder and the discovery layer's
+     * `MainActivity`'s `overhop` tag, so this holder and the discovery layer's
      * coexist correctly. Both locks are released in [onDestroy], so they can
      * never outlive the service.
      */
@@ -200,14 +200,14 @@ class LanlinkForegroundService : Service() {
         if (multicastLock == null) {
             val wifi = applicationContext
                 .getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            // Tag `lanlink` and DEFAULT reference counting, matching
+            // Tag `overhop` and DEFAULT reference counting, matching
             // `MainActivity`'s lock: the two holders then share the one
             // framework-level Wi-Fi multicast lock correctly, so a release by
             // either only decrements its own reference. (With
             // `setReferenceCounted(false)` one release would turn multicast off
             // for the whole app while the other holder still thought it held
             // the lock — the "we can no longer see anyone" failure.)
-            multicastLock = wifi?.createMulticastLock("lanlink")?.apply { acquire() }
+            multicastLock = wifi?.createMulticastLock("overhop")?.apply { acquire() }
         }
     }
 

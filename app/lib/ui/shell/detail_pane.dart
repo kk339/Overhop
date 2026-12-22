@@ -487,25 +487,22 @@ class _DetailPaneState extends State<DetailPane> {
     );
   }
 
-  /// The header's **second line**: `<ip> · lanlink/v1 加密会话`.
+  /// The header's **second line**: `<ip> · 局域网加密会话`.
   ///
   /// * the address is [PeerDevice.lastIp] — the *observed* address, filled by
   ///   `selectors.dart::mergeDeviceCards` from the live `DiscoveredPeer.address`
   ///   (and by history from the stored device row). It is `null` when the peer
   ///   has never been seen on the network, and it is **not** invented then: no
   ///   `0.0.0.0`, no loopback, no remembered guess.
-  /// * `lanlink/v1` is the frame protocol the two ends actually speak
-  ///   (`core/lib/src/protocol/constants.dart::kFrameVersion = 1`), and the
-  ///   session is TLS with client certificates — so "加密会话" is a fact, not a
-  ///   marketing word.
+  /// * the session is TLS with client certificates — so "局域网加密会话" is a
+  ///   fact, not a marketing word.
   ///
   /// With no address the whole IP segment **and its separator** are dropped and
-  /// the line reads `lanlink/v1` alone (the brief's wording): an `— · ` prefix
-  /// or a naked `·` would read as a rendering bug rather than as "this peer's
-  /// address is unknown".
+  /// the line reads `局域网加密会话` alone: an `— · ` prefix or a naked `·` would
+  /// read as a rendering bug rather than as "this peer's address is unknown".
   String _headerSubtitle(PeerDevice peer) {
     final String ip = (peer.lastIp ?? '').trim();
-    return ip.isEmpty ? 'lanlink/v1' : '$ip · lanlink/v1 加密会话';
+    return ip.isEmpty ? '局域网加密会话' : '$ip · 局域网加密会话';
   }
 
   /// 「转到消息」 from the 媒体与文件 segment: bring the timeline forward and ask it

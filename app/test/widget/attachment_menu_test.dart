@@ -10,11 +10,11 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/widgets/attachment_menu.dart';
-import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/widgets/attachment_menu.dart';
+import 'package:overhop_app/ui/widgets/file_thumbnail.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
 
 import '../support/pump_app.dart';
 

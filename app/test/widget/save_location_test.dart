@@ -24,10 +24,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/downloads_folder.dart' show kLanlinkDownloadsLabel;
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/downloads_folder.dart' show kOverhopDownloadsLabel;
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
 
 import '../support/pump_app.dart';
 
@@ -71,7 +71,7 @@ void main() {
 
     expect(find.text('文件保存位置'), findsOneWidget);
     // The value names the real destination, in words a person uses.
-    expect(find.text(kLanlinkDownloadsLabel), findsOneWidget);
+    expect(find.text(kOverhopDownloadsLabel), findsOneWidget);
     // …and the row says what a tap will do (0.2.26).
     expect(find.text('点一下选择文件夹'), findsOneWidget);
     // The long 0.2.23 sentence is replaced, not stacked on top of.
@@ -141,7 +141,7 @@ void main() {
     // The phone's row — its old sentence, its new value and its hint — must never
     // appear on a desktop, where the directory is genuinely editable.
     expect(find.text(kOldPhoneNote), findsNothing);
-    expect(find.text(kLanlinkDownloadsLabel), findsNothing);
+    expect(find.text(kOverhopDownloadsLabel), findsNothing);
     expect(find.text('点一下选择文件夹'), findsNothing);
     expect(find.text('文件保存位置'), findsNothing);
   });

@@ -20,8 +20,8 @@ New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
 # 1. Package Windows portable ZIP (including MSVC runtime DLLs)
 $winReleaseDir = Join-Path $RepoRoot 'app\build\windows\x64\runner\Release'
-if (-not (Test-Path (Join-Path $winReleaseDir 'lanlink_app.exe'))) {
-    throw "Windows Release executable not found at $winReleaseDir"
+if (-not (Test-Path (Join-Path $winReleaseDir 'Overhop.exe'))) {
+    throw "Windows Release executable (Overhop.exe) not found at $winReleaseDir"
 }
 
 $stageRoot = Join-Path $distDir "_stage_win"
@@ -30,6 +30,10 @@ if (Test-Path $stageRoot) { Remove-Item -Recurse -Force $stageRoot }
 New-Item -ItemType Directory -Force -Path $stageApp | Out-Null
 
 Copy-Item -Path (Join-Path $winReleaseDir '*') -Destination $stageApp -Recurse -Force
+
+# Strip any stale legacy executable left over in Release from pre-0.3.0 builds
+$staleExe = Join-Path $stageApp 'lanlink_app.exe'
+if (Test-Path $staleExe) { Remove-Item -Force $staleExe }
 
 # Remove PDB debug symbols if any leaked into Release
 Get-ChildItem -Path $stageApp -Filter '*.pdb' -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue

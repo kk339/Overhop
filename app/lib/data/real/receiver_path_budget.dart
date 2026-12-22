@@ -18,7 +18,7 @@
 /// 绝对路径）**一次也不重写**，一律问 `normalizeRelativePath`。
 library;
 
-import 'package:lanlink_core/lanlink_core.dart'
+import 'package:overhop_core/overhop_core.dart'
     show kMaxRelativePathChars, normalizeRelativePath;
 
 import '../../domain/folder_send.dart';

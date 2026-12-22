@@ -9,11 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/panes/recent_files_list.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/widgets/device_row.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/panes/recent_files_list.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/widgets/device_row.dart';
 
 import 'support/pump_app.dart';
 

@@ -12,10 +12,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/format.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/format.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';

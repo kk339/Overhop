@@ -3,7 +3,7 @@
 
 #include <flutter/binary_messenger.h>
 
-// Registers the "lanlink/thumbnail" method channel.
+// Registers the "overhop/thumbnail" method channel.
 //
 // The Dart side asks for ONE frame of a video file; we hand the request to
 // Windows' own shell thumbnail service (the same provider Explorer uses), so no

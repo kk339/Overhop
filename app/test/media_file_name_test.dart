@@ -21,8 +21,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/real/android_file_picker.dart';
-import 'package:lanlink_app/domain/media_file_name.dart';
+import 'package:overhop_app/data/real/android_file_picker.dart';
+import 'package:overhop_app/domain/media_file_name.dart';
 
 /// Local-time milliseconds for the instant the tests use as "the capture".
 int _at(int y, int mo, int d, int h, int mi, int s) =>

@@ -12,8 +12,8 @@
 /// prefix** keeps the unprefixed names bound to the domain enums (spec §3.1).
 library;
 
-import 'package:lanlink_core/lanlink_core.dart' as core;
-import 'package:lanlink_store/lanlink_store.dart' as store;
+import 'package:overhop_core/overhop_core.dart' as core;
+import 'package:overhop_store/overhop_store.dart' as store;
 
 import '../../domain/models.dart';
 import '../../domain/session_repository.dart';

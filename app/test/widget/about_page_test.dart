@@ -28,11 +28,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app_info.dart';
-import 'package:lanlink_app/ui/about_page.dart';
-import 'package:lanlink_app/ui/help_page.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/theme.dart';
+import 'package:overhop_app/app_info.dart';
+import 'package:overhop_app/ui/about_page.dart';
+import 'package:overhop_app/ui/help_page.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/theme.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';
@@ -69,8 +69,8 @@ const List<String> _infoLabels = <String>['数据去向', '接收位置', '局�
 /// 「接收位置」, so the value has to answer "where does the file land" — and it must
 /// be the same path `HelpPage` ④ gives. (It used to stop at `…\lanlink`, one level
 /// short: two pages, two answers for one fact.)
-const String _receiveLocation = 'Windows：%LOCALAPPDATA%\\lanlink\\received\n'
-    '手机：Download/lanlink\n'
+const String _receiveLocation = 'Windows：%LOCALAPPDATA%\\Overhop\\received\n'
+    '手机：Download/Overhop\n'
     '可在「设置」中修改';
 
 /// The tappable rows of the 其他 group.

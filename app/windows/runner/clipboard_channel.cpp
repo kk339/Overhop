@@ -180,7 +180,7 @@ void RegisterClipboardChannel(flutter::BinaryMessenger* messenger) {
   }
   g_clip_channel =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          messenger, "lanlink/clipboard",
+          messenger, "overhop/clipboard",
           &flutter::StandardMethodCodec::GetInstance());
 
   g_clip_channel->SetMethodCallHandler(

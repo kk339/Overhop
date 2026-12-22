@@ -28,9 +28,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/theme.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/theme.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
 
 /// Overhop **light** outgoing fill — `buildLightTheme().colorScheme.primary`, the
 /// brand blue itself. A message you sent is a **solid** surface, not a tint.

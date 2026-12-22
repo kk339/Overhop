@@ -1,4 +1,4 @@
-package io.github.kk339.lanlink
+package io.github.kk339.overhop
 
 import android.Manifest
 import android.app.Activity
@@ -43,15 +43,15 @@ import java.util.concurrent.Executors
 /**
  * Hosts three channels:
  *
- *  * `lanlink/multicast_lock` — Android's Wi-Fi stack filters multicast/broadcast
+ *  * `overhop/multicast_lock` — Android's Wi-Fi stack filters multicast/broadcast
  *    frames unless a [WifiManager.MulticastLock] is held, so the app cannot
  *    RECEIVE peer discovery announcements without one. The Dart side takes the
  *    lock while discovery runs; [onDestroy] is the last-resort release.
- *  * `lanlink/foreground_service` — the background keep-alive: discovery timers,
+ *  * `overhop/foreground_service` — the background keep-alive: discovery timers,
  *    sockets and the resident HTTP server all live in the one Dart isolate, which
  *    Android stops scheduling once the app is cached, so peers time us out as
- *    offline. See [LanlinkForegroundService] (docs/13 §4).
- *  * `lanlink/file_picker` — a **streaming** replacement for `file_selector` on
+ *    offline. See [OverhopForegroundService] (docs/13 §4).
+ *  * `overhop/file_picker` — a **streaming** replacement for `file_selector` on
  *    Android. `file_selector_android` reads the picked file into a `byte[]`
  *    sized to the whole file (and again into a Dart `Uint8List`), so picking a
  *    large video kills the process with `OutOfMemoryError`. Here the document is
@@ -60,7 +60,7 @@ import java.util.concurrent.Executors
  *    method to the same channel, `pickMedia`: the system **photo picker**
  *    (`ACTION_PICK_IMAGES`, the gallery with the album drop-down) instead of the
  *    file browser, feeding the exact same result path.
- *  * `lanlink/file_actions` — the mobile file actions (M5 §C/§D/§E). Android has
+ *  * `overhop/file_actions` — the mobile file actions (M5 §C/§D/§E). Android has
  *    no "show me the file's folder", so the desktop reveal action becomes
  *    **share**, and **open** hands the file to the system viewer / player. Both
  *    go out as a `content://` URI through a [FileProvider] (a `file://` URI would
@@ -68,36 +68,36 @@ import java.util.concurrent.Executors
  *    single scaled frame with [MediaMetadataRetriever] — the whole video is never
  *    read into memory, and a failure is a quiet `null` (the UI keeps the type
  *    icon), never a crash. **0.2.24 added `viewInDownloads`** — see
- *    [viewInDownloads]: it opens the public `Download/lanlink` folder the user's
+ *    [viewInDownloads]: it opens the public `Download/Overhop` folder the user's
  *    received files are published into.
- *  * `lanlink/share_inbox` — the **inbound** share (0.2.18). Android's share
+ *  * `overhop/share_inbox` — the **inbound** share (0.2.18). Android's share
  *    sheet hands us `ACTION_SEND` / `ACTION_SEND_MULTIPLE` intents (the manifest
  *    registers both), and this channel carries the `content://` URIs to Dart:
  *    Dart asks once for the launch share (`getInitialShare`) and receives every
  *    later one as a host→Dart `onShare` call from [onNewIntent]. The copy itself
  *    reuses the picker's streaming bridge above (method `copyUris`), so a shared
  *    video is streamed, never loaded.
- *  * `lanlink/public_storage` — **outbound to the user** (0.2.19). A received
+ *  * `overhop/public_storage` — **outbound to the user** (0.2.19). A received
  *    file lands in the app's PRIVATE directory, so no file manager, gallery or
  *    USB mount can see it: the user copied the path and could not open it
  *    anywhere. Method `publish` copies the file into the public
- *    `Download/lanlink` collection (`MediaStore.Downloads` on Android 10+,
+ *    `Download/Overhop` collection (`MediaStore.Downloads` on Android 10+,
  *    `IS_PENDING` around the write) and answers the path the platform ACTUALLY
  *    stored — duplicate suffixes included, read back from the provider, never
  *    guessed. See [publishToDownloads].
  */
 class MainActivity : FlutterActivity() {
-    private val multicastChannelName = "lanlink/multicast_lock"
-    private val foregroundChannelName = "lanlink/foreground_service"
-    private val pickerChannelName = "lanlink/file_picker"
-    private val fileActionsChannelName = "lanlink/file_actions"
-    private val shareInboxChannelName = "lanlink/share_inbox"
-    private val publicStorageChannelName = "lanlink/public_storage"
-    private val folderPickerChannelName = "lanlink/folder_picker"
-    private val notificationsChannelName = "lanlink/system_notifications"
-    private val qrScannerChannelName = "lanlink/qr_scanner"
+    private val multicastChannelName = "overhop/multicast_lock"
+    private val foregroundChannelName = "overhop/foreground_service"
+    private val pickerChannelName = "overhop/file_picker"
+    private val fileActionsChannelName = "overhop/file_actions"
+    private val shareInboxChannelName = "overhop/share_inbox"
+    private val publicStorageChannelName = "overhop/public_storage"
+    private val folderPickerChannelName = "overhop/folder_picker"
+    private val notificationsChannelName = "overhop/system_notifications"
+    private val qrScannerChannelName = "overhop/qr_scanner"
     private val receivedNotificationChannelId = "overhop.received"
-    private val extraNotificationPeer = "io.github.kk339.lanlink.extra.NOTIFICATION_PEER"
+    private val extraNotificationPeer = "io.github.kk339.overhop.extra.NOTIFICATION_PEER"
     private val pickRequestCode = 4311
 
     /**
@@ -130,14 +130,14 @@ class MainActivity : FlutterActivity() {
     private val qrCameraPermissionRequest = 0x1a13
     private val copyBufferBytes = 64 * 1024
     private val mediaThumbEdge = 512
-    private val logTag = "lanlink"
+    private val logTag = "overhop"
 
     /**
      * The **default** sub-directory of the public Downloads collection that
-     * lanlink uses: `/storage/emulated/0/Download/lanlink` (0.2.19).
+     * Overhop uses: `/storage/emulated/0/Download/Overhop`.
      *
      * Two reasons it is a sub-directory rather than `Download` itself: the user
-     * can find "everything lanlink put on this phone" in one place, and a name
+     * can find "everything Overhop put on this phone" in one place, and a name
      * clash can never overwrite a download that belongs to another app.
      *
      * **0.2.29 — this is a default, not the answer.** The user can pick any
@@ -147,7 +147,7 @@ class MainActivity : FlutterActivity() {
      * caller sends nothing usable. Both sides (Dart's
      * `normalizeDownloadsSubdirectory` and this one) must agree on it.
      */
-    private val defaultDownloadsSubdirectory = "lanlink"
+    private val defaultDownloadsSubdirectory = "Overhop"
 
     /**
      * Request code for `ACTION_OPEN_DOCUMENT_TREE` (0.2.29).
@@ -185,7 +185,7 @@ class MainActivity : FlutterActivity() {
      * authority that serves the public storage tree on every stock Android is
      * this one (the same string `DocumentsContract` documents; there is no
      * platform constant for it). The document id below it is
-     * `primary:Download/lanlink`.
+     * `primary:Download/Overhop`.
      */
     private val externalStorageProvider = "com.android.externalstorage.documents"
 
@@ -220,7 +220,7 @@ class MainActivity : FlutterActivity() {
     private var pendingQrScan: MethodChannel.Result? = null
 
     // ── inbound share (0.2.18) ──────────────────────────────────────────────
-    /** The `lanlink/share_inbox` channel, once the engine exists. */
+    /** The `overhop/share_inbox` channel, once the engine exists. */
     private var shareChannel: MethodChannel? = null
 
     /**
@@ -296,8 +296,8 @@ class MainActivity : FlutterActivity() {
                     "stop" -> result.success(stopForegroundService())
                     "status" -> result.success(
                         mapOf<String, Any?>(
-                            "running" to LanlinkForegroundService.isRunning,
-                            "error" to LanlinkForegroundService.lastError,
+                            "running" to OverhopForegroundService.isRunning,
+                            "error" to OverhopForegroundService.lastError,
                         ),
                     )
                     "notificationPermission" -> result.success(notificationGranted())
@@ -657,7 +657,7 @@ class MainActivity : FlutterActivity() {
     // ── foreground service (background keep-alive, docs/13 §4) ──────────────
 
     /**
-     * Brings [LanlinkForegroundService] up.
+     * Brings [OverhopForegroundService] up.
      *
      * Answers with `started`/`notification`/`error` instead of throwing, because
      * a refusal here (`ForegroundServiceStartNotAllowedException`, thrown when a
@@ -668,9 +668,9 @@ class MainActivity : FlutterActivity() {
     private fun startForegroundService(): Map<String, Any?> {
         val context: Context = applicationContext
         return try {
-            val intent = LanlinkForegroundService.intent(
+            val intent = OverhopForegroundService.intent(
                 context,
-                LanlinkForegroundService.ACTION_START,
+                OverhopForegroundService.ACTION_START,
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -691,20 +691,20 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Stops [LanlinkForegroundService] (best effort — it also dies with us). */
+    /** Stops [OverhopForegroundService] (best effort — it also dies with us). */
     private fun stopForegroundService(): Map<String, Any?> {
         val context: Context = applicationContext
         val stopped = context.stopService(
-            LanlinkForegroundService.intent(
+            OverhopForegroundService.intent(
                 context,
-                LanlinkForegroundService.ACTION_STOP,
+                OverhopForegroundService.ACTION_STOP,
             ),
         )
         return mapOf<String, Any?>("stopped" to stopped)
     }
 
     /**
-     * Whether the "lanlink is running" notice can be shown.
+     * Whether the "Overhop is running" notice can be shown.
      *
      * `true` below Android 13 (no runtime permission exists). A `false` does not
      * stop the keep-alive — the service still runs, the notice is merely
@@ -762,7 +762,7 @@ class MainActivity : FlutterActivity() {
                     putExtra(Intent.EXTRA_STREAM, uri)
                     // The clip data plus the flag is the reliable way to grant the
                     // receiving app read access to the URI across the chooser.
-                    clipData = ClipData.newUri(contentResolver, "lanlink", uri)
+                    clipData = ClipData.newUri(contentResolver, "overhop", uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             startActivity(Intent.createChooser(intent, null))
@@ -803,11 +803,11 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Opens the public `Download/lanlink` folder in the system file manager
+     * Opens the public `Download/Overhop` folder in the system file manager
      * (0.2.24) — the Android answer to the desktop's 「打开所在位置」.
      *
      * **What the user asked for.** Since 0.2.19 every received file is published
-     * into `/storage/emulated/0/Download/lanlink` ([publishToDownloads]), but the
+     * into `/storage/emulated/0/Download/Overhop` ([publishToDownloads]), but the
      * only way to *reach* it was to open a file manager and navigate there by
      * hand. The Dart menu now offers 「在下载里查看」 for a received file, and this
      * is what it calls.
@@ -1007,13 +1007,13 @@ class MainActivity : FlutterActivity() {
             applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
                 ?: return false
         // Same tag and the SAME reference-counting as the foreground service's
-        // lock (tag `lanlink`), so the two holders share one framework-level
+        // lock (tag `overhop`), so the two holders share one framework-level
         // lock correctly: whichever releases first only decrements its own
         // reference. With reference counting switched OFF, either holder's
         // release would drop the Wi-Fi multicast filter for the whole app while
         // the other still believed it held the lock — which is exactly the
         // "we can no longer see anyone" failure.
-        val lock = wifi.createMulticastLock("lanlink")
+        val lock = wifi.createMulticastLock("overhop")
         lock.acquire()
         multicastLock = lock
         return lock.isHeld
@@ -1357,7 +1357,7 @@ class MainActivity : FlutterActivity() {
      * reports byte progress to Dart. Returns the cached path.
      */
     private fun copyPickedUri(uri: Uri): String {
-        val directory = File(cacheDir, "lanlink-picked/${UUID.randomUUID()}")
+        val directory = File(cacheDir, "overhop-picked/${UUID.randomUUID()}")
         if (!directory.mkdirs() && !directory.exists()) {
             throw IOException("cannot create the cache directory for the picked file")
         }
@@ -1397,7 +1397,7 @@ class MainActivity : FlutterActivity() {
      * order**.
      *
      * It is [copyPickedUri] — the same 64 KiB streaming copy, the same progress
-     * callback, the same `cache/lanlink-picked/` destination — only the URIs come
+     * callback, the same `cache/overhop-picked/` destination — only the URIs come
      * from a share intent instead of the OS picker. That reuse is the point: the
      * gallery hands us several-hundred-megabyte videos, and a `byte[]` sized to
      * the file is exactly the `OutOfMemoryError` the streaming bridge was built
@@ -1445,7 +1445,7 @@ class MainActivity : FlutterActivity() {
             .start()
     }
 
-    // ── public storage: receive → user-visible Download/lanlink (0.2.19) ────
+    // ── public storage: receive → user-visible Download/Overhop (0.2.19) ────
 
     /**
      * The answer of one export attempt: either [path] or [error].
@@ -1461,7 +1461,7 @@ class MainActivity : FlutterActivity() {
      * thread, and answers `{path}` or `{error}`.
      *
      * **Why a copy at all.** The resident receiver streams an accepted upload
-     * into the app's private directory (`/data/user/0/<pkg>/files/lanlink/
+     * into the app's private directory (`/data/user/0/<pkg>/files/overhop/
      * received`). That file is real, complete and hash-verified, but no file
      * manager, gallery or USB mount can see it — the user copied the path and
      * could not open it anywhere. Downloads is the one place on Android that
@@ -1530,7 +1530,7 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Android 10+ path: insert into `MediaStore.Downloads` with
-     * `RELATIVE_PATH = Download/lanlink`, stream the bytes in while the entry is
+     * `RELATIVE_PATH = Download/Overhop`, stream the bytes in while the entry is
      * `IS_PENDING = 1`, then flip it to `IS_PENDING = 0`.
      *
      * `IS_PENDING` is what makes this atomic from the outside: until the flag
@@ -1734,7 +1734,7 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * The public `Download/lanlink` directory on the primary external volume.
+     * The public `Download/Overhop` directory on the primary external volume.
      *
      * One place for the path: [publishToLegacyDownloads] creates it,
      * [publicDownloadsPath] names a file inside it, and [viewInDownloads] opens

@@ -342,8 +342,8 @@ const String kManualPeerUnreachable =
 const String kManualPeerCertificateMismatch =
     '这个地址上的设备身份对不上。可能对方重装过，或这个 IP 分给了别的机器。';
 
-/// `notLanlink` — TCP + TLS worked, but the peer does not speak lanlink.
-const String kManualPeerNotLanlink = '这个地址上不是 Overhop。确认端口是 49494。';
+/// `notOverhop` — TCP + TLS worked, but the peer does not speak Overhop.
+const String kManualPeerNotOverhop = '这个地址上不是 Overhop。确认端口是 49494。';
 
 /// The peer **did** answer, but the address could not be written down.
 ///
@@ -421,7 +421,7 @@ String manualProbeFailureText(ManualProbeFailure reason) => switch (reason) {
       ManualProbeFailure.badInput => kManualPeerBadInput,
       ManualProbeFailure.unreachable => kManualPeerUnreachable,
       ManualProbeFailure.certificateMismatch => kManualPeerCertificateMismatch,
-      ManualProbeFailure.notLanlink => kManualPeerNotLanlink,
+      ManualProbeFailure.notOverhop => kManualPeerNotOverhop,
     };
 
 /// One stored address as the settings row shows it: `192.168.1.23:49494`.

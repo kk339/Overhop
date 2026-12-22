@@ -17,7 +17,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 /// The channel `MainActivity` registers a handler for.
-const MethodChannel _channel = MethodChannel('lanlink/multicast_lock');
+const MethodChannel _channel = MethodChannel('overhop/multicast_lock');
 
 /// Takes/releases the Android multicast lock.
 class AndroidMulticastLock {

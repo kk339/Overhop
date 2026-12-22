@@ -130,10 +130,10 @@ enum ManualProbeFailure {
   /// typed.
   certificateMismatch,
 
-  /// A TLS peer answered, but it is not a lanlink peer (or the port is a
+  /// A TLS peer answered, but it is not an Overhop peer (or the port is a
   /// different service on the same box): `/api/lanlink/v1/hello` did not reply
   /// with a `hello.reply` frame.
-  notLanlink,
+  notOverhop,
 
   /// The input was not `IP[:port]` at all — empty, not an IP literal, or a port
   /// outside `1…65535`. Nothing was dialled.

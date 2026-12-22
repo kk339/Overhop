@@ -41,11 +41,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/lan_peer_discovery.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/peer_discovery.dart';
-import 'package:lanlink_app/domain/selectors.dart';
-import 'package:lanlink_core/lanlink_core.dart' as core;
+import 'package:overhop_app/data/real/lan_peer_discovery.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/peer_discovery.dart';
+import 'package:overhop_app/domain/selectors.dart';
+import 'package:overhop_core/overhop_core.dart' as core;
 
 import 'support/fakes.dart';
 
@@ -427,7 +427,7 @@ void main() {
       final ManualProbeResult result = await seam.discovery.probeHost(_kHost);
 
       expect(result, isA<ManualProbeError>());
-      expect((result as ManualProbeError).reason, ManualProbeFailure.notLanlink,
+      expect((result as ManualProbeError).reason, ManualProbeFailure.notOverhop,
           reason: 'the connection and the handshake worked, so this is not '
               '"unreachable" — it is the wrong peer / the wrong port');
       expect(seam.registry.length, 0);
@@ -642,7 +642,7 @@ void main() {
       addTearDown(backend.dispose);
       final FakePeerDiscovery discovery = backend.discovery;
       discovery.setManualProbeOutcome(
-        const ManualProbeError(ManualProbeFailure.notLanlink),
+        const ManualProbeError(ManualProbeFailure.notOverhop),
       );
 
       final ManualProbeResult result = await discovery.probeHost(_kHost);

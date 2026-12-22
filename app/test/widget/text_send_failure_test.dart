@@ -25,11 +25,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/domain/draft_store.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/domain/draft_store.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
 
 // `FakeBackend` / `FakeSessionRepository` come from the barrel (it re-exports
 // `data/fake/**` — spec §6), which is why they are not imported one by one.

@@ -44,11 +44,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/lan_peer_discovery.dart';
-import 'package:lanlink_app/domain/clock.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/peer_discovery.dart';
-import 'package:lanlink_core/lanlink_core.dart' as core;
+import 'package:overhop_app/data/real/lan_peer_discovery.dart';
+import 'package:overhop_app/domain/clock.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/peer_discovery.dart';
+import 'package:overhop_core/overhop_core.dart' as core;
 
 /// The instant every judgement starts from.
 final DateTime _kEpoch = DateTime.utc(2026, 1, 1, 12);

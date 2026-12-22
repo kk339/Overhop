@@ -8,10 +8,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/ui/shell/shell_page.dart';
-import 'package:lanlink_app/ui/theme.dart';
+import 'package:overhop_app/app.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/ui/shell/shell_page.dart';
+import 'package:overhop_app/ui/theme.dart';
 
 import '../support/pump_app.dart';
 
@@ -46,7 +46,7 @@ void main() {
     final FakeBackend backend = FakeBackend();
     addTearDown(backend.dispose);
 
-    await tester.pumpWidget(LanlinkApp(deps: testDeps(backend)));
+    await tester.pumpWidget(OverhopApp(deps: testDeps(backend)));
     // NOT `pumpAndSettle`: the shell shows a loading spinner (an unbounded
     // animation) until the fake resolves, so settling would never return.
     await tester.pump();

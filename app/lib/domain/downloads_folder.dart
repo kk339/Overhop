@@ -1,7 +1,7 @@
 /// Where a **received** file actually lives on Android (0.2.24).
 ///
 /// **Why this is a file of its own.** 0.2.19 publishes every accepted file into
-/// the public `Download/lanlink` collection (`MediaStore.Downloads` on Android
+/// the public `Download/Overhop` collection (`MediaStore.Downloads` on Android
 /// 10+, `Environment.getExternalStoragePublicDirectory` below it — see
 /// `data/real/android_public_storage.dart` and `MainActivity.publishToDownloads`).
 /// The UI now offers 「在下载里查看」 for exactly those files, so "is this path
@@ -14,7 +14,7 @@
 ///
 /// **Why the test is on the path and not on a stored flag.** Files received by
 /// an **older** build are still recorded in the database with a private path
-/// (`/data/user/0/<pkg>/files/lanlink/received/x.mp4`) — they were never
+/// (`/data/user/0/<pkg>/files/overhop/received/x.mp4`) — they were never
 /// published. Offering 「在下载里查看」 for one of those would be a button that
 /// cannot land on the file, which is the exact failure shape this project keeps
 /// removing (docs/18 §8.2: a control that cannot be tapped must not look
@@ -23,7 +23,7 @@
 /// **0.2.29: the folder is configurable, the *shape* of the answer is not.** The
 /// user may now choose any folder under `Download` (`Download/素材`), so every
 /// function here takes the sub-directory as a parameter with
-/// [kLanlinkDownloadsSubdirectory] as the default. What did **not** change is the
+/// [kOverhopDownloadsSubdirectory] as the default. What did **not** change is the
 /// rule that makes the predicate useful: a file **strictly inside** that folder,
 /// never the folder itself. The "which sub-directory is current?" value lives in
 /// `AppSettings.receivedSubdirectory`; this file only knows how to read it.
@@ -40,10 +40,10 @@ import 'package:path/path.dart' as p;
 /// that same constant.
 const String kDownloadsDirectoryName = 'Download';
 
-/// The sub-directory of [kDownloadsDirectoryName] that lanlink owns **by
-/// default** (`lanlink`).
+/// The sub-directory of [kDownloadsDirectoryName] that Overhop owns **by
+/// default** (`Overhop`).
 ///
-/// Mirrors `MainActivity.defaultDownloadsSubdirectory` (`"lanlink"`). The two
+/// Mirrors `MainActivity.defaultDownloadsSubdirectory` (`"Overhop"`). The two
 /// spellings have to agree: if either side is retyped, files would still be
 /// published (to one folder) while the UI looked for them in another — the
 /// 「在下载里查看」 entry would simply stop appearing, with nothing failing.
@@ -54,9 +54,9 @@ const String kDownloadsDirectoryName = 'Download';
 /// takes it as a parameter and falls back to this constant — see
 /// [normalizeDownloadsSubdirectory] for the one place that decides what a
 /// missing/blank value means.
-const String kLanlinkDownloadsSubdirectory = 'lanlink';
+const String kOverhopDownloadsSubdirectory = 'Overhop';
 
-/// The folder written the way a **file manager** shows it: `Download/lanlink`,
+/// The folder written the way a **file manager** shows it: `Download/Overhop`,
 /// i.e. [downloadsFolderPath] with the default sub-directory.
 ///
 /// Used for the two things a *string* is good for here (0.2.26):
@@ -66,37 +66,37 @@ const String kLanlinkDownloadsSubdirectory = 'lanlink';
 ///    intent carries (that one is meaningless outside Android's own resolver);
 ///  * a log line.
 ///
-/// It is **not** used to decide anything: [isInLanlinkDownloadsFolder] still
+/// It is **not** used to decide anything: [isInOverhopDownloadsFolder] still
 /// judges whole file paths, and still says "no" for the folder itself. With a
 /// user-chosen folder, use [downloadsFolderPath] — this constant is only the
 /// default case.
-const String kLanlinkDownloadsPath =
-    '$kDownloadsDirectoryName/$kLanlinkDownloadsSubdirectory';
+const String kOverhopDownloadsPath =
+    '$kDownloadsDirectoryName/$kOverhopDownloadsSubdirectory';
 
-/// The same folder as the phone's settings row labels it: `下载 / lanlink`
+/// The same folder as the phone's settings row labels it: `下载 / Overhop`
 /// ([downloadsFolderLabel] with the default sub-directory).
 ///
 /// Two words instead of a path because the value sits in the settings row:
-/// `Download/lanlink` at that size reads as a leftover technical string, while
-/// 「下载 / lanlink」 is what the phone's own file manager calls the place. Spaces
+/// `Download/Overhop` at that size reads as a leftover technical string, while
+/// 「下载 / Overhop」 is what the phone's own file manager calls the place. Spaces
 /// around the slash on purpose — the same spacing the row already used in prose
 /// before 0.2.26.
-const String kLanlinkDownloadsLabel =
-    '下载 / $kLanlinkDownloadsSubdirectory';
+const String kOverhopDownloadsLabel =
+    '下载 / $kOverhopDownloadsSubdirectory';
 
 /// **The one place that decides what a missing or malformed sub-directory
-/// means**: the default (`lanlink`).
+/// means**: the default (`Overhop`).
 ///
 /// Called on both sides of every boundary that can carry a blank:
 ///
 ///  * **reading the settings document** — a `null`, an absent key, `""`, `"  "`,
 ///    `/`, `..` or a value that normalises to nothing all mean "the user never
-///    chose anything" ⇒ `lanlink`. That is what makes "空配置 = 默认" true even
+///    chose anything" ⇒ `Overhop`. That is what makes "空配置 = 默认" true even
 ///    for a hand-edited or truncated file (the same defensive posture as
 ///    `acceptByDefault` in `SystemPlatformPorts.loadSettings`);
 ///  * **before handing it to the platform** — the native side sanitises again
 ///    (it must not depend on Dart having done it), so both must agree on the
-///    default, which is [kLanlinkDownloadsSubdirectory].
+///    default, which is [kOverhopDownloadsSubdirectory].
 ///
 /// Multi-segment names are kept (`素材/2026` is a legal folder), separators are
 /// normalised to `/`, and any empty, `.` or `..` segment is dropped — a path
@@ -104,7 +104,7 @@ const String kLanlinkDownloadsLabel =
 /// never be able to name a different tree.
 String normalizeDownloadsSubdirectory(String? raw) {
   if (raw == null) {
-    return kLanlinkDownloadsSubdirectory;
+    return kOverhopDownloadsSubdirectory;
   }
   final List<String> segments = <String>[
     for (final String segment in raw.replaceAll(r'\', '/').split('/'))
@@ -114,7 +114,7 @@ String normalizeDownloadsSubdirectory(String? raw) {
         segment.trim(),
   ];
   if (segments.isEmpty) {
-    return kLanlinkDownloadsSubdirectory;
+    return kOverhopDownloadsSubdirectory;
   }
   return segments.join('/');
 }
@@ -122,7 +122,7 @@ String normalizeDownloadsSubdirectory(String? raw) {
 /// Whether [raw] already names the default folder (used by the settings row to
 /// decide whether 「恢复默认」 is worth offering).
 bool isDefaultDownloadsSubdirectory(String? raw) =>
-    normalizeDownloadsSubdirectory(raw) == kLanlinkDownloadsSubdirectory;
+    normalizeDownloadsSubdirectory(raw) == kOverhopDownloadsSubdirectory;
 
 /// The folder as a path relative to the storage root: `Download/素材`.
 String downloadsFolderPath([String? subdirectory]) =>
@@ -134,10 +134,10 @@ String downloadsFolderLabel([String? subdirectory]) =>
 
 /// Whether [path] is a file **strictly inside** `Download/<subdirectory>`.
 ///
-/// [subdirectory] defaults to the shipped folder ([kLanlinkDownloadsSubdirectory]);
+/// [subdirectory] defaults to the shipped folder ([kOverhopDownloadsSubdirectory]);
 /// callers pass the value the user configured (0.2.29).
 ///
-/// Strictly: `…/Download/lanlink/x.mp4` is in, `…/Download/lanlink` itself and
+/// Strictly: `…/Download/Overhop/x.mp4` is in, `…/Download/Overhop` itself and
 /// `…/Download/x.mp4` are out, and so is every private path
 /// (`/data/user/0/…/received/x.mp4`) — see the library doc for why that
 /// direction matters just as much as the other.
@@ -150,11 +150,11 @@ String downloadsFolderLabel([String? subdirectory]) =>
 /// failure this predicate exists to prevent.
 ///
 /// **POSIX segments on purpose.** The check runs on paths produced by Android
-/// (`/storage/emulated/0/Download/lanlink/…`), but the *tests* run on a Windows
+/// (`/storage/emulated/0/Download/Overhop/…`), but the *tests* run on a Windows
 /// host: `p.posix` keeps the answer identical in both places instead of
 /// switching separator rules with the machine. Backslashes are folded to forward
 /// slashes first, so a Windows-form path in a test still parses the same way.
-bool isInLanlinkDownloadsFolder(String path, {String? subdirectory}) {
+bool isInOverhopDownloadsFolder(String path, {String? subdirectory}) {
   if (path.isEmpty) {
     return false;
   }

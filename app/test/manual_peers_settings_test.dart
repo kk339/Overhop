@@ -22,8 +22,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/system_platform_ports.dart';
-import 'package:lanlink_app/domain/models.dart';
+import 'package:overhop_app/data/real/system_platform_ports.dart';
+import 'package:overhop_app/domain/models.dart';
 import 'package:path/path.dart' as p;
 
 void main() {

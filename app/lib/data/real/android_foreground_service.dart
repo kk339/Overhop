@@ -24,7 +24,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 /// The channel `MainActivity` registers a handler for.
-const MethodChannel _channel = MethodChannel('lanlink/foreground_service');
+const MethodChannel _channel = MethodChannel('overhop/foreground_service');
 
 /// How long to wait before re-reading the service's own `status`.
 ///

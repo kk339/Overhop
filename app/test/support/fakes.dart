@@ -14,14 +14,14 @@
 /// `lanlink_store`.
 library;
 
-export 'package:lanlink_app/data/fake/fake_backend.dart';
-export 'package:lanlink_app/data/fake/fake_peer_discovery.dart';
-export 'package:lanlink_app/data/fake/fake_platform_ports.dart';
-export 'package:lanlink_app/data/fake/fake_public_storage.dart';
-export 'package:lanlink_app/data/fake/fake_session_repository.dart';
-export 'package:lanlink_app/data/fake/fake_transfer_service.dart';
+export 'package:overhop_app/data/fake/fake_backend.dart';
+export 'package:overhop_app/data/fake/fake_peer_discovery.dart';
+export 'package:overhop_app/data/fake/fake_platform_ports.dart';
+export 'package:overhop_app/data/fake/fake_public_storage.dart';
+export 'package:overhop_app/data/fake/fake_session_repository.dart';
+export 'package:overhop_app/data/fake/fake_transfer_service.dart';
 
 // The deterministic test doubles live in `domain/` (spec §3.2). Re-export them
 // so a test gets its clock and id source from the same import as the fakes.
-export 'package:lanlink_app/domain/clock.dart' show FixedClock;
-export 'package:lanlink_app/domain/id_factory.dart' show FixedIdFactory;
+export 'package:overhop_app/domain/clock.dart' show FixedClock;
+export 'package:overhop_app/domain/id_factory.dart' show FixedIdFactory;

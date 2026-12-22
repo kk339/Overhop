@@ -24,11 +24,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/picked_cache.dart';
-import 'package:lanlink_app/domain/share_inbox.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/picked_cache.dart';
+import 'package:overhop_app/domain/share_inbox.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
 
 import '../support/pump_app.dart';
 

@@ -15,10 +15,10 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/drag_out.dart';
-import 'package:lanlink_app/domain/models.dart';
+import 'package:overhop_app/domain/drag_out.dart';
+import 'package:overhop_app/domain/models.dart';
 // `RightTab.label` — the tab names the user reads (`RightTabUi`).
-import 'package:lanlink_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';

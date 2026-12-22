@@ -20,14 +20,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/data/real/lan_transfer_service.dart';
-import 'package:lanlink_app/data/real/system_platform_ports.dart';
-import 'package:lanlink_app/domain/clock.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/platform_ports.dart'
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/data/real/lan_transfer_service.dart';
+import 'package:overhop_app/data/real/system_platform_ports.dart';
+import 'package:overhop_app/domain/clock.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/platform_ports.dart'
     show SettingsWriteException;
-import 'package:lanlink_core/lanlink_core.dart' show DeviceCertificate;
+import 'package:overhop_core/overhop_core.dart' show DeviceCertificate;
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -304,7 +304,7 @@ void main() {
         'acceptByDefault': true,
       });
 
-      expect((await ports().loadSettings()).receivedSubdirectory, 'lanlink');
+      expect((await ports().loadSettings()).receivedSubdirectory, 'Overhop');
     });
 
     test('blank / malformed values all normalise to the default', () async {
@@ -321,7 +321,7 @@ void main() {
         });
         expect(
           (await ports().loadSettings()).receivedSubdirectory,
-          'lanlink',
+          'Overhop',
           reason: 'stored value $raw must mean "never chosen"',
         );
       }
@@ -350,13 +350,13 @@ void main() {
       await ports().saveSettings(
         (await ports().loadSettings()).copyWith(receivedSubdirectory: '  '),
       );
-      expect((await readDocument())['receivedSubdirectory'], 'lanlink');
+      expect((await readDocument())['receivedSubdirectory'], 'Overhop');
     });
 
     test('the live value (the one the publisher reads) follows a successful '
         'save and is untouched by a failed one', () async {
       final SystemPlatformPorts port = ports();
-      expect(port.receivedSubdirectory, 'lanlink',
+      expect(port.receivedSubdirectory, 'Overhop',
           reason: 'a port that has not loaded yet must not report a blank folder');
 
       await port.saveSettings(
@@ -386,7 +386,7 @@ void main() {
         ),
         throwsA(isA<SettingsWriteException>()),
       );
-      expect(blocked.receivedSubdirectory, 'lanlink',
+      expect(blocked.receivedSubdirectory, 'Overhop',
           reason: 'a save that failed must not move the live folder');
     });
   });

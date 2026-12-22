@@ -4,7 +4,7 @@
 #include <flutter/binary_messenger.h>
 #include <windows.h>
 
-// Registers the "lanlink/drag_out" method channel: one method, `startDrag`.
+// Registers the "overhop/drag_out" method channel: one method, `startDrag`.
 //
 // The Dart side hands over the **local paths** of the files the user grabbed and
 // the runner runs a real OLE drag-and-drop session (`DoDragDrop`) on them, so a

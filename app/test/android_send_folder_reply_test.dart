@@ -14,8 +14,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/real/android_folder_picker.dart';
-import 'package:lanlink_app/domain/folder_send.dart';
+import 'package:overhop_app/data/real/android_folder_picker.dart';
+import 'package:overhop_app/domain/folder_send.dart';
 
 Map<Object?, Object?> _reply(Map<String, Object?> values) =>
     Map<Object?, Object?>.from(values);

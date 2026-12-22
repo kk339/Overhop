@@ -26,11 +26,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/lan_peer_discovery.dart';
-import 'package:lanlink_app/domain/manual_targets.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/peer_discovery.dart';
-import 'package:lanlink_core/lanlink_core.dart' as core;
+import 'package:overhop_app/data/real/lan_peer_discovery.dart';
+import 'package:overhop_app/domain/manual_targets.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/peer_discovery.dart';
+import 'package:overhop_core/overhop_core.dart' as core;
 
 import 'support/fakes.dart';
 

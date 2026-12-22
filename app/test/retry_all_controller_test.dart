@@ -14,12 +14,12 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/transfer_service.dart';
-import 'package:lanlink_app/domain/unsent_dismissal_store.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/transfer_service.dart';
+import 'package:overhop_app/domain/unsent_dismissal_store.dart';
 
 const String _fingerprint = 'RR24';
 const String _conversationId = 'c-retry-all';

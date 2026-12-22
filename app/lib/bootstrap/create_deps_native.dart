@@ -15,8 +15,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart' as store;
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart' as store;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -39,14 +39,19 @@ import '../domain/received_file_publisher.dart';
 import '../domain/unsent_dismissal_store.dart';
 import 'app_deps.dart';
 
-/// Builds the desktop [AppDeps].
+/// Builds the desktop/mobile native [AppDeps].
 ///
 /// Everything mutable at start-up (alias / save directory / accept default) is
 /// seeded from the persisted settings; the certificate directory is deliberately
 /// **alias-independent** so renaming does not change the fingerprint (§8.2).
 Future<AppDeps> createAppDeps() async {
-  final lanlinkDirectory = await _lanlinkDirectory();
-  await Directory(lanlinkDirectory).create(recursive: true);
+  final ({String current, String legacy}) dirs = await _overhopDirectories();
+  migrateLegacyDataDirectory(
+    overhopDir: dirs.current,
+    legacyDir: dirs.legacy,
+  );
+  final String overhopDirectory = dirs.current;
+  await Directory(overhopDirectory).create(recursive: true);
 
   // On-device diagnostics. The offline/freeze bug reproduces only for the user,
   // so the evidence has to land in a file they can send back: every discovery
@@ -60,11 +65,11 @@ Future<AppDeps> createAppDeps() async {
   // cannot be written is skipped, never fatal; the start-up line below names the
   // ones that worked.
   final List<String> logPaths = <String>[
-    p.join(lanlinkDirectory, 'lanlink.log'),
+    p.join(overhopDirectory, 'overhop.log'),
   ];
   final Directory? externalLogDirectory = await _externalLogDirectory();
   if (externalLogDirectory != null) {
-    logPaths.add(p.join(externalLogDirectory.path, 'lanlink.log'));
+    logPaths.add(p.join(externalLogDirectory.path, 'overhop.log'));
   }
   final AppLog log = await AppLog.openMany(logPaths);
 
@@ -85,20 +90,20 @@ Future<AppDeps> createAppDeps() async {
     tcpPort: kDefaultPort,
     udpPort: kDefaultPort,
     multicastGroup: kMulticastGroup,
-    certDirectory: p.join(lanlinkDirectory, 'certs'),
-    databasePath: p.join(lanlinkDirectory, 'lanlink.db'),
+    certDirectory: p.join(overhopDirectory, 'certs'),
+    databasePath: p.join(overhopDirectory, 'overhop.db'),
     // The receiver's **landing** directory, not the user's destination.
     //
-    // On Android this is `/data/user/0/<pkg>/files/lanlink/received`, which the
+    // On Android this is `/data/user/0/<pkg>/files/overhop/received`, which the
     // file manager cannot open — which is why 0.2.19 added the publish step
-    // below: verified bytes are copied to `Download/lanlink` and the private
+    // below: verified bytes are copied to `Download/Overhop` and the private
     // copy is dropped. So on a phone the setting that matters is the platform's
     // Downloads collection, and `saveDirectory` is only a staging area (the
     // settings page therefore no longer offers it for editing — 0.2.23).
     // On desktop this IS the destination, and it stays editable, now taking
     // effect immediately (`LanTransferService.setSaveDirectory`).
-    defaultSaveDirectory: p.join(lanlinkDirectory, 'received'),
-    settingsPath: p.join(lanlinkDirectory, 'settings.json'),
+    defaultSaveDirectory: p.join(overhopDirectory, 'received'),
+    settingsPath: p.join(overhopDirectory, 'settings.json'),
   );
 
   const Clock clock = SystemClock();
@@ -117,14 +122,14 @@ Future<AppDeps> createAppDeps() async {
   // the fingerprint — peers keep recognising this device.
   final certificate = await DeviceCertificate.loadOrCreate(
     directory: Directory(config.certDirectory),
-    commonName: 'lanlink',
+    commonName: 'overhop',
   );
 
   // Opening creates the database on first run; a missing history DB is normal
   // (§8.5). The store and the repository share one id generator so ids stay
   // unique — the repository serves `openActive` / `archiveConversation` through
   // the store's own `ConversationsDao` (the frozen facade has neither).
-  final database = store.LanlinkDatabase.openFile(config.databasePath);
+  final database = store.OverhopDatabase.openFile(config.databasePath);
   final storeIds = store.RandomIdGenerator();
   final sessionStore = store.SessionStore(db: database, ids: storeIds);
   final repo = SqliteSessionRepository(
@@ -170,7 +175,7 @@ Future<AppDeps> createAppDeps() async {
     deviceType: localDeviceType,
     tcpPort: config.tcpPort,
     saveDirectory: settings.saveDirectory,
-    partialDirectory: p.join(lanlinkDirectory, 'partials'),
+    partialDirectory: p.join(overhopDirectory, 'partials'),
     acceptUploads: settings.acceptByDefault,
     publisher: publisher,
     onLog: onDiagnostic,
@@ -237,7 +242,7 @@ Future<AppDeps> createAppDeps() async {
     for (final candidate in logPaths)
       if (!log.openedPaths.contains(candidate)) candidate,
   ];
-  log.log('lanlink start: alias="${settings.alias}" '
+  log.log('overhop start: alias="${settings.alias}" '
       // Which folder received files will land in (0.2.29). Without it, "my file
       // went to the wrong place" cannot be answered from the log the user sends.
       'receivedFolder=${settings.receivedSubdirectory} '
@@ -305,7 +310,7 @@ Future<AppDeps> createAppDeps() async {
   // pure Dart and receives the two functions below. Same directory as
   // `settings.json`, so everything this app remembers lives in one folder.
   final String dismissalsPath =
-      p.join(lanlinkDirectory, 'unsent_dismissals.json');
+      p.join(overhopDirectory, 'unsent_dismissals.json');
   UnsentDismissalStore.shared.configure(
     read: () => _readTextFile(dismissalsPath),
     write: (String data) => _writeTextFile(dismissalsPath, data),
@@ -353,7 +358,7 @@ Future<AppDeps> createAppDeps() async {
   // ships.
   discovery.seedManualTargets(settings.manualPeers);
   if (settings.manualPeers.isNotEmpty) {
-    onDiagnostic('lanlink: re-armed ${settings.manualPeers.length} manual '
+    onDiagnostic('overhop: re-armed ${settings.manualPeers.length} manual '
         'address(es) from settings');
     unawaited(_replayManualTargets(discovery, onDiagnostic));
     unawaited(discovery.ensureKeepAlive());
@@ -467,28 +472,65 @@ Future<void> _replayManualTargets(
   }
 }
 
-/// The base application-data directory for this user.
+/// Safe, idempotent one-time migration from pre-0.3.0 `lanlink` data directory
+/// and database filenames (`lanlink.db` / `-wal` / `-shm`) to Overhop.
 ///
-/// **Android / iOS**: `path_provider`'s **app-support** directory — an
-/// app-private, writable location. `Platform.environment` carries neither
-/// `LOCALAPPDATA` nor `XDG_DATA_HOME` on a phone, and the filesystem root is
-/// read-only, so the desktop formula below would yield an unwritable
-/// `/lanlink` (`FileSystemException … errno = 30`).
-///
-/// **Windows / macOS / Linux**: **deliberately unchanged** — the same
-/// `%LOCALAPPDATA%\lanlink` (or `$XDG_DATA_HOME/lanlink`) an existing install
-/// already uses, so upgrading never moves the database, certificates or
-/// settings out from under the user.
-Future<String> _lanlinkDirectory() async {
-  if (Platform.isAndroid || Platform.isIOS) {
-    final support = await getApplicationSupportDirectory();
-    return p.join(support.path, 'lanlink');
+/// Every filesystem call is guarded so a locked file or permission quirk can
+/// never crash startup.
+void migrateLegacyDataDirectory({
+  required String overhopDir,
+  required String legacyDir,
+}) {
+  try {
+    final Directory targetDir = Directory(overhopDir);
+    final Directory oldDir = Directory(legacyDir);
+    if (!targetDir.existsSync() && oldDir.existsSync()) {
+      oldDir.renameSync(overhopDir);
+    }
+  } on Object {
+    // Best-effort: never abort startup if directory rename fails.
   }
-  final environment = Platform.environment;
-  final base = environment['LOCALAPPDATA'] ??
-      environment['XDG_DATA_HOME'] ??
-      Directory.current.path;
-  return p.join(base, 'lanlink');
+
+  try {
+    final File newDb = File(p.join(overhopDir, 'overhop.db'));
+    final File oldDb = File(p.join(overhopDir, 'lanlink.db'));
+    if (!newDb.existsSync() && oldDb.existsSync()) {
+      for (final String suffix in const <String>['', '-wal', '-shm']) {
+        final File src = File(p.join(overhopDir, 'lanlink.db$suffix'));
+        final File dst = File(p.join(overhopDir, 'overhop.db$suffix'));
+        if (src.existsSync() && !dst.existsSync()) {
+          try {
+            src.renameSync(dst.path);
+          } on Object {
+            // Best-effort: continue with remaining files.
+          }
+        }
+      }
+    }
+  } on Object {
+    // Best-effort: never abort startup if DB file migration fails.
+  }
+}
+
+/// The base application-data directory for this user, paired with its legacy
+/// pre-0.3.0 sibling path for one-time migration.
+///
+/// **Windows**: `%LOCALAPPDATA%\Overhop` (legacy: `%LOCALAPPDATA%\lanlink`).
+/// **Android / iOS / other OS**: `<appSupport>/overhop` (legacy: `<appSupport>/lanlink`).
+Future<({String current, String legacy})> _overhopDirectories() async {
+  if (Platform.isWindows) {
+    final String base =
+        Platform.environment['LOCALAPPDATA'] ?? Directory.current.path;
+    return (
+      current: p.join(base, 'Overhop'),
+      legacy: p.join(base, 'lanlink'),
+    );
+  }
+  final Directory support = await getApplicationSupportDirectory();
+  return (
+    current: p.join(support.path, 'overhop'),
+    legacy: p.join(support.path, 'lanlink'),
+  );
 }
 
 /// The app's **external** files directory on Android — the one the file manager
@@ -523,5 +565,5 @@ String _defaultAlias() {
   } on Object {
     // Fall through to the constant default.
   }
-  return 'lanlink';
+  return 'Overhop';
 }

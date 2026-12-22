@@ -1,4 +1,4 @@
-/// Native Android QR scanner adapter over MethodChannel `lanlink/qr_scanner`.
+/// Native Android QR scanner adapter over MethodChannel `overhop/qr_scanner`.
 ///
 /// **Layering:** `data/real/**` — only wired by `bootstrap/create_deps_native.dart`.
 library;
@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import '../../domain/qr_scanner.dart';
 
 /// MethodChannel name shared with the Android host implementation.
-const String kQrScannerChannelName = 'lanlink/qr_scanner';
+const String kQrScannerChannelName = 'overhop/qr_scanner';
 
 /// Method name invoked on [kQrScannerChannelName].
 const String kScanQrCodeMethod = 'scanQrCode';

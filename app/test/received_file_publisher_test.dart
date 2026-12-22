@@ -18,9 +18,9 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/public_storage.dart';
-import 'package:lanlink_app/domain/received_file_publisher.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/public_storage.dart';
+import 'package:overhop_app/domain/received_file_publisher.dart';
 
 import 'support/fakes.dart';
 
@@ -337,7 +337,7 @@ void main() {
       await quietPublisher().publishTransfer(folderTransfer());
 
       expect(storage.calls, hasLength(1));
-      expect(storage.calls.single.subdirectory, 'lanlink/素材/data');
+      expect(storage.calls.single.subdirectory, 'Overhop/素材/data');
     });
 
     test('(c) a nested relative path contributes every directory level',
@@ -346,7 +346,7 @@ void main() {
       await quietPublisher().publishTransfer(
         folderTransfer(relativePath: 'data/deep/x.bin'),
       );
-      expect(storage.calls.single.subdirectory, 'lanlink/素材/data/deep');
+      expect(storage.calls.single.subdirectory, 'Overhop/素材/data/deep');
     });
 
     test('(d) a plain arrival publishes into the configured folder only',
@@ -354,7 +354,7 @@ void main() {
       // Byte-for-byte the pre-0.2.38 behaviour: no folder, no extra segment.
       storage.setPublishedPath(null);
       await quietPublisher().publishTransfer(_transfer());
-      expect(storage.calls.single.subdirectory, 'lanlink');
+      expect(storage.calls.single.subdirectory, 'Overhop');
     });
 
     test('(d) a folder arrival whose file sits at the folder root adds no segment',
@@ -363,7 +363,7 @@ void main() {
       await quietPublisher().publishTransfer(
         folderTransfer(relativePath: null),
       );
-      expect(storage.calls.single.subdirectory, 'lanlink/素材');
+      expect(storage.calls.single.subdirectory, 'Overhop/素材');
     });
 
     test('★ (g) a SUCCESSFUL publish keeps relativePath and the folder descriptor',

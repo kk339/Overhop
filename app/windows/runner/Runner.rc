@@ -89,35 +89,15 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            // CompanyName: the template's sample company string was the last
-            // piece of template identity in the shipped binary (0.2.61 — the
-            // Android side moved to `io.github.kk339.lanlink` in the same
-            // release). It is not a display string for the *product*, it is who
-            // published it, so it names the project rather than inventing a
-            // company.
+            // CompanyName / ProductName / InternalName / OriginalFilename all
+            // match the Overhop product identity and BINARY_NAME ("Overhop")
+            // in windows/CMakeLists.txt.
             VALUE "CompanyName", "Overhop" "\0"
-            // 0.2.9: the display strings are the product name (`lanlink`, as in
-            // kAppName), not the template's `lanlink_app`. ProductName and
-            // FileDescription are what Explorer's Properties dialog and the
-            // taskbar tooltip show; InternalName is the module name.
-            //
-            // OriginalFilename deliberately stays `lanlink_app.exe`: it must
-            // name the file that actually ships, and that name comes from
-            // BINARY_NAME in windows/CMakeLists.txt. Renaming it here without
-            // renaming that would make the metadata lie.
-            //
-            // NOTE: this file is also the **deliberate** touch that invalidates the
-            // incremental build's resource step. `windows/runner/CMakeLists.txt`
-            // lists only `Runner.rc` under `add_executable`: the new
-            // `resources\app_icon.ico` is a *referenced* file, not a tracked
-            // dependency, so a rebuild after swapping the icon would happily
-            // reuse the old compiled resource and ship the old icon. Editing
-            // this file moves its mtime, which re-runs the RC compiler.
             VALUE "FileDescription", "Overhop" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Overhop" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Overhop. All rights reserved." "\0"
-            VALUE "OriginalFilename", "lanlink_app.exe" "\0"
+            VALUE "OriginalFilename", "Overhop.exe" "\0"
             VALUE "ProductName", "Overhop" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

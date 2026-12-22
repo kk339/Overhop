@@ -21,11 +21,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/android_share_inbox.dart';
-import 'package:lanlink_app/domain/share_inbox.dart';
+import 'package:overhop_app/data/real/android_share_inbox.dart';
+import 'package:overhop_app/domain/share_inbox.dart';
 
-const String _shareChannel = 'lanlink/share_inbox';
-const String _pickerChannel = 'lanlink/file_picker';
+const String _shareChannel = 'overhop/share_inbox';
+const String _pickerChannel = 'overhop/file_picker';
 
 /// The payload shape the Android side sends (fixed contract).
 Map<String, Object?> _payload(List<String> uris, {String mime = 'video/mp4'}) =>

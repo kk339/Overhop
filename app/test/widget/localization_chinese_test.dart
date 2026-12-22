@@ -12,7 +12,7 @@
 /// in **both** `MaterialApp`s and deletes the hand translation.
 ///
 /// What each case here is able to catch:
-/// * **A** — the production root (`LanlinkApp`, `lib/app.dart`) advertises exactly
+/// * **A** — the production root (`OverhopApp`, `lib/app.dart`) advertises exactly
 ///   one locale, `zh_CN`, and `MaterialLocalizations.of` answers in Chinese from
 ///   inside the real shell. Delete the delegates and every label below flips back
 ///   to English.
@@ -41,15 +41,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app.dart';
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/draft_store.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/main.dart';
-import 'package:lanlink_app/ui/shell/shell_page.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/app.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/draft_store.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/main.dart';
+import 'package:overhop_app/ui/shell/shell_page.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';
@@ -92,12 +92,12 @@ void _expectChineseFrameworkLabels(MaterialLocalizations loc, String where) {
 
 void main() {
   testWidgets(
-      'A: the PRODUCTION root (LanlinkApp) pins zh_CN, so every framework '
+      'A: the PRODUCTION root (OverhopApp) pins zh_CN, so every framework '
       'string inside the shell is Chinese', (WidgetTester tester) async {
     final FakeBackend backend = FakeBackend();
     addTearDown(backend.dispose);
 
-    await tester.pumpWidget(LanlinkApp(deps: testDeps(backend)));
+    await tester.pumpWidget(OverhopApp(deps: testDeps(backend)));
     // NOT `pumpAndSettle`: the shell shows a loading spinner (an unbounded
     // animation) until the fake resolves (same reason as `theme_mode_test`).
     await tester.pump();

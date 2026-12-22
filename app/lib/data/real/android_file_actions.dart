@@ -26,7 +26,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/platform_ports.dart' show ViewInDownloadsOutcome;
 
-const MethodChannel _channel = MethodChannel('lanlink/file_actions');
+const MethodChannel _channel = MethodChannel('overhop/file_actions');
 
 /// The Android host bridge for "do things with a local file".
 class AndroidFileActions {

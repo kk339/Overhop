@@ -7,7 +7,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/ui/format.dart';
+import 'package:overhop_app/ui/format.dart';
 
 void main() {
   group('remainingTimeText', () {

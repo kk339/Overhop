@@ -23,14 +23,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/ui/panes/settings_body.dart';
+import 'package:overhop_app/ui/panes/settings_body.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/downloads_folder.dart'
-    show kLanlinkDownloadsLabel, kLanlinkDownloadsPath;
-import 'package:lanlink_app/domain/platform_ports.dart'
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/downloads_folder.dart'
+    show kOverhopDownloadsLabel, kOverhopDownloadsPath;
+import 'package:overhop_app/domain/platform_ports.dart'
     show ViewInDownloadsOutcome;
-import 'package:lanlink_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
 
 import '../support/pump_app.dart';
 
@@ -108,7 +108,7 @@ void main() {
     await _pumpPhoneSettings(tester);
 
     expect(find.text('文件保存位置'), findsOneWidget);
-    expect(find.text(kLanlinkDownloadsLabel), findsOneWidget,
+    expect(find.text(kOverhopDownloadsLabel), findsOneWidget,
         reason: 'the value is the folder, said the way a person says it');
     expect(find.text(_hint), findsOneWidget);
 
@@ -162,9 +162,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(_noAppMessage), findsOneWidget);
-    expect(_clipboardWrites, <String>[kLanlinkDownloadsPath],
+    expect(_clipboardWrites, <String>[kOverhopDownloadsPath],
         reason: 'the readable path, never a content:// URI the user cannot use');
-    expect(_clipboardWrites.single, 'Download/lanlink',
+    expect(_clipboardWrites.single, 'Download/Overhop',
         reason: 'exactly what a file manager search box wants');
     expect(_events, <String>['port:openFolder', 'clipboard'],
         reason: 'a toast claiming 已复制 before the write would be a lie');
@@ -183,7 +183,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(_noAppMessage), findsOneWidget);
-    expect(_clipboardWrites, <String>[kLanlinkDownloadsPath]);
+    expect(_clipboardWrites, <String>[kOverhopDownloadsPath]);
   });
 
   testWidgets('a broken bridge is reported as a failure — and still leaves the '
@@ -199,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(_failedMessage), findsOneWidget);
-    expect(_clipboardWrites, <String>[kLanlinkDownloadsPath]);
+    expect(_clipboardWrites, <String>[kOverhopDownloadsPath]);
   });
 
   testWidgets(
@@ -254,7 +254,7 @@ void main() {
     expect(find.text('保存位置'), findsOneWidget);
     expect(find.text('更改位置'), findsOneWidget,
         reason: 'the desktop can change it, and the change takes effect');
-    expect(find.text(kLanlinkDownloadsLabel), findsNothing,
+    expect(find.text(kOverhopDownloadsLabel), findsNothing,
         reason: 'the fixed Downloads destination is a phone fact');
     expect(find.text(_hint), findsNothing,
         reason: 'the phone hint must not leak into the desktop page');
@@ -281,7 +281,7 @@ void main() {
     expect(tester.getSize(find.text('文件保存位置')).width, greaterThan(0),
         reason: 'the title still occupies width instead of being squeezed away');
     // The value and the hint are both whole, at the row's full width.
-    expect(find.text(kLanlinkDownloadsLabel), findsOneWidget);
+    expect(find.text(kOverhopDownloadsLabel), findsOneWidget);
     expect(find.text(_hint), findsOneWidget);
     // The row still works at this size.
     await tester.tap(find.text('文件保存位置'));

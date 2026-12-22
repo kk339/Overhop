@@ -613,7 +613,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     }
     unawaited(
       context.deps.discovery.rejoin().catchError((Object error) {
-        debugPrint('lanlink: resume rebuild of discovery failed: $error');
+        debugPrint('overhop: resume rebuild of discovery failed: $error');
       }),
     );
   }

@@ -13,9 +13,9 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/ui/shell/list_pane.dart';
-import 'package:lanlink_app/ui/widgets/local_info_sheet.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/ui/shell/list_pane.dart';
+import 'package:overhop_app/ui/widgets/local_info_sheet.dart';
 
 import '../support/pump_app.dart';
 

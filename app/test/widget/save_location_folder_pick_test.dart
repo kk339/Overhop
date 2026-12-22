@@ -24,11 +24,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/downloads_folder.dart'
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/downloads_folder.dart'
     show downloadsFolderLabel, downloadsFolderPath;
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/platform_ports.dart'
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/platform_ports.dart'
     show DownloadsFolderChoice, PickDownloadsFolderOutcome, ViewInDownloadsOutcome;
 import '../support/pump_app.dart';
 
@@ -37,7 +37,7 @@ import '../support/pump_app.dart';
 const String _hint = '点一下选择文件夹';
 
 /// The default folder, as the row shows it.
-const String _defaultLabel = '下载 / lanlink';
+const String _defaultLabel = '下载 / Overhop';
 
 /// Mounts the phone settings page.
 ///
@@ -53,8 +53,8 @@ Future<FakeBackend> _pumpPhoneSettings(
   final FakeBackend backend = FakeBackend(
     settings: AppSettings(
       alias: '我的手机',
-      saveDirectory: '/data/user/0/io.github.kk339.lanlink/files/lanlink/received',
-      receivedSubdirectory: receivedSubdirectory ?? 'lanlink',
+      saveDirectory: '/data/user/0/io.github.kk339.overhop/files/overhop/received',
+      receivedSubdirectory: receivedSubdirectory ?? 'Overhop',
     ),
   );
   addTearDown(backend.dispose);
@@ -151,9 +151,9 @@ void main() {
     expect(find.text(_defaultLabel), findsOneWidget);
     expect(
       (await backend.platform.loadSettings()).receivedSubdirectory,
-      'lanlink',
+      'Overhop',
     );
-    expect(backend.platform.receivedSubdirectory, 'lanlink',
+    expect(backend.platform.receivedSubdirectory, 'Overhop',
         reason: 'a refused pick must not move where the next file lands');
   });
 
@@ -169,7 +169,7 @@ void main() {
     expect(find.byType(SnackBar), findsNothing,
         reason: '「你改主意了」 is not something to announce');
     expect((await backend.platform.loadSettings()).receivedSubdirectory,
-        'lanlink');
+        'Overhop');
   });
 
   testWidgets('★ a chooser that cannot run says so and changes nothing',
@@ -184,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('这个系统不能选择保存文件夹'), findsOneWidget);
-    expect(backend.platform.receivedSubdirectory, 'lanlink');
+    expect(backend.platform.receivedSubdirectory, 'Overhop');
   });
 
   testWidgets('★ 「恢复默认」 brings back 下载 / lanlink', (WidgetTester tester) async {
@@ -197,8 +197,8 @@ void main() {
 
     expect(find.text(_defaultLabel), findsOneWidget);
     expect((await backend.platform.loadSettings()).receivedSubdirectory,
-        'lanlink');
-    expect(backend.platform.receivedSubdirectory, 'lanlink');
+        'Overhop');
+    expect(backend.platform.receivedSubdirectory, 'Overhop');
   });
 
   testWidgets(

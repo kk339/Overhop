@@ -15,10 +15,10 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/draft_store.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/draft_store.dart';
 
 void main() {
   group('ComposerDraftStore', () {

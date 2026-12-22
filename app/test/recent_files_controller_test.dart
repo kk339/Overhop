@@ -6,9 +6,9 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/controllers/recent_files_controller.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/selectors.dart';
+import 'package:overhop_app/controllers/recent_files_controller.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/selectors.dart';
 
 import 'support/fakes.dart';
 

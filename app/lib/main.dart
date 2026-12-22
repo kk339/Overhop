@@ -1,8 +1,8 @@
-/// The lanlink M4 entry point (spec §3.4 / §8.6).
+/// The Overhop entry point (spec §3.4 / §8.6).
 ///
 /// It builds the platform [AppDeps] through the conditional seam
 /// ([createAppDeps] — native vs. Web, chosen at compile time) and runs
-/// [LanlinkApp].
+/// [OverhopApp].
 ///
 /// Any failure while building deps is caught so the app shows an error surface
 /// instead of a blank window — the code never fails silently (spec §8.5).
@@ -32,7 +32,7 @@ Future<void> main() async {
     } on Object {
       // Fall back to default appearance if settings cannot be pre-read.
     }
-    runApp(LanlinkApp(deps: deps));
+    runApp(OverhopApp(deps: deps));
   } catch (error, stackTrace) {
     runApp(StartupErrorApp(error: error, stackTrace: stackTrace));
   }
@@ -70,7 +70,7 @@ class StartupErrorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      // 0.2.35: the same localization wiring as [LanlinkApp]. This surface is a
+      // 0.2.35: the same localization wiring as [OverhopApp]. This surface is a
       // *second* `MaterialApp` (it is built when `createAppDeps` throws, so it
       // cannot be the app root), and it carries a `SelectableText` — whose
       // long-press / right-click menu is `MaterialLocalizations` too. Without
@@ -78,9 +78,9 @@ class StartupErrorApp extends StatelessWidget {
       // "Copy / Select all" over an otherwise Chinese crash report; that is
       // exactly the bug 0.2.35 fixes, so it must not survive in the one screen a
       // user only ever sees when something is already wrong.
-      localizationsDelegates: kLanlinkLocalizationsDelegates,
-      supportedLocales: kLanlinkSupportedLocales,
-      locale: kLanlinkLocale,
+      localizationsDelegates: kOverhopLocalizationsDelegates,
+      supportedLocales: kOverhopSupportedLocales,
+      locale: kOverhopLocale,
       // 0.2.36: the second `MaterialApp` needs the CJK fallback too, for the same
       // reason it needed the localization wiring — a user who only ever sees this
       // screen must not see Japanese glyphs on top of a Chinese error message.

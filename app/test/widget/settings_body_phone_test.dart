@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app_info.dart';
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/ui/panes/settings_body.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/theme.dart';
-import 'package:lanlink_app/ui/widgets/accept_toggle.dart';
+import 'package:overhop_app/app_info.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/ui/panes/settings_body.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/theme.dart';
+import 'package:overhop_app/ui/widgets/accept_toggle.dart';
 
 import '../support/pump_app.dart';
 
@@ -220,7 +220,7 @@ void main() {
     // The honest statement — the place the user can actually find — and the hint
     // that says what a tap will do.
     expect(find.text('文件保存位置'), findsOneWidget);
-    expect(find.text('下载 / lanlink'), findsOneWidget);
+    expect(find.text('下载 / Overhop'), findsOneWidget);
     expect(find.text('点一下选择文件夹'), findsOneWidget);
 
     // No app-private path anywhere.

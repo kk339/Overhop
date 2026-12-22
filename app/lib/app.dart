@@ -16,10 +16,10 @@ import 'ui/scope.dart';
 import 'ui/shell/shell_page.dart';
 import 'ui/theme.dart';
 
-/// The lanlink application root.
-class LanlinkApp extends StatelessWidget {
+/// The Overhop application root.
+class OverhopApp extends StatelessWidget {
   /// Creates the app around the wired [deps].
-  const LanlinkApp({super.key, required this.deps});
+  const OverhopApp({super.key, required this.deps});
 
   /// The wired ports and configuration.
   final AppDeps deps;
@@ -38,9 +38,9 @@ class LanlinkApp extends StatelessWidget {
             return MaterialApp(
               title: kAppName,
               debugShowCheckedModeBanner: false,
-              localizationsDelegates: kLanlinkLocalizationsDelegates,
-              supportedLocales: kLanlinkSupportedLocales,
-              locale: kLanlinkLocale,
+              localizationsDelegates: kOverhopLocalizationsDelegates,
+              supportedLocales: kOverhopSupportedLocales,
+              locale: kOverhopLocale,
               theme: buildLightTheme(seedColor: seed),
               darkTheme: buildDarkTheme(seedColor: seed),
               themeMode: appearance.themeMode,

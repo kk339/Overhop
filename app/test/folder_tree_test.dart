@@ -8,8 +8,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/folder_tree.dart';
-import 'package:lanlink_app/domain/models.dart';
+import 'package:overhop_app/domain/folder_tree.dart';
+import 'package:overhop_app/domain/models.dart';
 
 FileAttachment _file(String name, {String? at, int size = 100}) =>
     FileAttachment(

@@ -41,7 +41,7 @@ body:
     attributes:
       label: 版本号
       description: 应用「关于」页里显示的版本，或 APK / zip 文件名里的版本
-      placeholder: 0.2.61
+      placeholder: 0.3.0
     validations:
       required: true
   - type: input

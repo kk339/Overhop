@@ -13,10 +13,10 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_core/lanlink_core.dart' show kMaxRelativePathChars;
+import 'package:overhop_core/overhop_core.dart' show kMaxRelativePathChars;
 
-import 'package:lanlink_app/data/real/system_platform_ports.dart';
-import 'package:lanlink_app/domain/folder_send.dart';
+import 'package:overhop_app/data/real/system_platform_ports.dart';
+import 'package:overhop_app/domain/folder_send.dart';
 
 void main() {
   test('★ describeFolderForSending skips the unplaceable file and keeps the '

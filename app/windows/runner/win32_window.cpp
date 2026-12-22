@@ -322,13 +322,13 @@ Win32Window::MessageHandler(HWND hwnd,
       // is otherwise only observable by dragging it -- with the number printed
       // here, `flutter run` (or a console run of the debug build) shows the
       // physical rectangle Windows was given, e.g.
-      //   lanlink: minimum window 800x519 physical (content 784x480 at dpi 96)
+      //   overhop: minimum window 800x519 physical (content 784x480 at dpi 96)
       // which is how the value was verified against the real window.
       static SIZE reported = {0, 0};
       if (minimum.cx != reported.cx || minimum.cy != reported.cy) {
         reported = minimum;
         fprintf(stderr,
-                "lanlink: minimum window %ldx%ld physical (content %dx%d at "
+                "overhop: minimum window %ldx%ld physical (content %dx%d at "
                 "dpi %u)\n",
                 minimum.cx, minimum.cy, kMinimumContentWidth,
                 kMinimumContentHeight, FlutterDesktopGetDpiForHWND(hwnd));

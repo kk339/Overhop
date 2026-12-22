@@ -17,6 +17,7 @@ dist/
 *.wasm
 
 # 机器身份 / 证书 / 运行期数据 —— 这些**永远不要**进库
+**/.overhop-certs/
 **/.lanlink-certs/
 **/.test-certs/
 **/*.pem

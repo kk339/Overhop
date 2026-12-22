@@ -10,17 +10,17 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/bootstrap/app_deps.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/picked_cache.dart';
-import 'package:lanlink_app/domain/qr_scanner.dart';
-import 'package:lanlink_app/domain/share_inbox.dart';
-import 'package:lanlink_app/domain/system_presence.dart';
-import 'package:lanlink_app/ui/localization.dart';
-import 'package:lanlink_app/ui/scope.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/shell/shell_page.dart';
+import 'package:overhop_app/bootstrap/app_deps.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/picked_cache.dart';
+import 'package:overhop_app/domain/qr_scanner.dart';
+import 'package:overhop_app/domain/share_inbox.dart';
+import 'package:overhop_app/domain/system_presence.dart';
+import 'package:overhop_app/ui/localization.dart';
+import 'package:overhop_app/ui/scope.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/shell/shell_page.dart';
 
 /// A neutral [AppConfig] for tests.
 ///
@@ -30,10 +30,10 @@ const AppConfig testAppConfig = AppConfig(
   tcpPort: 53317,
   udpPort: 53317,
   multicastGroup: '224.0.0.168',
-  certDirectory: r'C:\lanlink-test\certs',
-  databasePath: r'C:\lanlink-test\lanlink.db',
-  defaultSaveDirectory: r'C:\lanlink-test\received',
-  settingsPath: r'C:\lanlink-test\settings.json',
+  certDirectory: r'C:\overhop-test\certs',
+  databasePath: r'C:\overhop-test\overhop.db',
+  defaultSaveDirectory: r'C:\overhop-test\received',
+  settingsPath: r'C:\overhop-test\settings.json',
 );
 
 /// Wires [backend] into the [AppDeps] container the tree expects.
@@ -97,9 +97,9 @@ Widget appWithScope({
       deps: deps,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        localizationsDelegates: kLanlinkLocalizationsDelegates,
-        supportedLocales: kLanlinkSupportedLocales,
-        locale: kLanlinkLocale,
+        localizationsDelegates: kOverhopLocalizationsDelegates,
+        supportedLocales: kOverhopSupportedLocales,
+        locale: kOverhopLocale,
         theme: theme,
         home: child,
       ),

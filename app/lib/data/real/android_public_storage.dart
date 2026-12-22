@@ -25,8 +25,8 @@ import 'package:flutter/services.dart';
 
 import '../../domain/public_storage.dart';
 
-/// The `lanlink/public_storage` channel name (mirrored in `MainActivity.kt`).
-const String kPublicStorageChannel = 'lanlink/public_storage';
+/// The `overhop/public_storage` channel name (mirrored in `MainActivity.kt`).
+const String kPublicStorageChannel = 'overhop/public_storage';
 
 /// The Android host bridge for "put this file where the user can find it".
 class AndroidPublicStorage implements PublicStoragePort {

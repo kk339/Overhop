@@ -32,9 +32,9 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app_info.dart';
-import 'package:lanlink_app/ui/about_page.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/app_info.dart';
+import 'package:overhop_app/ui/about_page.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';

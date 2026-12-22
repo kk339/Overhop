@@ -22,9 +22,9 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/picked_cache.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/picked_cache.dart';
+import 'package:overhop_app/data/real/picked_cache.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/picked_cache.dart';
 import 'package:path/path.dart' as p;
 
 import 'support/fakes.dart';

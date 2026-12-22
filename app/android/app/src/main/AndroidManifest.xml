@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- lanlink talks to peers over the LAN: the resident HTTPS server and the
+    <!-- Overhop talks to peers over the LAN: the resident HTTPS server and the
          outbound client need INTERNET, and multicast discovery needs the
          network/Wi-Fi state permissions. INTERNET must be declared here (the
          main manifest) for it to reach a *release* build — the debug manifest
@@ -23,7 +23,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
-    <!-- Installing a received APK from inside lanlink. From Android 8 (API 26)
+    <!-- Installing a received APK from inside Overhop. From Android 8 (API 26)
          the app that **starts** the install must hold this permission; without
          it the installer is refused outright. That is the user's report exactly:
          they tapped the APK **inside our app** (not in a file manager), and our
@@ -32,7 +32,7 @@
 
          ★ This permission is **necessary but not sufficient**: the first install
          still shows the system's "allow installing unknown apps" prompt for
-         lanlink, which the user must accept once. That prompt is a platform
+         Overhop, which the user must accept once. That prompt is a platform
          requirement — writing it down here so the next person does not read it
          as a defect.
 
@@ -44,7 +44,7 @@
          file is published through `MediaStore.Downloads`, which needs NO
          permission at all. Android 9 and below has no such collection, so
          `MainActivity.publishToLegacyDownloads` writes into
-         `Download/lanlink` directly — which those releases only allow with
+         `Download/Overhop` directly — which those releases only allow with
          WRITE_EXTERNAL_STORAGE. `maxSdkVersion="28"` keeps the permission off
          every modern device (where it would be meaningless and would only
          scare the user); where an old device refuses it, the export reports
@@ -53,19 +53,9 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"/>
     <!-- `android:label` is the name the launcher shows and the name Android
-         uses in Settings / the recents card. It is the product name, not the
-         Dart package name: `lanlink_app` was the template's leftover and is the
-         one string the user saw that disagreed with the rest of the app (`kAppName`
-         in lib/app_info.dart is 'lanlink'). Kept in step by hand — there is no
-         build-time way to read a Dart constant into the manifest.
-         `applicationId` is `io.github.kk339.lanlink` since 0.2.61; up to 0.2.60
-         it was the Flutter template's sample id. The package identity is not a
-         display string: Android treats a different applicationId as a
-         **different app**, so 0.2.61 installs *alongside* 0.2.60 instead of
-         updating it — the old copy must be uninstalled by hand once. That
-         one-time cost buys an id that is actually ours (the `example` namespace
-         is reserved for samples) and stable from here on. Never change it
-         again.
+         uses in Settings / the recents card. It is the product name (`Overhop`,
+         matching `kAppName` in lib/app_info.dart).
+         `applicationId` is `io.github.kk339.overhop` (since 0.3.0).
          `${applicationId}` below (the FileProvider authority) follows it
          automatically; do not hard-code either value. -->
     <application
@@ -109,7 +99,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- Share sheet (0.2.18): "相册里点分享，分享列表里找不到咱这个软件".
-                 Without these two filters Android has no reason to list lanlink
+                 Without these two filters Android has no reason to list Overhop
                  as a share target, and nothing can ever hand it a file.
 
                  `*/*` on purpose: the app accepts any file type it can carry
@@ -143,9 +133,9 @@
         <!-- The background keep-alive. `stopWithTask` ties its life to the app's
              (removed when the user clears the task, never an orphan notice);
              nothing starts it from device boot — there is no BOOT_COMPLETED
-             receiver. See LanlinkForegroundService.kt. -->
+             receiver. See OverhopForegroundService.kt. -->
         <service
-            android:name=".LanlinkForegroundService"
+            android:name=".OverhopForegroundService"
             android:exported="false"
             android:stopWithTask="true"
             android:foregroundServiceType="connectedDevice" />

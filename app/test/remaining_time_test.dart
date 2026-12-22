@@ -19,7 +19,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/remaining_time.dart';
+import 'package:overhop_app/domain/remaining_time.dart';
 
 const int _mib = 1024 * 1024;
 

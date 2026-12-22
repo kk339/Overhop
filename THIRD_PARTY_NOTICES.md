@@ -32,7 +32,7 @@ Apache-2.0 不是传染性许可证，可以与本项目一起以 MIT 分发。�
 
 ## 致谢（非代码来源）
 
-协议 `lanlink/v1` 是本项目自写的（`/api/lanlink/v1`、端口 49494、组播 224.0.0.168），
+协议 `overhop/v1` 是本项目自写的（`/api/overhop/v1`、端口 49494、组播 224.0.0.168），
 不包含任何第三方协议的实现代码。设计早期参考过 [LocalSend](https://github.com/localsend/localsend)
 （Apache-2.0）的协议分层思路 —— 仅思路，未复制其源码。
 

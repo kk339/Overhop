@@ -17,14 +17,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/scenarios.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
-import 'package:lanlink_app/ui/panes/device_profile.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
-import 'package:lanlink_app/ui/widgets/image_gallery_viewer.dart';
-import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
+import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/ui/panes/device_profile.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/widgets/file_thumbnail.dart';
+import 'package:overhop_app/ui/widgets/image_gallery_viewer.dart';
+import 'package:overhop_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
 

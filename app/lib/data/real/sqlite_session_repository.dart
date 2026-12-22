@@ -13,8 +13,8 @@ library;
 
 import 'dart:async';
 
-import 'package:lanlink_core/lanlink_core.dart' show normalizeFingerprint;
-import 'package:lanlink_store/lanlink_store.dart' as store;
+import 'package:overhop_core/overhop_core.dart' show normalizeFingerprint;
+import 'package:overhop_store/overhop_store.dart' as store;
 
 import '../../domain/clock.dart';
 import '../../domain/models.dart';
@@ -36,12 +36,12 @@ class SqliteSessionRepository implements SessionRepository {
   /// [ids] MUST be the **very same instances** the facade ([sessionStore]) was
   /// built with — never a second connection and never a second id source. Two
   /// paths into one store are only consistent if they share one
-  /// `LanlinkDatabase` (one transaction/write visibility domain) and one
+  /// `OverhopDatabase` (one transaction/write visibility domain) and one
   /// `IdGenerator` (so a minted conversation id cannot collide across the two
   /// paths). `create_deps_native.dart` constructs both objects once and passes
   /// the identical instances here (M4 §3.3 / §8.1).
   SqliteSessionRepository({
-    required store.LanlinkDatabase db,
+    required store.OverhopDatabase db,
     required store.SessionStore sessionStore,
     required Clock clock,
     required store.IdGenerator ids,
@@ -59,7 +59,7 @@ class SqliteSessionRepository implements SessionRepository {
     _storeSub = _store.events.map(repoEventFromStoreEvent).listen(_emit);
   }
 
-  final store.LanlinkDatabase _db;
+  final store.OverhopDatabase _db;
   final store.SessionStore _store;
   final Clock _clock;
   final store.IdGenerator _ids;

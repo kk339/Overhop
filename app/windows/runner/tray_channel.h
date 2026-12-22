@@ -14,7 +14,7 @@
 //
 // Owns the Windows system tray icon, close-to-tray interception, native tray
 // context menu, background receive notifications, and the
-// "lanlink/desktop_tray" MethodChannel bridge for Overhop.
+// "overhop/desktop_tray" MethodChannel bridge for Overhop.
 class DesktopTrayController {
  public:
   DesktopTrayController(flutter::BinaryMessenger* messenger, HWND hwnd);

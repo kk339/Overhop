@@ -18,10 +18,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/transfer_service.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/transfer_service.dart';
 
 import 'support/fakes.dart';
 

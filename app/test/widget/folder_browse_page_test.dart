@@ -22,10 +22,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/format.dart';
-import 'package:lanlink_app/ui/panes/folder_browse_page.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/format.dart';
+import 'package:overhop_app/ui/panes/folder_browse_page.dart';
 
 import '../support/fakes.dart';
 import '../support/pump_app.dart';

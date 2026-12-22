@@ -23,7 +23,7 @@
 /// copy stays written-in-Chinese at the call site. The only thing being declared
 /// is the locale that the **framework** should use for its own strings.
 ///
-/// **Why [kLanlinkLocale] is pinned rather than following the system:** with no
+/// **Why [kOverhopLocale] is pinned rather than following the system:** with no
 /// translation pipeline there is exactly one language in this app. Left to
 /// follow the OS, an English-locale machine would get English *framework*
 /// strings next to Chinese *app* strings — half-and-half, and the unreadable
@@ -31,7 +31,7 @@
 /// language on every machine, which is the state the UI is designed for.
 ///
 /// This file imports nothing from the project on purpose, so it can be used by
-/// the app root ([LanlinkApp]), the startup-failure surface, **and** the widget
+/// the app root ([OverhopApp]), the startup-failure surface, **and** the widget
 /// tests' mount helper without any risk of an import cycle.
 library;
 
@@ -39,13 +39,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 /// The only locale this app ships (see the library doc for why it is pinned).
-const Locale kLanlinkLocale = Locale('zh', 'CN');
+const Locale kOverhopLocale = Locale('zh', 'CN');
 
 /// The locales `MaterialApp.supportedLocales` advertises.
 ///
 /// A single entry: the app is Chinese-only, and listing more would let Flutter
 /// resolve a different one from the platform.
-const List<Locale> kLanlinkSupportedLocales = <Locale>[kLanlinkLocale];
+const List<Locale> kOverhopSupportedLocales = <Locale>[kOverhopLocale];
 
 /// The delegates that make framework-owned strings Chinese.
 ///
@@ -65,7 +65,7 @@ const List<Locale> kLanlinkSupportedLocales = <Locale>[kLanlinkLocale];
 /// `MaterialApp.localizationsDelegates`' own declared type: the three delegates
 /// have three *different* type arguments, so no narrower element type fits all
 /// of them.
-const List<LocalizationsDelegate<dynamic>> kLanlinkLocalizationsDelegates =
+const List<LocalizationsDelegate<dynamic>> kOverhopLocalizationsDelegates =
     <LocalizationsDelegate<dynamic>>[
   GlobalMaterialLocalizations.delegate,
   GlobalWidgetsLocalizations.delegate,

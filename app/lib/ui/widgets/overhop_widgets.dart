@@ -721,7 +721,7 @@ class AppearanceSettingsSection extends StatelessWidget {
                   Wrap(
                     spacing: 4,
                     runSpacing: 4,
-                    children: LanlinkAccent.values.map((LanlinkAccent preset) {
+                    children: OverhopAccent.values.map((OverhopAccent preset) {
                       final bool selected = appearance.accent == preset;
                       return Tooltip(
                         message: preset.label,

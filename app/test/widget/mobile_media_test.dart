@@ -11,12 +11,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
-import 'package:lanlink_app/ui/widgets/image_gallery_viewer.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/type_icon.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/widgets/file_thumbnail.dart';
+import 'package:overhop_app/ui/widgets/image_gallery_viewer.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/ui/widgets/type_icon.dart';
 
 import '../support/pump_app.dart';
 

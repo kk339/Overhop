@@ -4,8 +4,8 @@
 
   Three roots must be shareable: a received file lands under the app-support
   directory (mapped to the app's private `files/` dir), a picked file is copied
-  into `cache/lanlink-picked/`, and since 0.2.19 a received file is *published*
-  to `Download/lanlink/` so the user can find it — that last one is an
+  into `cache/overhop-picked/`, and since 0.2.19 a received file is *published*
+  to `Download/Overhop/` so the user can find it — that last one is an
   `external-path`. Omitting it makes every share/open of a received file fail
   with "Failed to find configured root that contains ...", which is exactly the
   bug 0.2.20 fixes. `path="."` = the whole subtree; the provider is
@@ -15,7 +15,7 @@
     <files-path name="files" path="." />
     <cache-path name="cache" path="." />
     <!--
-      0.2.29: the whole `Download` tree, not `Download/lanlink/`.
+      0.2.29: the whole `Download` tree, not `Download/Overhop/`.
 
       The save folder is user-configurable now, so a received file can live at
       `Download/素材/x.mp4`. `FileProvider` matches paths against these roots and

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/app_log.dart';
+import 'package:overhop_app/data/real/app_log.dart';
 
 /// The log writes to **every** destination it can open, and a destination it
 /// cannot open must never throw into start-up or cost us the other copies.

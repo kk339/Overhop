@@ -6,9 +6,9 @@
 /// adapters map the `store`/`core` models onto these types (`data/real/mappers.dart`).
 library;
 
-// The default received-files folder (`lanlink`). `downloads_folder.dart` is pure
+// The default received-files folder (`Overhop`). `downloads_folder.dart` is pure
 // Dart too, so this keeps the layering rule above intact.
-import 'downloads_folder.dart' show kLanlinkDownloadsSubdirectory;
+import 'downloads_folder.dart' show kOverhopDownloadsSubdirectory;
 
 /// Direction of a message relative to this device.
 ///
@@ -1134,7 +1134,7 @@ class AppSettings {
     required this.alias,
     required this.saveDirectory,
     this.acceptByDefault = true,
-    this.receivedSubdirectory = kLanlinkDownloadsSubdirectory,
+    this.receivedSubdirectory = kOverhopDownloadsSubdirectory,
     this.manualPeers = const <ManualPeerTarget>[],
     this.themeMode = 'system',
     this.accent = 'blue',

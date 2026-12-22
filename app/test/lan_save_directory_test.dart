@@ -21,10 +21,10 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/lan_transfer_service.dart';
-import 'package:lanlink_app/domain/clock.dart';
-import 'package:lanlink_app/domain/transfer_service.dart';
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_app/data/real/lan_transfer_service.dart';
+import 'package:overhop_app/domain/clock.dart';
+import 'package:overhop_app/domain/transfer_service.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:path/path.dart' as p;
 
 void main() {

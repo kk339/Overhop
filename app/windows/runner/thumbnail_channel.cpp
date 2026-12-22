@@ -131,7 +131,7 @@ void RegisterThumbnailChannel(flutter::BinaryMessenger* messenger) {
   }
   g_channel =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          messenger, "lanlink/thumbnail",
+          messenger, "overhop/thumbnail",
           &flutter::StandardMethodCodec::GetInstance());
 
   g_channel->SetMethodCallHandler(

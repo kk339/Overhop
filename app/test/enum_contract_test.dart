@@ -7,11 +7,11 @@
 // VM but is never compiled into the Web build — `test/` sits outside `lib/` and
 // is excluded from `flutter build web`.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/domain/models.dart' as app;
-import 'package:lanlink_app/domain/text_limits.dart'
+import 'package:overhop_app/domain/models.dart' as app;
+import 'package:overhop_app/domain/text_limits.dart'
     show kMaxTextBytes, kPreviewMaxChars;
-import 'package:lanlink_core/lanlink_core.dart' as core;
-import 'package:lanlink_store/lanlink_store.dart' as store;
+import 'package:overhop_core/overhop_core.dart' as core;
+import 'package:overhop_store/overhop_store.dart' as store;
 
 List<String> _sorted(Iterable<String> wires) => wires.toList()..sort();
 

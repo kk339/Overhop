@@ -22,16 +22,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/platform_ports.dart'
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/platform_ports.dart'
     show ViewInDownloadsOutcome;
-import 'package:lanlink_app/ui/widgets/attachment_menu.dart';
+import 'package:overhop_app/ui/widgets/attachment_menu.dart';
 
 import '../support/pump_app.dart';
 
 /// A received file as 0.2.19 records it: the **published** public path.
-const String _publishedPath = '/storage/emulated/0/Download/lanlink/clip.mp4';
+const String _publishedPath = '/storage/emulated/0/Download/Overhop/clip.mp4';
 
 /// A received file as 0.2.18 and earlier recorded it: the private directory.
 const String _privatePath =

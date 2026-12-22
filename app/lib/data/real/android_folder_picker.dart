@@ -28,8 +28,8 @@ import 'receiver_path_budget.dart';
 import '../../domain/platform_ports.dart'
     show DownloadsFolderChoice, PickDownloadsFolderOutcome;
 
-/// The `lanlink/folder_picker` channel name (mirrored in `MainActivity.kt`).
-const String kFolderPickerChannel = 'lanlink/folder_picker';
+/// The `overhop/folder_picker` channel name (mirrored in `MainActivity.kt`).
+const String kFolderPickerChannel = 'overhop/folder_picker';
 
 /// The Android host bridge for "ask the user which folder to save into".
 class AndroidFolderPicker {

@@ -11,17 +11,17 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/ui/format.dart';
-import 'package:lanlink_app/ui/widgets/accept_toggle.dart';
-import 'package:lanlink_app/ui/widgets/device_row.dart';
-import 'package:lanlink_app/ui/widgets/empty_state.dart';
-import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
-import 'package:lanlink_app/ui/widgets/file_tile.dart';
-import 'package:lanlink_app/ui/widgets/message_bubble.dart';
-import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
-import 'package:lanlink_app/ui/widgets/status_chip.dart';
-import 'package:lanlink_app/ui/widgets/type_icon.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/ui/format.dart';
+import 'package:overhop_app/ui/widgets/accept_toggle.dart';
+import 'package:overhop_app/ui/widgets/device_row.dart';
+import 'package:overhop_app/ui/widgets/empty_state.dart';
+import 'package:overhop_app/ui/widgets/file_thumbnail.dart';
+import 'package:overhop_app/ui/widgets/file_tile.dart';
+import 'package:overhop_app/ui/widgets/message_bubble.dart';
+import 'package:overhop_app/ui/widgets/overhop_widgets.dart';
+import 'package:overhop_app/ui/widgets/status_chip.dart';
+import 'package:overhop_app/ui/widgets/type_icon.dart';
 
 import '../support/pump_app.dart';
 

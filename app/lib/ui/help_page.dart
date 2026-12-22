@@ -103,15 +103,15 @@ class HelpPage extends StatelessWidget {
                     4,
                     '收到的文件位置',
                     '默认接收位置如下，可在「设置」中修改：\n'
-                        '· Windows：%LOCALAPPDATA%\\lanlink\\received\n'
-                        '· 手机：Download/lanlink（文件管理器和相册可见）',
+                        '· Windows：%LOCALAPPDATA%\\Overhop\\received\n'
+                        '· 手机：Download/Overhop（文件管理器和相册可见）',
                   ),
                   _step(
                     theme,
                     5,
                     '日志位置',
-                    '日志文件为 lanlink.log，第一行记录日志自身的完整路径。\n'
-                        '手机端另存一份到 /Android/data/<包名>/files/lanlink.log，'
+                    '日志文件为 overhop.log，第一行记录日志自身的完整路径。\n'
+                        '手机端另存一份到 /Android/data/<包名>/files/overhop.log，'
                         '可通过文件管理器或 USB 取出。',
                   ),
                   _step(

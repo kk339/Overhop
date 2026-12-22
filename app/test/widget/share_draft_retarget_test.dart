@@ -28,17 +28,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/picked_cache.dart';
-import 'package:lanlink_app/domain/share_inbox.dart';
-import 'package:lanlink_app/domain/unsent_dismissal_store.dart';
-import 'package:lanlink_app/ui/notices.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
-import 'package:lanlink_app/ui/shell/share_intake.dart';
-import 'package:lanlink_app/ui/shell/shell_controller.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/picked_cache.dart';
+import 'package:overhop_app/domain/share_inbox.dart';
+import 'package:overhop_app/domain/unsent_dismissal_store.dart';
+import 'package:overhop_app/ui/notices.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/ui/shell/share_intake.dart';
+import 'package:overhop_app/ui/shell/shell_controller.dart';
 
 import '../support/pump_app.dart';
 

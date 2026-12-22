@@ -19,7 +19,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart' as core;
+import 'package:overhop_core/overhop_core.dart' as core;
 
 import '../../domain/clock.dart';
 import '../../domain/manual_targets.dart';
@@ -1267,11 +1267,11 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
       // there and speaks TLS — but it did not answer `/hello` with a
       // `hello.reply`. That is "wrong peer / wrong port", never "unreachable".
       final bool identityLie = error.message.contains('identity mismatch');
-      note('manual probe: ip=$host:$port is not a lanlink peer: $error');
+      note('manual probe: ip=$host:$port is not an overhop peer: $error');
       return ManualProbeError(
         identityLie
             ? ManualProbeFailure.certificateMismatch
-            : ManualProbeFailure.notLanlink,
+            : ManualProbeFailure.notOverhop,
         detail: error.toString(),
       );
     } on Object catch (error) {

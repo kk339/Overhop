@@ -10,14 +10,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/app.dart';
-import 'package:lanlink_app/data/real/native_system_presence.dart';
-import 'package:lanlink_app/data/real/system_platform_ports.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/system_presence.dart';
-import 'package:lanlink_app/ui/appearance.dart';
-import 'package:lanlink_app/ui/shell/shell_module.dart';
-import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
+import 'package:overhop_app/app.dart';
+import 'package:overhop_app/data/real/native_system_presence.dart';
+import 'package:overhop_app/data/real/system_platform_ports.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/system_presence.dart';
+import 'package:overhop_app/ui/appearance.dart';
+import 'package:overhop_app/ui/shell/shell_module.dart';
+import 'package:overhop_app/ui/widgets/overhop_widgets.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/fakes.dart';
@@ -306,7 +306,7 @@ void main() {
         addTearDown(presence.dispose);
 
         await tester.pumpWidget(
-          LanlinkApp(deps: testDeps(backend, systemPresence: presence)),
+          OverhopApp(deps: testDeps(backend, systemPresence: presence)),
         );
         await tester.pumpAndSettle();
 
@@ -610,9 +610,9 @@ void main() {
   });
 
   group('NativeSystemPresence MethodChannel contracts', () {
-    const MethodChannel windowsChannel = MethodChannel('lanlink/desktop_tray');
+    const MethodChannel windowsChannel = MethodChannel('overhop/desktop_tray');
     const MethodChannel androidChannel =
-        MethodChannel('lanlink/system_notifications');
+        MethodChannel('overhop/system_notifications');
 
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -621,7 +621,7 @@ void main() {
           .setMockMethodCallHandler(androidChannel, null);
     });
 
-    test('Windows adapter invokes lanlink/desktop_tray contract', () async {
+    test('Windows adapter invokes overhop/desktop_tray contract', () async {
       final List<MethodCall> calls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(windowsChannel, (MethodCall call) async {
@@ -677,7 +677,7 @@ void main() {
 
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .handlePlatformMessage(
-        'lanlink/desktop_tray',
+        'overhop/desktop_tray',
         const StandardMethodCodec().encodeMethodCall(
           const MethodCall('onToggleAccepting'),
         ),
@@ -685,7 +685,7 @@ void main() {
       );
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .handlePlatformMessage(
-        'lanlink/desktop_tray',
+        'overhop/desktop_tray',
         const StandardMethodCodec().encodeMethodCall(
           const MethodCall('onNotificationTap', 'FP1'),
         ),
@@ -702,7 +702,7 @@ void main() {
       );
     });
 
-    test('Android adapter invokes lanlink/system_notifications contract',
+    test('Android adapter invokes overhop/system_notifications contract',
         () async {
       final List<MethodCall> calls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

@@ -1,9 +1,8 @@
-name: lanlink_app
+name: overhop_app
 description: >-
-  lanlink Flix-style session UI (M4): devices as long-lived conversations, files
-  as messages. A Flutter app sitting on the frozen M1 discovery layer, M2
-  transfer path and M3 session data layer. Depends on lanlink_core + lanlink_store
-  (path), never on lanlink_cli.
+  Overhop session UI: devices as long-lived conversations, files as messages.
+  A Flutter app sitting on overhop_core (discovery + transfer) and
+  overhop_store (session data layer), never depending on overhop_cli.
 version: 0.3.0+80
 publish_to: none
 
@@ -29,9 +28,9 @@ dependencies:
   # resolution is the SDK's own version.
   flutter_localizations:
     sdk: flutter
-  lanlink_core:
+  overhop_core:
     path: ../core
-  lanlink_store:
+  overhop_store:
     path: ../store
   # Only the real (desktop) adapters use this; it is hidden behind the
   # PlatformPorts interface. The Web build goes through the stub and never

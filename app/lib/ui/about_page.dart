@@ -230,8 +230,8 @@ class AboutBody extends StatelessWidget {
                 // Three lines on purpose: one per platform plus where to change
                 // it. `\\` is an escaped backslash — the copy shows a real
                 // Windows path.
-                'Windows：%LOCALAPPDATA%\\lanlink\\received\n'
-                    '手机：Download/lanlink\n'
+                'Windows：%LOCALAPPDATA%\\Overhop\\received\n'
+                    '手机：Download/Overhop\n'
                     '可在「设置」中修改',
               ),
               _infoRow(theme, '局域网端口', '49494'),

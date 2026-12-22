@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/real/native_qr_scanner.dart';
-import 'package:lanlink_app/domain/peer_discovery.dart';
-import 'package:lanlink_app/domain/qr_connect.dart';
-import 'package:lanlink_app/domain/qr_scanner.dart';
-import 'package:lanlink_app/ui/widgets/manual_peer_dialog.dart';
-import 'package:lanlink_app/ui/widgets/qr_code_view.dart';
+import 'package:overhop_app/data/real/native_qr_scanner.dart';
+import 'package:overhop_app/domain/peer_discovery.dart';
+import 'package:overhop_app/domain/qr_connect.dart';
+import 'package:overhop_app/domain/qr_scanner.dart';
+import 'package:overhop_app/ui/widgets/manual_peer_dialog.dart';
+import 'package:overhop_app/ui/widgets/qr_code_view.dart';
 
 import 'support/fakes.dart';
 import 'support/pump_app.dart';

@@ -1,5 +1,5 @@
 /// 0.2.24 — the two pure pieces behind 「在下载里查看」:
-/// `isInLanlinkDownloadsFolder` (is this path inside the folder 0.2.19 publishes
+/// `isInOverhopDownloadsFolder` (is this path inside the folder 0.2.19 publishes
 /// received files into?) and `AndroidFileActions.parseViewInDownloadsReply` (what
 /// did the native side answer?).
 ///
@@ -12,19 +12,19 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/data/real/android_file_actions.dart';
-import 'package:lanlink_app/domain/downloads_folder.dart';
-import 'package:lanlink_app/domain/platform_ports.dart'
+import 'package:overhop_app/data/real/android_file_actions.dart';
+import 'package:overhop_app/domain/downloads_folder.dart';
+import 'package:overhop_app/domain/platform_ports.dart'
     show ViewInDownloadsOutcome;
 
 void main() {
-  group('isInLanlinkDownloadsFolder', () {
+  group('isInOverhopDownloadsFolder', () {
     test('accepts the path publishToDownloads actually returns', () {
       // The exact shape `MainActivity.publicDownloadsPath` builds:
       // getExternalStoragePublicDirectory(DOWNLOAD) + "lanlink" + name.
       expect(
-        isInLanlinkDownloadsFolder(
-          '/storage/emulated/0/Download/lanlink/clip.mp4',
+        isInOverhopDownloadsFolder(
+          '/storage/emulated/0/Download/Overhop/clip.mp4',
         ),
         isTrue,
       );
@@ -33,8 +33,8 @@ void main() {
     test('accepts a duplicate-renamed file (the platform picked the name)',
         () {
       expect(
-        isInLanlinkDownloadsFolder(
-          '/storage/emulated/0/Download/lanlink/clip (1).mp4',
+        isInOverhopDownloadsFolder(
+          '/storage/emulated/0/Download/Overhop/clip (1).mp4',
         ),
         isTrue,
       );
@@ -44,7 +44,7 @@ void main() {
       // The whole point of the path test: pre-0.2.19 rows point here, and the
       // folder action would open 下载/lanlink where that file simply is not.
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/data/user/0/io.github.kk339.lanlink/files/lanlink/received/clip.mp4',
         ),
         isFalse,
@@ -53,51 +53,67 @@ void main() {
 
     test('rejects a sibling folder under Download', () {
       expect(
-        isInLanlinkDownloadsFolder('/storage/emulated/0/Download/other/clip.mp4'),
+        isInOverhopDownloadsFolder('/storage/emulated/0/Download/other/clip.mp4'),
         isFalse,
       );
       expect(
-        isInLanlinkDownloadsFolder('/storage/emulated/0/Download/clip.mp4'),
+        isInOverhopDownloadsFolder('/storage/emulated/0/Download/clip.mp4'),
         isFalse,
       );
     });
 
     test('rejects the folder itself — that is not a file in the folder', () {
       expect(
-        isInLanlinkDownloadsFolder('/storage/emulated/0/Download/lanlink'),
+        isInOverhopDownloadsFolder('/storage/emulated/0/Download/Overhop'),
         isFalse,
       );
     });
 
-    test('rejects a name that merely starts with "lanlink"', () {
+    test('rejects a name that merely starts with "Overhop"', () {
       expect(
-        isInLanlinkDownloadsFolder(
-          '/storage/emulated/0/Download/lanlink2/clip.mp4',
+        isInOverhopDownloadsFolder(
+          '/storage/emulated/0/Download/Overhop2/clip.mp4',
         ),
         isFalse,
       );
     });
 
-    test('rejects the plural desktop spelling (Downloads/lanlink)', () {
+    test('rejects legacy Download/lanlink under default Overhop, accepts when explicitly configured', () {
+      expect(
+        isInOverhopDownloadsFolder(
+          '/storage/emulated/0/Download/lanlink/clip.mp4',
+        ),
+        isFalse,
+      );
+      expect(
+        isInOverhopDownloadsFolder(
+          '/storage/emulated/0/Download/lanlink/clip.mp4',
+          subdirectory: 'lanlink',
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects the plural desktop spelling (Downloads/Overhop)', () {
       // On a desktop the received file lives in the save directory, and the
       // folder is spelled `Downloads` there. It must not look like the Android
       // folder — the platform gate would be the only thing stopping it, and a
       // predicate that already says "no" is the stronger answer.
       expect(
-        isInLanlinkDownloadsFolder(r'C:\Users\me\Downloads\lanlink\clip.mp4'),
+        isInOverhopDownloadsFolder(r'C:\Users\me\Downloads\Overhop\clip.mp4'),
         isFalse,
       );
     });
 
     test('rejects an empty path', () {
-      expect(isInLanlinkDownloadsFolder(''), isFalse);
+      expect(isInOverhopDownloadsFolder(''), isFalse);
     });
   });
 
-  group('isInLanlinkDownloadsFolder with a CHOSEN folder (0.2.29)', () {
+  group('isInOverhopDownloadsFolder with a CHOSEN folder (0.2.29)', () {
     test('accepts a file in the folder the user picked', () {
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/storage/emulated/0/Download/素材/clip.mp4',
           subdirectory: '素材',
         ),
@@ -107,7 +123,7 @@ void main() {
 
     test('accepts a nested folder — a file DIRECTLY inside it', () {
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/storage/emulated/0/Download/素材/2026/clip.mp4',
           subdirectory: '素材/2026',
         ),
@@ -118,7 +134,7 @@ void main() {
       // `素材/2026/01/clip.mp4` belongs to `素材/2026/01`. Saying yes here would
       // mean 「在下载里查看」 opened a folder that is not the file's own.
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/storage/emulated/0/Download/素材/2026/01/clip.mp4',
           subdirectory: '素材/2026',
         ),
@@ -133,8 +149,8 @@ void main() {
       // row that would open a different folder. Files from that era are in the
       // database with that path, and nothing else about them changes.
       expect(
-        isInLanlinkDownloadsFolder(
-          '/storage/emulated/0/Download/lanlink/clip.mp4',
+        isInOverhopDownloadsFolder(
+          '/storage/emulated/0/Download/Overhop/clip.mp4',
           subdirectory: '素材',
         ),
         isFalse,
@@ -143,14 +159,14 @@ void main() {
 
     test('a partial name match is not a match', () {
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/storage/emulated/0/Download/素材2/clip.mp4',
           subdirectory: '素材',
         ),
         isFalse,
       );
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/storage/emulated/0/Download/素材/clip.mp4',
           subdirectory: '素材/2026',
         ),
@@ -163,16 +179,16 @@ void main() {
       // hands back folders, so it is tempting to relax it for them — that would
       // loosen the menu's judgement too, which is why it stays.
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/storage/emulated/0/Download/素材',
           subdirectory: '素材',
         ),
         isFalse,
       );
       expect(
-        isInLanlinkDownloadsFolder(
-          '/storage/emulated/0/Download/lanlink',
-          subdirectory: 'lanlink',
+        isInOverhopDownloadsFolder(
+          '/storage/emulated/0/Download/Overhop',
+          subdirectory: 'Overhop',
         ),
         isFalse,
       );
@@ -181,7 +197,7 @@ void main() {
       // the honest limit of a pure string test, and it is harmless: the menu only
       // ever receives `FileAttachment.localPath`, which is a file by definition.
       expect(
-        isInLanlinkDownloadsFolder(
+        isInOverhopDownloadsFolder(
           '/storage/emulated/0/Download/素材/2026',
           subdirectory: '素材',
         ),
@@ -195,15 +211,15 @@ void main() {
       // ''/'..' must not turn the predicate into "anywhere under Download".
       for (final String subdirectory in <String>['', '  ', '..', '/']) {
         expect(
-          isInLanlinkDownloadsFolder(
-            '/storage/emulated/0/Download/lanlink/clip.mp4',
+          isInOverhopDownloadsFolder(
+            '/storage/emulated/0/Download/Overhop/clip.mp4',
             subdirectory: subdirectory,
           ),
           isTrue,
           reason: 'blank means the default folder',
         );
         expect(
-          isInLanlinkDownloadsFolder(
+          isInOverhopDownloadsFolder(
             '/storage/emulated/0/Download/其他/clip.mp4',
             subdirectory: subdirectory,
           ),

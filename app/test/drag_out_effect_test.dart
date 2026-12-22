@@ -10,7 +10,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/domain/drag_out.dart';
+import 'package:overhop_app/domain/drag_out.dart';
 
 void main() {
   test('the three allowed answers map to their enum value', () {

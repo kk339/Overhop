@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../../domain/downloads_folder.dart'
-    show kLanlinkDownloadsSubdirectory;
+    show kOverhopDownloadsSubdirectory;
 import '../../domain/drag_out.dart';
 import '../../domain/folder_send.dart';
 import '../../domain/media_file_name.dart';
@@ -159,7 +159,7 @@ class FakePlatformPorts implements PlatformPorts {
       _normalizedReceivedSubdirectory(_settings.receivedSubdirectory);
 
   static String _normalizedReceivedSubdirectory(String raw) =>
-      raw.trim().isEmpty ? kLanlinkDownloadsSubdirectory : raw.trim();
+      raw.trim().isEmpty ? kOverhopDownloadsSubdirectory : raw.trim();
 
   /// How many times [openDownloadsFolder] was called (0.2.26).
   ///

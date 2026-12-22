@@ -62,16 +62,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/controllers/conversation_controller.dart';
-import 'package:lanlink_app/controllers/transfer_orchestrator.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/domain/draft_store.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/picked_cache.dart';
-import 'package:lanlink_app/domain/transfer_service.dart';
-import 'package:lanlink_app/ui/panes/conversation_thread.dart';
-import 'package:lanlink_app/ui/widgets/file_thumbnail.dart';
-import 'package:lanlink_app/ui/widgets/file_tile.dart';
+import 'package:overhop_app/controllers/conversation_controller.dart';
+import 'package:overhop_app/controllers/transfer_orchestrator.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/domain/draft_store.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/picked_cache.dart';
+import 'package:overhop_app/domain/transfer_service.dart';
+import 'package:overhop_app/ui/panes/conversation_thread.dart';
+import 'package:overhop_app/ui/widgets/file_thumbnail.dart';
+import 'package:overhop_app/ui/widgets/file_tile.dart';
 
 import '../support/pump_app.dart';
 
@@ -550,6 +550,8 @@ void main() {
       expect(isPickedCachePath(_pickedCopy), isTrue);
       expect(isPickedCachePath(_pickedCopyVideo), isTrue);
       // Windows separators, should the host ever produce them.
+      expect(isPickedCachePath(r'C:\cache\overhop-picked\8f2c\x.bin'), isTrue);
+      // Legacy pre-0.3.0 picked cache paths remain recognised.
       expect(isPickedCachePath(r'C:\cache\lanlink-picked\8f2c\x.bin'), isTrue);
     });
 
@@ -564,6 +566,9 @@ void main() {
     });
 
     test('the last segment is a file name, not the directory', () {
+      expect(isPickedCachePath('/home/k/overhop-picked'), isFalse,
+          reason: 'a *file* the user happens to call that is not our directory');
+      expect(isPickedCachePath('overhop-picked'), isFalse);
       expect(isPickedCachePath('/home/k/lanlink-picked'), isFalse,
           reason: 'a *file* the user happens to call that is not our directory');
       expect(isPickedCachePath('lanlink-picked'), isFalse);

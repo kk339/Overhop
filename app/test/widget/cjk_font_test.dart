@@ -25,11 +25,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:lanlink_app/app.dart';
-import 'package:lanlink_app/data/fake/fake_backend.dart';
-import 'package:lanlink_app/main.dart';
-import 'package:lanlink_app/ui/fonts.dart';
-import 'package:lanlink_app/ui/theme.dart';
+import 'package:overhop_app/app.dart';
+import 'package:overhop_app/data/fake/fake_backend.dart';
+import 'package:overhop_app/main.dart';
+import 'package:overhop_app/ui/fonts.dart';
+import 'package:overhop_app/ui/theme.dart';
 
 import '../support/pump_app.dart';
 
@@ -71,7 +71,7 @@ void main() {
       'does the style that paints a Chinese label', (WidgetTester tester) async {
     final FakeBackend backend = FakeBackend();
     addTearDown(backend.dispose);
-    await tester.pumpWidget(LanlinkApp(deps: testDeps(backend)));
+    await tester.pumpWidget(OverhopApp(deps: testDeps(backend)));
     await tester.pumpAndSettle();
 
     // 1. `Theme.of` from inside the real tree (criterion: not just the config).

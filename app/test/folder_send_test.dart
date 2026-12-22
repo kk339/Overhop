@@ -12,10 +12,10 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_core/lanlink_core.dart' show kMaxRelativePathChars;
+import 'package:overhop_core/overhop_core.dart' show kMaxRelativePathChars;
 
-import 'package:lanlink_app/data/real/receiver_path_budget.dart';
-import 'package:lanlink_app/domain/folder_send.dart';
+import 'package:overhop_app/data/real/receiver_path_budget.dart';
+import 'package:overhop_app/domain/folder_send.dart';
 
 /// Builds a lister over an in-memory tree: `absolute path -> direct children`.
 FolderLister _listerOf(Map<String, List<FolderEntry>> tree) {

@@ -3,7 +3,7 @@
 
 #include <flutter/binary_messenger.h>
 
-// Registers the "lanlink/clipboard" method channel.
+// Registers the "overhop/clipboard" method channel.
 //
 // Reads copied file paths (CF_HDROP) or bitmap screenshots (CF_BITMAP, encoded
 // as PNG to a temp directory via WIC) from the Windows clipboard so Ctrl+V in

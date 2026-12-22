@@ -112,7 +112,7 @@ DesktopTrayController::DesktopTrayController(
   if (messenger) {
     channel_ =
         std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-            messenger, "lanlink/desktop_tray",
+            messenger, "overhop/desktop_tray",
             &flutter::StandardMethodCodec::GetInstance());
     channel_->SetMethodCallHandler(
         [this](const flutter::MethodCall<flutter::EncodableValue>& call,

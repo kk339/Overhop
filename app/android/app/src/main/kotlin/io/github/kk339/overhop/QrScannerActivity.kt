@@ -1,4 +1,4 @@
-package io.github.kk339.lanlink
+package io.github.kk339.overhop
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -65,9 +65,9 @@ import kotlin.math.roundToInt
  */
 class QrScannerActivity : Activity() {
     companion object {
-        const val EXTRA_QR_TEXT = "io.github.kk339.lanlink.extra.QR_TEXT"
-        const val EXTRA_QR_ERROR = "io.github.kk339.lanlink.extra.QR_ERROR"
-        private const val LOG_TAG = "lanlink.qr"
+        const val EXTRA_QR_TEXT = "io.github.kk339.overhop.extra.QR_TEXT"
+        const val EXTRA_QR_ERROR = "io.github.kk339.overhop.extra.QR_ERROR"
+        private const val LOG_TAG = "overhop.qr"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())

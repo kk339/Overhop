@@ -13,8 +13,8 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/data/real/system_platform_ports.dart';
-import 'package:lanlink_core/lanlink_core.dart' show sha256FileHex;
+import 'package:overhop_app/data/real/system_platform_ports.dart';
+import 'package:overhop_core/overhop_core.dart' show sha256FileHex;
 
 /// A port over a throwaway settings path — the constructor touches nothing.
 SystemPlatformPorts _ports(Directory dir) => SystemPlatformPorts(

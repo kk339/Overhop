@@ -58,7 +58,7 @@ using Microsoft::WRL::ComPtr;
 // Diagnostics
 // ---------------------------------------------------------------------------
 
-// One switch for the whole file: `set LANLINK_DRAG_OUT_LOG=1` (any value except
+// One switch for the whole file: `set OVERHOP_DRAG_OUT_LOG=1` (any value except
 // "0") and every drag prints its paths, the allowed effect and the final effect
 // to the debugger and to the console when one is attached (`flutter run`).
 //
@@ -72,7 +72,7 @@ bool DragLogEnabled() {
   if (cached < 0) {
     wchar_t value[8] = {};
     const DWORD written =
-        GetEnvironmentVariableW(L"LANLINK_DRAG_OUT_LOG", value, 8);
+        GetEnvironmentVariableW(L"OVERHOP_DRAG_OUT_LOG", value, 8);
     cached = (written > 0 && value[0] != L'0') ? 1 : 0;
   }
   return cached == 1;
@@ -100,14 +100,14 @@ void DragLog(const std::wstring& line) {
     return;
   }
   // The debugger / DebugView copy: works in a release build with no console.
-  OutputDebugStringW(L"[lanlink drag] ");
+  OutputDebugStringW(L"[overhop drag] ");
   OutputDebugStringW(line.c_str());
   OutputDebugStringW(L"\n");
   // The console copy: `flutter run`, or CreateAndAttachConsole when a debugger is
   // present. fprintf (not fwprintf) so this never fights the narrow `fprintf`
   // calls `win32_window.cpp` already makes on the same stream.
   const std::string utf8 = Utf8Of(line);
-  fprintf(stderr, "[lanlink drag] %s\n", utf8.c_str());
+  fprintf(stderr, "[overhop drag] %s\n", utf8.c_str());
   fflush(stderr);
 }
 
@@ -541,7 +541,7 @@ void RegisterDragOutChannel(flutter::BinaryMessenger* messenger, HWND window) {
 
   g_channel =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          messenger, "lanlink/drag_out",
+          messenger, "overhop/drag_out",
           &flutter::StandardMethodCodec::GetInstance());
 
   g_channel->SetMethodCallHandler(

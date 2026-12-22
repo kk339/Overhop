@@ -34,7 +34,12 @@ import 'session_repository.dart';
 /// `cacheDir/lanlink-picked/<uuid>/` (`MainActivity.copyPickedUri`), and the
 /// Dart cleaner must recognise it. One constant, one spelling — the same rule
 /// `kStalledError` follows.
-const String kPickedCacheDirectoryName = 'lanlink-picked';
+const String kPickedCacheDirectoryName = 'overhop-picked';
+
+/// Legacy pre-0.3.0 temporary copy directory name, recognised by
+/// [isPickedCachePath] so historical database rows from upgraded installs are
+/// still identified as app-managed cache copies.
+const String _kLegacyPickedCacheDirectoryName = 'lanlink-picked';
 
 /// Whether [path] is **shaped like one of this app's own temporary copies** —
 /// i.e. it lives *inside* a `lanlink-picked/` directory (0.2.49).
@@ -65,7 +70,8 @@ bool isPickedCachePath(String path) {
   final List<String> segments = path.split(RegExp(r'[\\/]'));
   // The last segment is the file name; only an ancestor can be the directory.
   for (int i = 0; i < segments.length - 1; i += 1) {
-    if (segments[i] == kPickedCacheDirectoryName) {
+    if (segments[i] == kPickedCacheDirectoryName ||
+        segments[i] == _kLegacyPickedCacheDirectoryName) {
       return true;
     }
   }

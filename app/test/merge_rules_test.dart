@@ -6,8 +6,8 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lanlink_app/domain/models.dart';
-import 'package:lanlink_app/domain/selectors.dart';
+import 'package:overhop_app/domain/models.dart';
+import 'package:overhop_app/domain/selectors.dart';
 
 PeerDevice _device(
   String fingerprint, {
