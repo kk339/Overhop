@@ -34,6 +34,7 @@ import 'dart:ui' show PathMetric;
 import 'package:flutter/material.dart';
 
 import '../../domain/models.dart';
+import '../fonts.dart';
 import '../format.dart';
 import '../scope.dart';
 import '../theme.dart';
@@ -658,6 +659,7 @@ class DeviceRow extends StatelessWidget {
                           textStyle: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
+                            fontFamilyFallback: kCjkFallback,
                           ),
                         ),
                       ),

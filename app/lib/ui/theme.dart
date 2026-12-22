@@ -381,7 +381,10 @@ ThemeData _applyOverhopComponentThemes(
       style: FilledButton.styleFrom(
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        textStyle: const TextStyle(fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(
+          fontWeight: FontWeight.w500,
+          fontFamilyFallback: kCjkFallback,
+        ),
         shape: overhopSquircleShape(12),
       ),
     ),
@@ -391,14 +394,20 @@ ThemeData _applyOverhopComponentThemes(
         foregroundColor: onSurface,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         side: BorderSide(color: hairline, width: 1),
-        textStyle: const TextStyle(fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(
+          fontWeight: FontWeight.w500,
+          fontFamilyFallback: kCjkFallback,
+        ),
         shape: overhopSquircleShape(12),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        textStyle: const TextStyle(fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(
+          fontWeight: FontWeight.w500,
+          fontFamilyFallback: kCjkFallback,
+        ),
         shape: overhopSquircleShape(10),
       ),
     ),

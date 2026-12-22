@@ -20,6 +20,28 @@
 
 ---
 
+## 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/desktop-conversation.png" width="860" alt="Overhop 桌面版（浅色）：三栏会话与图文文件传输">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/mobile-devices.png" width="250" alt="Overhop 手机版：新图标顶栏、扫一扫与附近在线设备">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/mobile-conversation.png" width="250" alt="Overhop 手机版：沉浸会话页与两行快捷输入栏">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/mobile-files.png" width="250" alt="Overhop 手机版：精简最近文件与七分类视图">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop-settings.png" width="860" alt="Overhop 桌面版（深色）：外观、传输网络与后台托盘通知设置">
+</p>
+
+<p align="center"><sub>截图均取自当前版本真实界面（演示设备名、局域网 IP 与文件名为脱敏假数据）。</sub></p>
+
+---
+
 ## 它是什么 / 不是什么
 
 | 是 | 不是 |
