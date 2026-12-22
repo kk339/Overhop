@@ -1,9 +1,9 @@
 /// Native platform adapter for [SystemPresencePort].
 ///
 /// Wires:
-/// * Windows `lanlink/desktop_tray` (`configureTray`, `showNotification`,
-///   `restoreWindow`, and host callbacks `onNotificationTap` /
-///   `onToggleAccepting`).
+/// * Windows `lanlink/desktop_tray` (`configureTray`, `setWindowTheme`,
+///   `showNotification`, `restoreWindow`, and host callbacks
+///   `onNotificationTap` / `onToggleAccepting`).
 /// * Android `lanlink/system_notifications` (`showNotification`,
 ///   `takeInitialNotificationPeer`, and host callback `onNotificationTap`).
 ///
@@ -87,6 +87,23 @@ class NativeSystemPresence implements SystemPresencePort {
       _log('configureTray failed: ${error.message ?? error.code}');
     } on MissingPluginException {
       _log('configureTray channel unavailable');
+    }
+  }
+
+  @override
+  Future<void> setWindowTheme({required bool dark}) async {
+    if (!supportsTray || _disposed) {
+      return;
+    }
+    try {
+      await _windowsTrayChannel.invokeMethod<void>(
+        'setWindowTheme',
+        <String, Object>{'dark': dark},
+      );
+    } on PlatformException catch (error) {
+      _log('setWindowTheme failed: ${error.message ?? error.code}');
+    } on MissingPluginException {
+      _log('setWindowTheme channel unavailable');
     }
   }
 

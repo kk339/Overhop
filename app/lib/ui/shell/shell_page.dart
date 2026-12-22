@@ -102,10 +102,12 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       <String, _PendingFileNotification>{};
   bool? _lastTrayCloseToTray;
   bool? _lastTrayAccepting;
+  bool? _lastWindowDark;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncWindowTheme();
     if (_shell != null) {
       return;
     }
@@ -202,6 +204,22 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
         });
       }),
     );
+  }
+
+  void _syncWindowTheme() {
+    if (!mounted) {
+      return;
+    }
+    final SystemPresencePort presence = context.deps.systemPresence;
+    if (!presence.supportsTray) {
+      return;
+    }
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_lastWindowDark == isDark) {
+      return;
+    }
+    _lastWindowDark = isDark;
+    unawaited(presence.setWindowTheme(dark: isDark));
   }
 
   void _syncTrayFromSettings() {

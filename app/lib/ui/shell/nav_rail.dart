@@ -133,8 +133,8 @@ class NavRail extends StatelessWidget {
     );
   }
 
-  /// The rail's head — **brand only**: the mark + `lanlink`, on the shared
-  /// [kPaneHeaderHeight] line.
+  /// The rail's head — **brand only**: the vector Overhop `3A` mark +
+  /// [kAppName], on the shared [kPaneHeaderHeight] line.
   ///
   /// **Why the device name is not here (UI review).** This row used to be a
   /// device identity head (`My Laptop` + `A182C3D4`), and the 本机身份 card at
@@ -143,40 +143,18 @@ class NavRail extends StatelessWidget {
   /// says whose app this is, the bottom says which machine it is, and the device
   /// name appears **exactly once** in the rail (the card).
   ///
-  /// The mark is a **drawn** logo tile — `primary` fill, 6 dp radius, a white
-  /// `Icons.link_rounded` at 13 in a 20 dp square — not `assets/brand/mark.png`.
-  ///
-  /// **Why not the bundled artwork (this is a deliberate deviation, reported to
-  /// the lead):** the transparent prism PNG is drawn through `Image.asset`, and
-  /// adding an `Image` to the desktop shell changes what `find.byType(Image)`
-  /// means for **six** existing tests outside this task's scope (they count the
-  /// shell's images — `thumbnail_e2e_test`'s 40×40 row, `bubble_copy_button`,
-  /// `edge_cases` E9/E15, `phone_media_bubble`). They are all green with a drawn
-  /// tile and red with the asset, and re-scoping other people's finders is not
-  /// this task's to do. The UI spec allows exactly this fallback ("primary 底 +
-  /// 圆角 + 白色 link 图标"), and it keeps the rail's identity **one widget, no
-  /// asset pipeline**. If the real mark is wanted here later, the honest fix is
-  /// the six finders, not this line.
+  /// Drawn directly with [CustomPaint] (`_OverhopBrandMarkPainter`) instead of
+  /// `Image.asset` so it stays resolution-independent at 22×22 and does not
+  /// alter `find.byType(Image)` counts in existing desktop widget tests.
   ///
   /// It is deliberately **not tappable**: there is nothing behind a logo, and a
-  /// dead-looking tap target in the header is worse than none. (The old head
-  /// was a shortcut to 设置; the rail's own 设置 entry is one row below it.)
+  /// dead-looking tap target in the header is worse than none.
   Widget _brandRow(ThemeData theme) {
-    final Widget mark = Container(
-      width: 20,
-      height: 20,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primary,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Icon(
-        Icons.link_rounded,
-        size: 13,
-        // `onPrimary`, not `Colors.white`: the theme pins it to white in both
-        // brightnesses (see `buildDarkTheme`'s note), so a white-on-primary
-        // glyph stays legible without hard-coding the colour here.
-        color: theme.colorScheme.onPrimary,
+    final Widget mark = CustomPaint(
+      key: const ValueKey<String>('nav-rail-brand-mark'),
+      size: const Size.square(22),
+      painter: _OverhopBrandMarkPainter(
+        dark: theme.brightness == Brightness.dark,
       ),
     );
     return SizedBox(
@@ -707,4 +685,100 @@ class NavRail extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pure-2D vector painter for the Overhop `3A` brand mark (512×512 design
+/// coordinates scaled to the target square).
+class _OverhopBrandMarkPainter extends CustomPainter {
+  const _OverhopBrandMarkPainter({required this.dark});
+
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double edge = size.width < size.height ? size.width : size.height;
+    final Rect rect = Offset.zero & size;
+    final double radius = edge * 0.24;
+
+    // 1. Dark squircle plate: #121824 (top) -> #0B0F17 (bottom).
+    final RRect plate = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final Paint platePaint = Paint()
+      ..isAntiAlias = true
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[Color(0xFF121824), Color(0xFF0B0F17)],
+      ).createShader(rect);
+    canvas.drawRRect(plate, platePaint);
+
+    // 2. Vector `3A` mark geometry in 512×512 coordinates.
+    canvas.save();
+    canvas.scale(size.width / 512.0, size.height / 512.0);
+
+    // Outer 45° chamfered chevron: #38BDF8 at (100,412) -> #2563EB at (412,100).
+    final Path outerChevron = Path()
+      ..moveTo(184, 116)
+      ..lineTo(396, 116)
+      ..lineTo(396, 328)
+      ..lineTo(344, 380)
+      ..lineTo(344, 168)
+      ..lineTo(132, 168)
+      ..close();
+    final Paint outerPaint = Paint()
+      ..isAntiAlias = true
+      ..shader = const LinearGradient(
+        begin: Alignment.bottomLeft,
+        end: Alignment.topRight,
+        colors: <Color>[Color(0xFF38BDF8), Color(0xFF2563EB)],
+      ).createShader(const Rect.fromLTRB(100, 100, 412, 412));
+    canvas.drawPath(outerChevron, outerPaint);
+
+    // Inner 45° chamfered chevron: solid #FFFFFF.
+    final Path innerChevron = Path()
+      ..moveTo(168, 224)
+      ..lineTo(288, 224)
+      ..lineTo(288, 344)
+      ..lineTo(236, 396)
+      ..lineTo(236, 276)
+      ..lineTo(116, 276)
+      ..close();
+    final Paint innerPaint = Paint()
+      ..isAntiAlias = true
+      ..color = const Color(0xFFFFFFFF);
+    canvas.drawPath(innerChevron, innerPaint);
+
+    // Origin diamond node: solid #38BDF8.
+    final Path diamond = Path()
+      ..moveTo(150, 328)
+      ..lineTo(184, 362)
+      ..lineTo(150, 396)
+      ..lineTo(116, 362)
+      ..close();
+    final Paint diamondPaint = Paint()
+      ..isAntiAlias = true
+      ..color = const Color(0xFF38BDF8);
+    canvas.drawPath(diamond, diamondPaint);
+
+    canvas.restore();
+
+    // 3. Subtle 1px inner border in dark mode so the badge separates crisply
+    // from the dark navigation rail.
+    if (dark) {
+      final double innerRadius = (radius - 0.5).clamp(0.0, edge);
+      final RRect border = RRect.fromRectAndRadius(
+        rect.deflate(0.5),
+        Radius.circular(innerRadius),
+      );
+      final Paint borderPaint = Paint()
+        ..isAntiAlias = true
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = Colors.white.withValues(alpha: 0.14);
+      canvas.drawRRect(border, borderPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OverhopBrandMarkPainter oldDelegate) =>
+      oldDelegate.dark != dark;
 }

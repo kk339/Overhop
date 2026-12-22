@@ -4,7 +4,7 @@ description: >-
   as messages. A Flutter app sitting on the frozen M1 discovery layer, M2
   transfer path and M3 session data layer. Depends on lanlink_core + lanlink_store
   (path), never on lanlink_cli.
-version: 0.2.75+75
+version: 0.3.0+80
 publish_to: none
 
 environment:

@@ -10,10 +10,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lanlink_app/app.dart';
 import 'package:lanlink_app/data/real/native_system_presence.dart';
 import 'package:lanlink_app/data/real/system_platform_ports.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/domain/system_presence.dart';
+import 'package:lanlink_app/ui/appearance.dart';
 import 'package:lanlink_app/ui/shell/shell_module.dart';
 import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 import 'package:path/path.dart' as p;
@@ -58,6 +60,7 @@ class FakeSystemPresencePort implements SystemPresencePort {
       StreamController<SystemPresenceEvent>.broadcast();
 
   final List<TrayCall> trayCalls = <TrayCall>[];
+  final List<bool> windowThemes = <bool>[];
   final List<NotificationCall> notifications = <NotificationCall>[];
 
   @override
@@ -75,6 +78,11 @@ class FakeSystemPresencePort implements SystemPresencePort {
     required bool accepting,
   }) async {
     trayCalls.add(TrayCall(closeToTray: closeToTray, accepting: accepting));
+  }
+
+  @override
+  Future<void> setWindowTheme({required bool dark}) async {
+    windowThemes.add(dark);
   }
 
   @override
@@ -269,6 +277,59 @@ void main() {
           find.byKey(const ValueKey<String>('phone-conversation-detail-button')),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'syncs setWindowTheme on initial light mode and live theme switches',
+      (WidgetTester tester) async {
+        useSurfaceSize(tester, const Size(1200, 800));
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        AppearanceController.instance.hydrateFromWire(
+          themeMode: 'system',
+          accent: 'blue',
+        );
+        addTearDown(() {
+          AppearanceController.instance.hydrateFromWire(
+            themeMode: 'system',
+            accent: 'blue',
+          );
+        });
+
+        final FakeBackend backend = FakeBackend.threeDevices();
+        addTearDown(backend.dispose);
+        final FakeSystemPresencePort presence = FakeSystemPresencePort(
+          supportsTray: true,
+          supportsBackgroundNotifications: true,
+        );
+        addTearDown(presence.dispose);
+
+        await tester.pumpWidget(
+          LanlinkApp(deps: testDeps(backend, systemPresence: presence)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(presence.windowThemes, <bool>[false]);
+
+        // Switch explicitly to dark mode.
+        AppearanceController.instance.setThemeMode(ThemeMode.dark);
+        await tester.pumpAndSettle();
+        expect(presence.windowThemes, <bool>[false, true]);
+
+        // Switch explicitly back to light mode.
+        AppearanceController.instance.setThemeMode(ThemeMode.light);
+        await tester.pumpAndSettle();
+        expect(presence.windowThemes, <bool>[false, true, false]);
+
+        // Follow system brightness when system switches to dark.
+        AppearanceController.instance.setThemeMode(ThemeMode.system);
+        await tester.pumpAndSettle();
+        expect(presence.windowThemes, <bool>[false, true, false]);
+
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        await tester.pumpAndSettle();
+        expect(presence.windowThemes, <bool>[false, true, false, true]);
       },
     );
   });
@@ -581,6 +642,8 @@ void main() {
       expect(presence.supportsBackgroundNotifications, isTrue);
 
       await presence.configureTray(closeToTray: false, accepting: true);
+      await presence.setWindowTheme(dark: true);
+      await presence.setWindowTheme(dark: false);
       final bool shown = await presence.showIncomingNotification(
         title: 'Title',
         body: 'Body',
@@ -592,9 +655,13 @@ void main() {
         calls[0].arguments,
         <String, Object>{'closeToTray': false, 'accepting': true},
       );
-      expect(calls[1].method, 'showNotification');
+      expect(calls[1].method, 'setWindowTheme');
+      expect(calls[1].arguments, <String, Object>{'dark': true});
+      expect(calls[2].method, 'setWindowTheme');
+      expect(calls[2].arguments, <String, Object>{'dark': false});
+      expect(calls[3].method, 'showNotification');
       expect(
-        calls[1].arguments,
+        calls[3].arguments,
         <String, Object>{
           'title': 'Title',
           'body': 'Body',
@@ -661,6 +728,7 @@ void main() {
 
       expect(await presence.takeInitialNotificationPeer(), 'PEER99');
       expect(await presence.takeInitialNotificationPeer(), isNull);
+      await presence.setWindowTheme(dark: true);
       expect(
         await presence.showIncomingNotification(
           title: 'T',

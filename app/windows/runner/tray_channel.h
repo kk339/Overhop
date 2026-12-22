@@ -39,6 +39,7 @@ class DesktopTrayController {
   std::wstring CurrentTooltip() const;
   void RestoreWindow();
   void ShowContextMenu();
+  void ApplyWindowTheme(bool dark);
 
   HWND hwnd_ = nullptr;
   HICON icon_ = nullptr;

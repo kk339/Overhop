@@ -43,11 +43,16 @@ void main() {
       findsOneWidget,
       reason: '导轨顶部是品牌行：Overhop',
     );
-    expect(
-      find.descendant(of: rail, matching: find.byIcon(Icons.link_rounded)),
-      findsOneWidget,
-      reason: '品牌行左侧是 logo 方块（primary 底 + 白色 link 图标，UI 规格的兜底画法）',
+    final Finder brandMark = find.descendant(
+      of: rail,
+      matching: find.byKey(const ValueKey<String>('nav-rail-brand-mark')),
     );
+    expect(
+      brandMark,
+      findsOneWidget,
+      reason: '品牌行左侧是 22×22 矢量 Overhop 品牌徽标（CustomPaint，不引入 Image 节点）',
+    );
+    expect(tester.widget<CustomPaint>(brandMark).size, const Size.square(22));
     expect(find.textContaining('接收已'), findsWidgets);
   });
 }

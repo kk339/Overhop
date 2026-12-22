@@ -252,6 +252,17 @@ void DesktopTrayController::HandleMethodCall(
     return;
   }
 
+  if (method == "setWindowTheme") {
+    bool dark = false;
+    if (const auto* args =
+            std::get_if<flutter::EncodableMap>(call.arguments())) {
+      FindBool(*args, "dark", &dark);
+    }
+    ApplyWindowTheme(dark);
+    result->Success();
+    return;
+  }
+
   result->NotImplemented();
 }
 
@@ -378,4 +389,45 @@ void DesktopTrayController::ShowContextMenu() {
     default:
       break;
   }
+}
+
+void DesktopTrayController::ApplyWindowTheme(bool dark) {
+  if (!hwnd_ || !IsWindow(hwnd_)) {
+    return;
+  }
+
+  using DwmSetWindowAttributeFn =
+      HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+
+  HMODULE dwmapi = LoadLibraryW(L"dwmapi.dll");
+  if (!dwmapi) {
+    return;
+  }
+
+  const auto set_window_attribute = reinterpret_cast<DwmSetWindowAttributeFn>(
+      GetProcAddress(dwmapi, "DwmSetWindowAttribute"));
+  if (set_window_attribute) {
+    constexpr DWORD kDwmwaUseImmersiveDarkModeBefore20H1 = 19;
+    constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+    constexpr DWORD kDwmwaCaptionColor = 35;
+    constexpr COLORREF kDwmwaColorDefault = 0xFFFFFFFFu;
+
+    const BOOL use_dark = dark ? TRUE : FALSE;
+    const HRESULT hr = set_window_attribute(
+        hwnd_, kDwmwaUseImmersiveDarkMode, &use_dark,
+        static_cast<DWORD>(sizeof(use_dark)));
+    if (FAILED(hr)) {
+      static_cast<void>(set_window_attribute(
+          hwnd_, kDwmwaUseImmersiveDarkModeBefore20H1, &use_dark,
+          static_cast<DWORD>(sizeof(use_dark))));
+    }
+
+    const COLORREF caption_color =
+        dark ? RGB(0x13, 0x17, 0x20) : kDwmwaColorDefault;
+    static_cast<void>(set_window_attribute(
+        hwnd_, kDwmwaCaptionColor, &caption_color,
+        static_cast<DWORD>(sizeof(caption_color))));
+  }
+
+  FreeLibrary(dwmapi);
 }

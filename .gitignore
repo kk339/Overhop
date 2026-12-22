@@ -6,6 +6,7 @@
 *.dill
 
 # 交付包与二进制
+dist/
 *.apk
 *.aab
 *.zip

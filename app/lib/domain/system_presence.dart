@@ -47,6 +47,10 @@ abstract interface class SystemPresencePort {
     required bool accepting,
   });
 
+  /// Syncs the native desktop window title bar / frame theme with the active
+  /// app brightness. No-op on platforms where [supportsTray] is `false`.
+  Future<void> setWindowTheme({required bool dark});
+
   /// Shows a background notification when the app is not actively focused.
   ///
   /// Returns `true` when the platform posted the notification, `false` when it
@@ -87,6 +91,9 @@ class NoopSystemPresence implements SystemPresencePort {
     required bool closeToTray,
     required bool accepting,
   }) async {}
+
+  @override
+  Future<void> setWindowTheme({required bool dark}) async {}
 
   @override
   Future<bool> showIncomingNotification({
