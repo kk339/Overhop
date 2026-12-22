@@ -89,6 +89,9 @@ const String kPathResume = '$kApiBase/resume';
 /// `POST` — cancel an in-progress session (M2).
 const String kPathCancel = '$kApiBase/cancel';
 
+/// `POST` — optional batch-finish signal closing an upload session.
+const String kPathFinish = '$kApiBase/finish';
+
 // --- Frame type markers (the `t` field of every JSON frame, docs/13 §7.1) ---
 
 /// UDP multicast announcement.
@@ -117,6 +120,9 @@ const String kFramePutReply = 'put.reply';
 
 /// Resume offset reply (reserved; `GET /resume`).
 const String kFrameResumeReply = 'resume.reply';
+
+/// Optional batch-finish signal (`POST /finish`).
+const String kFrameFinish = 'finish';
 
 /// Unified error body for any non-2xx response.
 const String kFrameError = 'error';

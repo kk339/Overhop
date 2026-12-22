@@ -38,6 +38,13 @@ typedef PeerSeenCallback = void Function(DeviceInfo peer, String remoteAddress);
 /// Called once a file has been fully received and verified.
 typedef UploadFinishedCallback = void Function(ReceivedFile file);
 
+/// Called when a sender sends `POST /finish` for an open upload session.
+typedef BatchFinishedCallback = void Function(
+  String sessionId, {
+  required int completedFiles,
+  required int declaredFiles,
+});
+
 /// Why this receiver refused an inbound request.
 ///
 /// Feeds the receiver's **own** UI trace. A refusal happens before any database
@@ -162,6 +169,7 @@ class PeerServer {
     this.onTextReceived,
     this.onInboundProgress,
     this.onInboundSessionEnded,
+    this.onBatchFinished,
     this.onLog,
     this.hashWorkerSpawner,
     this.beforeResolveTarget,
@@ -257,6 +265,9 @@ class PeerServer {
 
   /// Invoked once a session that emitted inbound progress completes or aborts.
   final InboundSessionEndedCallback? onInboundSessionEnded;
+
+  /// Invoked when a sender closes an open session via `POST /finish`.
+  final BatchFinishedCallback? onBatchFinished;
 
   /// Optional diagnostic sink. When `null` the server stays silent.
   final void Function(String message)? onLog;
@@ -402,6 +413,8 @@ class PeerServer {
         await _handleResume(request);
       } else if (path == kPathCancel && request.method == 'POST') {
         await _handleCancel(request);
+      } else if (path == kPathFinish && request.method == 'POST') {
+        await _handleFinish(request);
       } else if (path == kPathInfo) {
         _writeJson(
           request,
@@ -1634,6 +1647,31 @@ class PeerServer {
       request,
       HttpStatus.ok,
       encodeFrame(kFrameAck, <String, dynamic>{}),
+    );
+  }
+
+  Future<void> _handleFinish(HttpRequest request) async {
+    final Map<String, dynamic>? body = await _readJsonBody(request);
+    final String? querySession = request.uri.queryParameters['session'];
+    final String sessionId = (querySession != null && querySession.isNotEmpty)
+        ? querySession
+        : ((body?['session'] as String?) ?? '');
+    final _UploadSession? removed =
+        sessionId.isEmpty ? null : _sessions.remove(sessionId);
+    if (removed != null) {
+      _log('session $sessionId finished '
+          '(${removed.completedFiles}/${removed.totalFiles})');
+      _notifySessionEnded(removed, completed: true);
+      onBatchFinished?.call(
+        sessionId,
+        completedFiles: removed.completedFiles,
+        declaredFiles: removed.totalFiles,
+      );
+    }
+    _writeJson(
+      request,
+      HttpStatus.ok,
+      encodeFrame(kFrameAck, <String, dynamic>{'session': sessionId}),
     );
   }
 

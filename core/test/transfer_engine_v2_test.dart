@@ -102,6 +102,7 @@ void main() {
     void Function(InboundTransferUpdate)? onProgress,
     void Function(String, {required bool completed})? onEnded,
     void Function(ReceivedFile)? onFinished,
+    BatchFinishedCallback? onBatchFinished,
   }) async {
     final PeerServer s = PeerServer(
       alias: 'Overhop-Receiver',
@@ -119,6 +120,7 @@ void main() {
       onInboundSessionEnded: onEnded ??
           (String id, {required bool completed}) =>
               endedSessions.add((id, completed)),
+      onBatchFinished: onBatchFinished,
     );
     await s.start();
     return s;
@@ -1062,6 +1064,114 @@ void main() {
           Directory(pathlib.join(saveDir.path, '.overhop_partials'));
       if (await partialsDir.exists()) {
         expect(await partialsDir.list().toList(), isEmpty);
+      }
+    });
+  });
+
+  group('optional batch-finish signal', () {
+    test(
+        'PeerClient.finishSession closes a partial session, firing '
+        'onInboundSessionEnded(completed: true) and onBatchFinished', () async {
+      final List<(String, int, int)> batchFinishedEvents = <(String, int, int)>[];
+      final PeerServer customServer = await startServer(
+        onBatchFinished: (
+          String sid, {
+          required int completedFiles,
+          required int declaredFiles,
+        }) {
+          batchFinishedEvents.add((sid, completedFiles, declaredFiles));
+        },
+      );
+      final PeerClient customClient = PeerClient(
+        host: '127.0.0.1',
+        port: customServer.actualPort,
+        expectedFingerprint: customServer.fingerprint,
+      );
+      addTearDown(() async {
+        customClient.close();
+        await customServer.stop();
+      });
+
+      final File f1 = await writePatternFile('part1.bin', 64 * 1024, seed: 3);
+      final String sha1 = await sha256FileHex(f1);
+      final PrepareUploadResponse prepared = await customClient.prepareUpload(
+        self: self,
+        files: <FileMetadata>[
+          FileMetadata(
+            id: 'bf-1',
+            fileName: 'part1.bin',
+            size: 64 * 1024,
+            sha256: sha1,
+          ),
+          const FileMetadata(
+            id: 'bf-2',
+            fileName: 'skipped.bin',
+            size: 64 * 1024,
+          ),
+        ],
+      );
+
+      // Upload only the first file (second file skipped/failed on sender).
+      await customClient.upload(
+        sessionId: prepared.sessionId,
+        fileId: 'bf-1',
+        token: prepared.files['bf-1']!,
+        file: f1,
+      );
+
+      // Session is still open because only 1 of 2 files arrived.
+      expect(customServer.openSessionCount, 1);
+      expect(endedSessions, isEmpty);
+      expect(batchFinishedEvents, isEmpty);
+
+      // Sending POST /finish clears the partial session immediately.
+      await customClient.finishSession(sessionId: prepared.sessionId);
+
+      expect(customServer.openSessionCount, 0);
+      expect(endedSessions, <(String, bool)>[(prepared.sessionId, true)]);
+      expect(
+        batchFinishedEvents,
+        <(String, int, int)>[(prepared.sessionId, 1, 2)],
+      );
+
+      // Calling finishSession again is idempotent (200 OK, no duplicate callbacks).
+      await customClient.finishSession(sessionId: prepared.sessionId);
+      expect(endedSessions, hasLength(1));
+      expect(batchFinishedEvents, hasLength(1));
+    });
+
+    test(
+        'PeerClient.finishSession completes silently against an older peer '
+        'returning 404 or 405', () async {
+      for (final int status in <int>[
+        HttpStatus.notFound,
+        HttpStatus.methodNotAllowed,
+      ]) {
+        final HttpServer legacy = await HttpServer.bindSecure(
+          InternetAddress.loopbackIPv4,
+          0,
+          serverCert.toSecurityContext(),
+        );
+        legacy.listen((HttpRequest req) async {
+          await req.drain<void>();
+          req.response.statusCode = status;
+          req.response.write('unsupported');
+          await req.response.close();
+        });
+        final PeerClient legacyClient = PeerClient(
+          host: '127.0.0.1',
+          port: legacy.port,
+          expectedFingerprint: serverCert.fingerprint,
+        );
+        try {
+          await expectLater(
+            legacyClient.finishSession(sessionId: 'legacy-session'),
+            completes,
+          );
+        } finally {
+          legacyClient.close();
+          await legacy.close(force: true);
+        }
       }
     });
   });

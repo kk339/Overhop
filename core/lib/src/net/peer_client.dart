@@ -346,6 +346,29 @@ class PeerClient {
     await _readAll(response);
   }
 
+  /// `POST /api/lanlink/v1/finish?session=` — optional batch-finish signal.
+  ///
+  /// Notifies the receiver that the sender has finished this session (even if
+  /// some declared files were skipped or failed) so live receiving UI clears
+  /// promptly. Backward-compatible with older peers: `404` and `405` complete
+  /// silently without throwing.
+  Future<void> finishSession({required String sessionId}) async {
+    final request = await _client
+        .postUrl(_uri(kPathFinish, <String, String>{'session': sessionId}));
+    _writeJson(
+      request,
+      encodeFrame(kFrameFinish, <String, dynamic>{'session': sessionId}),
+    );
+    final response = await request.close();
+    final body = await _readAll(response);
+    if (response.statusCode == HttpStatus.ok ||
+        response.statusCode == HttpStatus.notFound ||
+        response.statusCode == HttpStatus.methodNotAllowed) {
+      return;
+    }
+    throw PeerHttpException(response.statusCode, 'finish failed', body);
+  }
+
   /// `GET /api/lanlink/v1/resume?session=&file=` — returns the byte offset the
   /// receiver already holds for [fileId].
   Future<int> resume({
