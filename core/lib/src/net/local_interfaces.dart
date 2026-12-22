@@ -197,7 +197,7 @@ InternetAddress? chooseEgressAfterChange(
 ///
 /// The decision itself is [selectPreferredMulticastInterface]; this enumerates
 /// the NICs and reports what it saw. [onLog] receives one line per candidate
-/// (with the reason it was kept or skipped) plus the verdict, so `lanlink.log`
+/// (with the reason it was kept or skipped) plus the verdict, so `overhop.log`
 /// can answer "which NIC did we pick, and why" after the fact.
 Future<LocalInterface?> selectDefaultMulticastInterface({
   void Function(String message)? onLog,

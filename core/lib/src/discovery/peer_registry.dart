@@ -110,7 +110,7 @@ final class PeerAdded extends PeerEvent {
 ///
 /// * `info.alias` — the name shown everywhere; a rename must repaint the list
 ///   (this was the only trigger before 0.2.47);
-/// * `info.port` — **the dial target.** A peer that restarts lanlink comes back
+/// * `info.port` — **the dial target.** A peer that restarts Overhop comes back
 ///   on a (possibly) different port while staying online and keeping its
 ///   fingerprint and alias, i.e. with no `PeerAdded` / `PeerCameOnline` /
 ///   `PeerWentOffline` to announce it. Silently absorbing the port change is how

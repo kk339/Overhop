@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:lanlink_cli/src/commands/history_command.dart';
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_cli/src/commands/history_command.dart';
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 /// A representative 64-char uppercase-hex SHA-256 / fingerprint.
@@ -17,7 +17,7 @@ void main() {
   late Directory tempDir;
 
   setUp(() {
-    tempDir = Directory.systemTemp.createTempSync('lanlink_t05_');
+    tempDir = Directory.systemTemp.createTempSync('overhop_t05_');
   });
 
   tearDown(() {
@@ -213,6 +213,6 @@ void _recordReceive(String dbPath) {
 }
 
 SessionStore _open(String dbPath, {required String prefix}) => SessionStore(
-      db: LanlinkDatabase.openFile(dbPath),
+      db: OverhopDatabase.openFile(dbPath),
       ids: SequentialIdGenerator(prefix: prefix),
     );

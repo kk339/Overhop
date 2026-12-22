@@ -43,7 +43,7 @@ class DeviceCertificate {
 
   /// Generates a fresh RSA-2048 self-signed certificate.
   static DeviceCertificate generate({
-    String commonName = 'lanlink',
+    String commonName = 'overhop',
     List<String>? subjectAltNames,
     int days = 3650,
   }) {
@@ -53,7 +53,7 @@ class DeviceCertificate {
 
     final attributes = <String, String>{
       'CN': commonName,
-      'O': 'lanlink',
+      'O': 'overhop',
     };
     final csr = X509Utils.generateRsaCsrPem(
       attributes,
@@ -95,7 +95,7 @@ class DeviceCertificate {
   /// new pair when they are missing.
   static Future<DeviceCertificate> loadOrCreate({
     required Directory directory,
-    String commonName = 'lanlink',
+    String commonName = 'overhop',
     List<String>? subjectAltNames,
     int days = 3650,
   }) async {

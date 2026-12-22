@@ -1,11 +1,11 @@
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'support/test_db.dart';
 
 void main() {
-  late LanlinkDatabase db;
+  late OverhopDatabase db;
   late ConversationsDao dao;
   late DevicesDao devices;
 

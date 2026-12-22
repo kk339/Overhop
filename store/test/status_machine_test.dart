@@ -1,4 +1,4 @@
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 const MessageStatus pending = MessageStatus.pending;

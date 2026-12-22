@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:path/path.dart' as pathlib;
 import 'package:test/test.dart';
 
@@ -33,7 +33,7 @@ void main() {
   late PeerClient client;
 
   setUpAll(() async {
-    root = await Directory.systemTemp.createTemp('lanlink_e2e_');
+    root = await Directory.systemTemp.createTemp('overhop_e2e_');
     // Two key pairs are generated once for the whole suite (RSA key generation
     // is slow); every test reuses them.
     serverCert = await DeviceCertificate.loadOrCreate(
@@ -61,8 +61,8 @@ void main() {
     textsReceived = <(DeviceInfo, TextMessage)>[];
     seen = <(DeviceInfo, String)>[];
     logs = <String>[];
-    saveDir = await Directory.systemTemp.createTemp('lanlink_e2e_recv_');
-    srcDir = await Directory.systemTemp.createTemp('lanlink_e2e_src_');
+    saveDir = await Directory.systemTemp.createTemp('overhop_e2e_recv_');
+    srcDir = await Directory.systemTemp.createTemp('overhop_e2e_src_');
     server = PeerServer(
       alias: 'Receiver',
       certificates: serverCert,
@@ -327,7 +327,7 @@ void main() {
     // injected spawner that throws is the same code path.
     final fallbackLogs = <String>[];
     final fallbackDir =
-        await Directory.systemTemp.createTemp('lanlink_fallback_');
+        await Directory.systemTemp.createTemp('overhop_fallback_');
     final fallbackReceived = <ReceivedFile>[];
     final fallback = PeerServer(
       alias: 'Fallback',
@@ -397,7 +397,7 @@ void main() {
     // so it re-reads the file it has already written and carries on.
     final crashLogs = <String>[];
     final crashDir =
-        await Directory.systemTemp.createTemp('lanlink_worker_crash_');
+        await Directory.systemTemp.createTemp('overhop_worker_crash_');
     final crashReceived = <ReceivedFile>[];
     final crashingServer = PeerServer(
       alias: 'Crashy',
@@ -995,8 +995,8 @@ void main() {
 
       // Criterion (e) asks for this in so many words, and it is worth spelling
       // out *why*: `startsWith` alone would accept
-      // `<tmp>/lanlink_e2e_recv_XXX` for a sibling
-      // `<tmp>/lanlink_e2e_recv_XXX_evil`, whereas `isWithin` compares whole
+      // `<tmp>/overhop_e2e_recv_XXX` for a sibling
+      // `<tmp>/overhop_e2e_recv_XXX_evil`, whereas `isWithin` compares whole
       // path components.
       expect(pathlib.isWithin(saveDir.path, landing.path), isTrue);
 

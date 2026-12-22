@@ -11,7 +11,7 @@ library;
 
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 
 /// The outcome of choosing the multicast egress interface.
 class InterfaceSelection {

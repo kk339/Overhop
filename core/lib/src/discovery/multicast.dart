@@ -364,7 +364,7 @@ class MulticastDiscovery {
         final RawDatagramSocket socket = await RawDatagramSocket.bind(
           target.address,
           _broadcastSourcePort,
-          // `true` so the app and a `lanlink discover` probe can coexist on one
+          // `true` so the app and an `overhop discover` probe can coexist on one
           // host, exactly like the receive socket does. We never read from
           // these sockets, so nothing about the sharing is ambiguous.
           reuseAddress: true,

@@ -7,9 +7,9 @@
 /// rather than deleted (spec §5.8).
 library;
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 
-import '../db/lanlink_database.dart';
+import '../db/overhop_database.dart';
 import '../db/time_codec.dart';
 import '../errors/store_errors.dart';
 import '../ids/ids.dart';
@@ -17,10 +17,10 @@ import '../models/conversation_record.dart';
 
 /// Reads and writes rows of the `conversations` table.
 class ConversationsDao {
-  /// Wraps an open [LanlinkDatabase] and the [IdGenerator] used for new ids.
+  /// Wraps an open [OverhopDatabase] and the [IdGenerator] used for new ids.
   ConversationsDao(this._db, this._ids);
 
-  final LanlinkDatabase _db;
+  final OverhopDatabase _db;
   final IdGenerator _ids;
 
   /// Returns the active conversation for `deviceFingerprint`, creating one

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 
 import 'interface_selection.dart';
 
-/// `lanlink announce` — only announce on the multicast group, do not react to
+/// `overhop announce` — only announce on the multicast group, do not react to
 /// peers. Used to debug "why can't the other side see me?".
 ///
 /// Options:
@@ -36,7 +36,7 @@ class AnnounceCommand {
     );
     final duration = _intOption(options, 'duration', 0);
     final interval = _intOption(options, 'interval', 5);
-    final certDir = Directory(options['certs'] ?? '.lanlink-certs/$alias');
+    final certDir = Directory(options['certs'] ?? '.overhop-certs/$alias');
 
     // Pin the multicast egress NIC. On a multi-NIC (or VPN) host the OS would
     // otherwise send announcements out of the wrong adapter, which is exactly
@@ -50,7 +50,7 @@ class AnnounceCommand {
 
     final certificate = await DeviceCertificate.loadOrCreate(
       directory: certDir,
-      commonName: 'lanlink-$alias',
+      commonName: 'overhop-$alias',
     );
 
     final info = DeviceInfo(
@@ -129,5 +129,5 @@ int _intOption(Map<String, String> options, String key, int fallback) {
 
 String _defaultAlias() {
   final hostname = Platform.localHostname;
-  return hostname.isEmpty ? 'lanlink' : hostname;
+  return hostname.isEmpty ? 'overhop' : hostname;
 }

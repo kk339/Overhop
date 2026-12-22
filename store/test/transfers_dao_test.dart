@@ -1,11 +1,11 @@
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:test/test.dart';
 
 import 'support/test_db.dart';
 
 void main() {
-  late LanlinkDatabase db;
+  late OverhopDatabase db;
   late TransfersDao dao;
 
   setUp(() {
@@ -195,7 +195,7 @@ void main() {
 }
 
 /// Inserts a bare `conversations` row (history-only: no device).
-void _seedConversation(LanlinkDatabase db, String id) {
+void _seedConversation(OverhopDatabase db, String id) {
   db.execute(
     'INSERT INTO conversations (id, created_at) VALUES (?, ?)',
     <Object?>[id, toEpochMillis(t0)],
@@ -203,7 +203,7 @@ void _seedConversation(LanlinkDatabase db, String id) {
 }
 
 /// Inserts a minimal valid `messages` row owned by `conv-1`.
-void _seedMessage(LanlinkDatabase db, String id) {
+void _seedMessage(OverhopDatabase db, String id) {
   db.execute(
     'INSERT INTO messages '
     '(id, conversation_id, direction, kind, created_at, updated_at, status, '
@@ -222,7 +222,7 @@ void _seedMessage(LanlinkDatabase db, String id) {
 }
 
 /// Inserts a minimal valid `files` row owned by `MSG1`.
-void _seedFile(LanlinkDatabase db, String id) {
+void _seedFile(OverhopDatabase db, String id) {
   db.execute(
     'INSERT INTO files (id, message_id, file_name, size) VALUES (?, ?, ?, ?)',
     <Object?>[id, 'MSG1', 'f-$id', 0],

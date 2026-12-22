@@ -1,6 +1,6 @@
-name: lanlink_cli
+name: overhop_cli
 description: >-
-  Command line front-end for the lanlink discovery layer (M1), the single-file
+  Command line front-end for the Overhop discovery layer (M1), the single-file
   transfer path (M2) and the session history data layer (M3). Provides the
   `discover`, `announce`, `send` and `history` subcommands.
 version: 0.1.0
@@ -9,10 +9,13 @@ publish_to: none
 environment:
   sdk: ^3.6.0
 
+executables:
+  overhop:
+
 dependencies:
-  lanlink_core:
+  overhop_core:
     path: ../core
-  lanlink_store:        # M3: session history data layer (pure Dart)
+  overhop_store:        # M3: session history data layer (pure Dart)
     path: ../store
 
 dev_dependencies:

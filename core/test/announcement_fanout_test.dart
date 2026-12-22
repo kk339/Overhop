@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// One announce cycle must cover **both** legs, with the byte-identical frame,

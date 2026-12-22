@@ -1,4 +1,4 @@
-/// HTTPS server implementing the lanlink endpoints:
+/// HTTPS server implementing the Overhop endpoints:
 /// `POST /hello`, `GET /info`, `POST /text`, `POST /prepare`, `POST /put`,
 /// `GET /resume`, `POST /cancel` (design `docs/13`).
 ///
@@ -147,7 +147,7 @@ const Duration kDefaultPartialTtl = Duration(hours: 24);
 /// Default upper bound on total disk space used by preserved `.part` files.
 const int kDefaultMaxPartialCacheBytes = 2 * 1024 * 1024 * 1024;
 
-/// A minimal but faithful lanlink HTTPS server for discovery and transfer.
+/// A minimal but faithful Overhop HTTPS server for discovery and transfer.
 class PeerServer {
   PeerServer({
     required this.alias,
@@ -275,7 +275,7 @@ class PeerServer {
   /// Test/benchmark seam for the receive path's hashing worker (0.2.16).
   ///
   /// `null` — the default and the only value production passes — spawns the real
-  /// `lanlink-hash-worker` isolate. Injecting a factory that throws forces
+  /// `overhop-hash-worker` isolate. Injecting a factory that throws forces
   /// [IsolateHasher]'s inline fallback, which is how the test suite and the
   /// `E:\tmp\perf` harness A/B "hash on a worker" against "hash on the receiving
   /// isolate" through the *real* server, with no production toggle to forget.

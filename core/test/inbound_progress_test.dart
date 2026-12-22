@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -23,7 +23,7 @@ void main() {
   late List<String> timeline;
 
   setUpAll(() async {
-    root = await Directory.systemTemp.createTemp('lanlink_inbound_prog_');
+    root = await Directory.systemTemp.createTemp('overhop_inbound_prog_');
     serverCert = await DeviceCertificate.loadOrCreate(
       directory: Directory(p(root, 'server-cert')),
     );
@@ -49,8 +49,8 @@ void main() {
     finished = <ReceivedFile>[];
     ended = <(String, bool)>[];
     timeline = <String>[];
-    saveDir = await Directory.systemTemp.createTemp('lanlink_inbound_recv_');
-    srcDir = await Directory.systemTemp.createTemp('lanlink_inbound_src_');
+    saveDir = await Directory.systemTemp.createTemp('overhop_inbound_recv_');
+    srcDir = await Directory.systemTemp.createTemp('overhop_inbound_src_');
     server = PeerServer(
       alias: 'Receiver-Phone',
       certificates: serverCert,

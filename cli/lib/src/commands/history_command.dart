@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 
-/// `lanlink history` — read back the M3 session history and print it.
+/// `overhop history` — read back the M3 session history and print it.
 ///
 /// Options:
 ///   * `--db <path>`   path to the history database (default:
-///                     `%LOCALAPPDATA%\lanlink\lanlink.db`). `--db` with no
+///                     `%LOCALAPPDATA%\overhop\overhop.db`). `--db` with no
 ///                     value uses that default location.
 ///   * `--json`        emit a single JSON object (`{db, conversations: [...]}`)
 ///                     for scripts instead of the human readable rendering
@@ -54,7 +54,7 @@ class HistoryCommand {
       return 0;
     }
 
-    final db = LanlinkDatabase.openFile(dbPath);
+    final db = OverhopDatabase.openFile(dbPath);
     final store = SessionStore(db: db, ids: RandomIdGenerator());
     try {
       final conversations =
@@ -207,13 +207,13 @@ class _MessageView {
 }
 
 /// The default on-disk database location (spec §11.4):
-/// `%LOCALAPPDATA%\lanlink\lanlink.db`, falling back to a home-relative path
+/// `%LOCALAPPDATA%\overhop\overhop.db`, falling back to a home-relative path
 /// on platforms without `LOCALAPPDATA`.
 String _defaultDbPath() {
   final base = Platform.environment['LOCALAPPDATA'] ??
       Platform.environment['XDG_DATA_HOME'] ??
       Directory.current.path;
-  return <String>[base, 'lanlink', 'lanlink.db'].join(Platform.pathSeparator);
+  return <String>[base, 'overhop', 'overhop.db'].join(Platform.pathSeparator);
 }
 
 /// Resolves `--db`: `null` when the option is absent, the default location when

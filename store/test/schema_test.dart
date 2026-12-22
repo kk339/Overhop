@@ -1,12 +1,12 @@
 import 'dart:io';
 
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 import 'support/test_db.dart';
 
 void main() {
-  late LanlinkDatabase db;
+  late OverhopDatabase db;
 
   setUp(() {
     db = openTestDatabase();
@@ -100,15 +100,15 @@ void main() {
   });
 
   test('reopening a file database is idempotent', () {
-    final dir = Directory.systemTemp.createTempSync('lanlink_store_schema_');
+    final dir = Directory.systemTemp.createTempSync('overhop_store_schema_');
     addTearDown(() => dir.deleteSync(recursive: true));
-    final path = '${dir.path}${Platform.pathSeparator}lanlink.db';
+    final path = '${dir.path}${Platform.pathSeparator}overhop.db';
 
-    final first = LanlinkDatabase.openFile(path);
+    final first = OverhopDatabase.openFile(path);
     final tablesBefore = _tableNames(first);
     first.close();
 
-    final second = LanlinkDatabase.openFile(path);
+    final second = OverhopDatabase.openFile(path);
     addTearDown(second.close);
     expect(_tableNames(second), tablesBefore);
     expect(second.selectAll('PRAGMA user_version').first['user_version'],
@@ -158,7 +158,7 @@ void main() {
 }
 
 /// The declared type of `table.column`, or `null` when the column is missing.
-String? _column(LanlinkDatabase db, String table, String column) {
+String? _column(OverhopDatabase db, String table, String column) {
   for (final row in db.selectAll('PRAGMA table_info($table)')) {
     if (row['name'] == column) {
       return row['type'] as String?;
@@ -168,13 +168,13 @@ String? _column(LanlinkDatabase db, String table, String column) {
 }
 
 /// The column names of [table], in declaration order.
-List<String> _columns(LanlinkDatabase db, String table) => db
+List<String> _columns(OverhopDatabase db, String table) => db
     .selectAll('PRAGMA table_info($table)')
     .map((row) => row['name'] as String)
     .toList();
 
 /// The user tables currently present in [db].
-Set<String> _tableNames(LanlinkDatabase db) => db
+Set<String> _tableNames(OverhopDatabase db) => db
     .selectAll("SELECT name FROM sqlite_master WHERE type = 'table'")
     .map((row) => row['name'] as String)
     .toSet();

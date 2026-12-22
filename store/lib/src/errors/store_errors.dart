@@ -1,4 +1,4 @@
-/// Exceptions raised deliberately by the lanlink session data layer.
+/// Exceptions raised deliberately by the Overhop session data layer.
 ///
 /// Every type here is a [StoreException] so a caller can catch the whole family
 /// with one `on StoreException`. Nothing in this file touches SQLite or the

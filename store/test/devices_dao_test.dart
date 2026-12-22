@@ -1,11 +1,11 @@
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 import 'support/test_db.dart';
 
 void main() {
-  late LanlinkDatabase db;
+  late OverhopDatabase db;
   late DevicesDao dao;
 
   setUp(() {

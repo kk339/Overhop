@@ -1,8 +1,8 @@
-/// lanlink_store - the M3 session data layer.
+/// overhop_store - the M3 session data layer.
 ///
-/// A **pure Dart** package: it depends on `lanlink_core` (for the device model
+/// A **pure Dart** package: it depends on `overhop_core` (for the device model
 /// and the fingerprint / hash helpers) but never on Flutter, and never on
-/// `lanlink_cli`. The dependency direction is one-way: `store -> core`.
+/// `overhop_cli`. The dependency direction is one-way: `store -> core`.
 ///
 /// Importing this barrel gives access to the whole milestone: the schema +
 /// migrations, the connection wrapper, the row models, the id generators, the
@@ -15,7 +15,7 @@ export 'src/dao/devices_dao.dart';
 export 'src/dao/files_dao.dart';
 export 'src/dao/messages_dao.dart';
 export 'src/dao/transfers_dao.dart';
-export 'src/db/lanlink_database.dart';
+export 'src/db/overhop_database.dart';
 export 'src/db/sqlite_bootstrap.dart';
 export 'src/db/time_codec.dart';
 export 'src/errors/store_errors.dart';

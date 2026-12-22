@@ -19,14 +19,14 @@ library;
 
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 import 'support/test_db.dart';
 
 void main() {
-  late LanlinkDatabase db;
+  late OverhopDatabase db;
   late SessionStore store;
 
   setUp(() {
@@ -128,7 +128,7 @@ void main() {
       // A real file in a real temp directory: "the bubble is gone, the file is
       // still there" is a fact about the filesystem, not about a row.
       final Directory dir =
-          Directory.systemTemp.createTempSync('lanlink-delete-test');
+          Directory.systemTemp.createTempSync('overhop-delete-test');
       addTearDown(() {
         if (dir.existsSync()) {
           dir.deleteSync(recursive: true);
@@ -164,8 +164,8 @@ void main() {
 
     test('the deletion is durable — a fresh store on the same file agrees', () {
       final Directory dir =
-          Directory.systemTemp.createTempSync('lanlink-delete-persist');
-      final String path = '${dir.path}${Platform.pathSeparator}lanlink.db';
+          Directory.systemTemp.createTempSync('overhop-delete-persist');
+      final String path = '${dir.path}${Platform.pathSeparator}overhop.db';
       addTearDown(() {
         if (dir.existsSync()) {
           dir.deleteSync(recursive: true);
@@ -173,7 +173,7 @@ void main() {
       });
 
       // First run: record a text message, then delete it.
-      final LanlinkDatabase firstDb = LanlinkDatabase.openFile(path);
+      final OverhopDatabase firstDb = OverhopDatabase.openFile(path);
       final SessionStore first = SessionStore(
         db: firstDb,
         ids: SequentialIdGenerator(),
@@ -203,7 +203,7 @@ void main() {
       // Second run: a brand-new connection, the same file — the message must not
       // be back. This is the "重启后不再出现" half of the criterion, and the only
       // way to prove it is to re-open.
-      final LanlinkDatabase secondDb = LanlinkDatabase.openFile(path);
+      final OverhopDatabase secondDb = OverhopDatabase.openFile(path);
       addTearDown(secondDb.close);
       final SessionStore second = SessionStore(
         db: secondDb,

@@ -1,4 +1,4 @@
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 // The vectors of spec §5.6.4. Every expected value was pre-computed with
@@ -12,20 +12,20 @@ const String shaB =
     '971941F4E9A533CD3EB7790A95225D8F4E12914A5423BABBAF6F440C47C6E53E';
 
 const String v1Id =
-    '9AF5C671087BA2B26D2F4AA0173EFA74A8952ED01B5CAE047D085882885D6A0D';
+    '81493CACFE2A732BAFE544B3927CC7F5C7248AEABF3B2D45748DE3CE2F579391';
 const String v2Id =
-    '4B9B294A74B67101C10EF17AE73977F206A4B94895B3751DF0BDDD449CAC6DA7';
+    'BFF096490B522EBBF439DF3452622383C84DF0E0479B4AE31E9789CF90ADF144';
 
-// The V1 body "ni hao, lanlink" written with ASCII escapes so this file stays
+// The V1 body "ni hao, overhop" written with ASCII escapes so this file stays
 // pure ASCII.
-const String v1Body = '\u4f60\u597d\uff0clanlink';
+const String v1Body = '\u4f60\u597d\uff0coverhop';
 
 void main() {
   test('V1 - text/out content key and id', () {
     final contentKey = contentKeyForText(v1Body);
     expect(
       contentKey,
-      '39234CF66771B436F47CDEC1BA692314AC486DC20E1607437212D89B6DF63247',
+      '9C4FA95CAC98F67A02B1DD1ED2DB9A0B75872D27DBB487C7646667D35D2C9693',
     );
     final id = computeMessageId(
       fingerprint: fp,
@@ -70,7 +70,7 @@ void main() {
     );
     expect(
       forward,
-      '52BA0380C2B35A5D656E39E5911DBB71264976D9F205E90679BADAB03CC5B5FF',
+      '30C6FF71677C7AA233A02407C4EB426E6669E5D1516CBB20EF74CEB6B36DAFDC',
     );
     expect(reversed, forward, reason: 'file order must not change the id');
   });
@@ -86,7 +86,7 @@ void main() {
     );
     expect(
       id,
-      '17260DF82947055366B667F74320AB30167C7C9FE074F8C89FAFA73A935B5A45',
+      '3A23F4300B7663E72A93E90AE90C724D7C966E21209539D6FA8D9950940318F5',
     );
     expect(id, isNot(v2Id));
   });
@@ -134,7 +134,7 @@ void main() {
     );
     expect(
       id,
-      '43F6DBFE46E84CF710C22E534DB9CEEE1191537A015BBFB418C4A3EA5D4B3C10',
+      '3DA84D3F8076EF056924CFF736F3D9E3EDDCACC47E9A0EA886F3EC626D37CEC9',
     );
     expect(id, isNot(v2Id));
   });
@@ -149,7 +149,7 @@ void main() {
     );
     expect(
       id,
-      'C85953CE444D62C599E7A8934DEE75E4355A5C12860DC7977C6FEB24869EFC51',
+      '4136A910656420E6DC09FCCF4C26EBCEE8D5EA6A694D0E8FADCC9995D1591A8E',
     );
   });
 

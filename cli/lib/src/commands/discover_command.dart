@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart';
 
 import 'interface_selection.dart';
 
-/// `lanlink discover` — continuously discover peers and print the device list.
+/// `overhop discover` — continuously discover peers and print the device list.
 ///
 /// Options:
 ///   * `--alias <name>`    display name (default: the host name)
@@ -21,7 +21,7 @@ import 'interface_selection.dart';
 ///   * `--scan-prefix <a.b.c.>`  restrict the scan to one /24 subnet
 ///   * `--scan-interval <sec>`   seconds between scans (default: 20)
 ///   * `--receive-dir <dir>`  where accepted uploads are written
-///                         (default: `.lanlink-received/<alias>`)
+///                         (default: `.overhop-received/<alias>`)
 ///   * `--accept`          accept incoming uploads (default: off; when off the
 ///                         server answers `prepare-upload` with 403)
 ///   * `--max-upload-mb <n>`  reject uploads larger than n MiB (default: 10240)
@@ -76,7 +76,7 @@ class DiscoverCommand {
         : _normalizeScanPrefix(rawScanPrefix);
 
     final accept = options['accept'] == 'true';
-    final receiveDir = options['receive-dir'] ?? '.lanlink-received/$alias';
+    final receiveDir = options['receive-dir'] ?? '.overhop-received/$alias';
     final maxUploadMb = _intOption(options, 'max-upload-mb', 10240);
     final maxUploadBytes = maxUploadMb * 1024 * 1024;
 
@@ -91,11 +91,11 @@ class DiscoverCommand {
     final egress = interfaceSelection.egress;
     final multicastBanner = interfaceSelection.banner;
 
-    final certDir = Directory(options['certs'] ?? '.lanlink-certs/$alias');
+    final certDir = Directory(options['certs'] ?? '.overhop-certs/$alias');
 
     final certificate = await DeviceCertificate.loadOrCreate(
       directory: certDir,
-      commonName: 'lanlink-$alias',
+      commonName: 'overhop-$alias',
     );
 
     final registry = PeerRegistry();
@@ -485,7 +485,7 @@ int _intOption(Map<String, String> options, String key, int fallback) {
 
 String _defaultAlias() {
   final hostname = Platform.localHostname;
-  return hostname.isEmpty ? 'lanlink' : hostname;
+  return hostname.isEmpty ? 'overhop' : hostname;
 }
 
 String _shortFingerprint(String fingerprint) {
@@ -560,12 +560,12 @@ String? _resolveDbPath(Map<String, String> options) {
   return raw;
 }
 
-/// The default history database location (`%LOCALAPPDATA%\lanlink\lanlink.db`).
+/// The default history database location (`%LOCALAPPDATA%\overhop\overhop.db`).
 String _defaultDbPath() {
   final base = Platform.environment['LOCALAPPDATA'] ??
       Platform.environment['XDG_DATA_HOME'] ??
       Directory.current.path;
-  return <String>[base, 'lanlink', 'lanlink.db'].join(Platform.pathSeparator);
+  return <String>[base, 'overhop', 'overhop.db'].join(Platform.pathSeparator);
 }
 
 /// Lazily-opened M3 inbound history recorder for `discover --accept`.
@@ -628,7 +628,7 @@ class _InboundHistory {
         directory.createSync(recursive: true);
       }
       final store = SessionStore(
-          db: LanlinkDatabase.openFile(_dbPath), ids: RandomIdGenerator());
+          db: OverhopDatabase.openFile(_dbPath), ids: RandomIdGenerator());
       _store = store;
       return store;
     } on Object catch (error) {

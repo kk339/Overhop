@@ -19,22 +19,22 @@ const String _memoryPath = ':memory:';
 /// A thin wrapper around a native [Database] handle.
 ///
 /// Opening sets `foreign_keys` on, turns on `WAL` for on-disk databases and
-/// applies migrations, so a freshly constructed [LanlinkDatabase] is always
+/// applies migrations, so a freshly constructed [OverhopDatabase] is always
 /// ready for the v1 schema. `synchronous` is left at SQLite's default `FULL`
 /// on purpose — see [_configure].
-class LanlinkDatabase {
-  LanlinkDatabase._(this._db, this.path);
+class OverhopDatabase {
+  OverhopDatabase._(this._db, this.path);
 
   /// Opens (creating if necessary) the on-disk database at [path].
-  factory LanlinkDatabase.openFile(String path) {
+  factory OverhopDatabase.openFile(String path) {
     configureSqlite();
-    return LanlinkDatabase._(sqlite3.open(path), path).._configure();
+    return OverhopDatabase._(sqlite3.open(path), path).._configure();
   }
 
   /// Opens a private in-memory database (used by tests).
-  factory LanlinkDatabase.openInMemory() {
+  factory OverhopDatabase.openInMemory() {
     configureSqlite();
-    return LanlinkDatabase._(sqlite3.openInMemory(), _memoryPath).._configure();
+    return OverhopDatabase._(sqlite3.openInMemory(), _memoryPath).._configure();
   }
 
   final Database _db;

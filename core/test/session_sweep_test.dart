@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// The receive session table must not be a one-way ratchet (0.2.41).
@@ -31,7 +31,7 @@ void main() {
   late PeerClient client;
 
   setUpAll(() async {
-    root = await Directory.systemTemp.createTemp('lanlink_sweep_');
+    root = await Directory.systemTemp.createTemp('overhop_sweep_');
     serverCert = await DeviceCertificate.loadOrCreate(
       directory: Directory('${root.path}${Platform.pathSeparator}server-cert'),
     );
@@ -64,8 +64,8 @@ void main() {
     HashWorkerSpawner? spawner,
     Future<void> Function(String sessionId, String fileId)? beforeResolveTarget,
   }) async {
-    saveDir = await Directory.systemTemp.createTemp('lanlink_sweep_recv_');
-    srcDir = await Directory.systemTemp.createTemp('lanlink_sweep_src_');
+    saveDir = await Directory.systemTemp.createTemp('overhop_sweep_recv_');
+    srcDir = await Directory.systemTemp.createTemp('overhop_sweep_src_');
     server = PeerServer(
       alias: 'Receiver',
       certificates: serverCert,

@@ -53,7 +53,7 @@ import 'hash_worker.dart';
 // Native builds get the real worker; every other platform (Web, where
 // `dart:isolate` does not exist) gets a stub that reports "no worker", which
 // turns into the inline fallback above. The conditional import is what keeps
-// `lanlink_core` platform independent — without it `flutter build web` fails on
+// `overhop_core` platform independent — without it `flutter build web` fails on
 // the `dart:isolate` import inside `hash_worker_isolate.dart`.
 import 'hash_worker_stub.dart' if (dart.library.io) 'hash_worker_isolate.dart';
 

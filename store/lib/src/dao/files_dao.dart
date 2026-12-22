@@ -7,7 +7,7 @@
 /// messages and their files consistent lives in the `SessionStore` facade.
 library;
 
-import '../db/lanlink_database.dart';
+import '../db/overhop_database.dart';
 import '../models/message_file_record.dart';
 
 /// Single-table access to `files`.
@@ -15,7 +15,7 @@ class FilesDao {
   /// Creates a DAO over the connection [db].
   FilesDao(this._db);
 
-  final LanlinkDatabase _db;
+  final OverhopDatabase _db;
 
   /// Inserts [file].
   ///

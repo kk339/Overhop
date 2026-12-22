@@ -1,12 +1,12 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart';
 
 import 'interface_selection.dart';
 
-/// `lanlink send` - send a single file to a peer over the pinned HTTPS path.
+/// `overhop send` - send a single file to a peer over the pinned HTTPS path.
 ///
 /// Options:
 ///   * `--to <ip>`           the receiver's IPv4 address (required)
@@ -126,10 +126,10 @@ class SendCommand {
     final sha256 = await sha256FileHex(file);
 
     // 5. Certificate, kept in the same location as discover / announce.
-    final certDir = Directory(options['certs'] ?? '.lanlink-certs/$alias');
+    final certDir = Directory(options['certs'] ?? '.overhop-certs/$alias');
     final certificate = await DeviceCertificate.loadOrCreate(
       directory: certDir,
-      commonName: 'lanlink-$alias',
+      commonName: 'overhop-$alias',
     );
 
     // This CLI runs no inbound server, so it advertises port 0. The receiver
@@ -395,7 +395,7 @@ int _intOption(Map<String, String> options, String key, int fallback) {
 
 String _defaultAlias() {
   final hostname = Platform.localHostname;
-  return hostname.isEmpty ? 'lanlink' : hostname;
+  return hostname.isEmpty ? 'overhop' : hostname;
 }
 
 /// The final path segment of [path], handling both `/` and `\` separators.
@@ -455,12 +455,12 @@ String? _resolveDbPath(Map<String, String> options) {
   return raw;
 }
 
-/// The default history database location (`%LOCALAPPDATA%\lanlink\lanlink.db`).
+/// The default history database location (`%LOCALAPPDATA%\overhop\overhop.db`).
 String _defaultDbPath() {
   final base = Platform.environment['LOCALAPPDATA'] ??
       Platform.environment['XDG_DATA_HOME'] ??
       Directory.current.path;
-  return <String>[base, 'lanlink', 'lanlink.db'].join(Platform.pathSeparator);
+  return <String>[base, 'overhop', 'overhop.db'].join(Platform.pathSeparator);
 }
 
 /// Best-effort M3 history recorder for `send`.
@@ -485,7 +485,7 @@ class _SendHistory {
       if (!directory.existsSync()) {
         directory.createSync(recursive: true);
       }
-      final db = LanlinkDatabase.openFile(dbPath);
+      final db = OverhopDatabase.openFile(dbPath);
       return _SendHistory._(SessionStore(db: db, ids: RandomIdGenerator()));
     } on Object catch (error) {
       stderr.writeln('[history] warning: cannot open $dbPath ($error); '

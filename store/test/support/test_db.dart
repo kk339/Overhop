@@ -6,7 +6,7 @@
 /// between tests.
 library;
 
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 
 /// The fixed clock used by every test (spec §5.10). UTC, like the schema.
 final DateTime t0 = DateTime.utc(2026, 1, 1, 12, 0, 0);
@@ -15,4 +15,4 @@ final DateTime t0 = DateTime.utc(2026, 1, 1, 12, 0, 0);
 DateTime at(int seconds) => t0.add(Duration(seconds: seconds));
 
 /// Opens a fresh in-memory database with the v1 schema applied.
-LanlinkDatabase openTestDatabase() => LanlinkDatabase.openInMemory();
+OverhopDatabase openTestDatabase() => OverhopDatabase.openInMemory();

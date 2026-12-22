@@ -20,7 +20,7 @@ library;
 
 import 'dart:convert';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 
 import '../models/message_record.dart';
 
@@ -33,7 +33,7 @@ const String _recordSeparator = '\u001e';
 
 /// Domain-separation prefix, so ids from this scheme can never collide with
 /// ids minted by a future, differently-shaped scheme.
-const String _idNamespace = 'lanlink.msg.v1';
+const String _idNamespace = 'overhop.msg.v1';
 
 /// Computes the idempotent id of one message event.
 ///

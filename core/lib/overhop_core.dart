@@ -1,4 +1,4 @@
-/// lanlink core — the discovery layer of the LAN device transfer tool.
+/// Overhop core — the discovery and transfer layer of the LAN device transfer tool.
 ///
 /// This is a pure Dart library (no Flutter). It is split by concern:
 ///

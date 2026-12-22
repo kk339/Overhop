@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'support/test_db.dart';
 
 void main() {
-  late LanlinkDatabase db;
+  late OverhopDatabase db;
   late SessionStore store;
 
   setUp(() {
@@ -1594,12 +1594,12 @@ IncomingFileSpec _incoming(
 /// Repeated locally rather than imported because a test file is its own library.
 const String _v1Fingerprint =
     '580AC9D0BEAB379FEBCE64B56775E4A4C24ECC2993AD974F30176DBF7CF74A07';
-const String _v1Body = '\u4f60\u597d\uff0clanlink';
+const String _v1Body = '\u4f60\u597d\uff0coverhop';
 const String _v1Id =
-    '9AF5C671087BA2B26D2F4AA0173EFA74A8952ED01B5CAE047D085882885D6A0D';
+    '81493CACFE2A732BAFE544B3927CC7F5C7248AEABF3B2D45748DE3CE2F579391';
 
 /// The number of rows in [table].
-int _count(LanlinkDatabase db, String table) =>
+int _count(OverhopDatabase db, String table) =>
     db.selectAll('SELECT count(*) AS n FROM $table').first['n']! as int;
 
 /// Lets queued broadcast events be delivered before assertions run.

@@ -1,4 +1,7 @@
-/// Protocol constants for the lanlink wire format (v1).
+/// Protocol constants for the Overhop wire format (v1).
+///
+/// Wire protocol identifiers ([kApiBase], [kDefaultPort], [kMulticastGroup])
+/// are intentionally frozen at v1 for interoperability with existing devices.
 ///
 /// The frame format is **our own** (design `docs/13`): every JSON frame body
 /// carries a version (`v`) and a type (`t`). The transport (HTTP/1.1 over TLS
@@ -66,7 +69,7 @@ const String kBroadcastAddress = '255.255.255.255';
 const int kBroadcastSourcePortOffset = 1;
 
 /// Base path of every HTTP endpoint.
-const String kApiBase = '/api/lanlink/v1';
+const String kApiBase = '/api/overhop/v1';
 
 /// `POST` — discovery handshake (M1); body is a `hello` frame.
 const String kPathHello = '$kApiBase/hello';

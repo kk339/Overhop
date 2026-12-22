@@ -1,4 +1,4 @@
-/// HTTPS client for the lanlink endpoints, with certificate pinning.
+/// HTTPS client for the Overhop endpoints, with certificate pinning.
 ///
 /// The Dart method names (`register`, `prepareUpload`, `upload`, `cancel`) are
 /// kept from the LocalSend-shaped era so `cli/` and `app/` need no change; only
@@ -34,7 +34,7 @@ class PeerHttpException implements Exception {
       'PeerHttpException($statusCode): $message${body.isEmpty ? '' : ' - $body'}';
 }
 
-/// HTTPS client for the lanlink endpoints.
+/// HTTPS client for the Overhop endpoints.
 ///
 /// Certificate pinning is enforced in HTTPS mode: the client only accepts a
 /// peer whose certificate DER SHA-256 equals [expectedFingerprint] (compared
@@ -65,7 +65,7 @@ class PeerClient {
       ..connectionTimeout = const Duration(seconds: 10)
       ..idleTimeout = const Duration(seconds: 15)
       ..maxConnectionsPerHost = 4
-      ..userAgent = 'lanlink/0.1'
+      ..userAgent = 'overhop/0.1'
       ..findProxy = _directProxy;
     if (scheme == ProtocolScheme.https) {
       _client.badCertificateCallback = _verifyPeer;
@@ -188,7 +188,7 @@ class PeerClient {
         queryParameters: query,
       );
 
-  /// `POST /api/lanlink/v1/hello` — announces [self] and returns the peer.
+  /// `POST /api/overhop/v1/hello` — announces [self] and returns the peer.
   ///
   /// Enforces R-SEC-1: the reply's `peer.fp` must equal the fingerprint observed
   /// during the TLS handshake.
@@ -210,7 +210,7 @@ class PeerClient {
     return peer;
   }
 
-  /// `POST /api/lanlink/v1/prepare` — declares [files] and returns the
+  /// `POST /api/overhop/v1/prepare` — declares [files] and returns the
   /// receiver's per-file upload tokens.
   ///
   /// [folder] groups the declared files into one folder message
@@ -253,7 +253,7 @@ class PeerClient {
     return PrepareUploadResponse.fromJson(map);
   }
 
-  /// `POST /api/lanlink/v1/put?session=&file=&token=[&offset=]` — streams [file]
+  /// `POST /api/overhop/v1/put?session=&file=&token=[&offset=]` — streams [file]
   /// as a raw binary body without buffering it in memory.
   ///
   /// Returns the number of bytes sent. Throws [PeerHttpException] on any
@@ -313,7 +313,7 @@ class PeerClient {
     return length;
   }
 
-  /// `POST /api/lanlink/v1/text` — sends a native text message.
+  /// `POST /api/overhop/v1/text` — sends a native text message.
   ///
   /// [id] is a sender-generated nonce the receiver uses for idempotent
   /// de-duplication. Throws [PeerHttpException] on any non-`200` status, e.g.
@@ -334,7 +334,7 @@ class PeerClient {
     }
   }
 
-  /// `POST /api/lanlink/v1/cancel?session=` — abandons an in-flight session.
+  /// `POST /api/overhop/v1/cancel?session=` — abandons an in-flight session.
   ///
   /// The server always answers `200`; matching that keeps the call idempotent
   /// and never throws.
@@ -346,7 +346,7 @@ class PeerClient {
     await _readAll(response);
   }
 
-  /// `POST /api/lanlink/v1/finish?session=` — optional batch-finish signal.
+  /// `POST /api/overhop/v1/finish?session=` — optional batch-finish signal.
   ///
   /// Notifies the receiver that the sender has finished this session (even if
   /// some declared files were skipped or failed) so live receiving UI clears
@@ -369,7 +369,7 @@ class PeerClient {
     throw PeerHttpException(response.statusCode, 'finish failed', body);
   }
 
-  /// `GET /api/lanlink/v1/resume?session=&file=` — returns the byte offset the
+  /// `GET /api/overhop/v1/resume?session=&file=` — returns the byte offset the
   /// receiver already holds for [fileId].
   Future<int> resume({
     required String sessionId,

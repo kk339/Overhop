@@ -1,4 +1,4 @@
-/// lanlink v1 transfer payloads and the shared frame codec.
+/// Overhop v1 transfer payloads and the shared frame codec.
 ///
 /// Field names mirror our own wire format (`docs/13`). The **Dart** property
 /// names are kept for source compatibility; only the JSON keys differ

@@ -1,4 +1,4 @@
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// Unit tests for fingerprint normalisation, comparison and hashing.

@@ -17,7 +17,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// 64 MiB, in 64 KiB chunks — the sender streams 64 KiB chunks, so this is the

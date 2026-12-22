@@ -1,10 +1,10 @@
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 import 'support/test_db.dart';
 
 void main() {
-  late LanlinkDatabase db;
+  late OverhopDatabase db;
   late MessagesDao dao;
 
   setUp(() {
@@ -261,7 +261,7 @@ void main() {
 }
 
 /// Inserts a bare `conversations` row (history-only: no device).
-void _seedConversation(LanlinkDatabase db, String id) {
+void _seedConversation(OverhopDatabase db, String id) {
   db.execute(
     'INSERT INTO conversations (id, created_at) VALUES (?, ?)',
     <Object?>[id, toEpochMillis(t0)],

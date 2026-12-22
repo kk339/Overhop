@@ -1,4 +1,4 @@
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// The receive path's only defence against a peer naming the place its file
@@ -253,7 +253,7 @@ void main() {
   group('sanitizeFolderName', () {
     test('keeps a normal name, including non-ASCII', () {
       expect(sanitizeFolderName('素材'), '素材');
-      expect(sanitizeFolderName('lanlink-电脑版-0.2.33'), 'lanlink-电脑版-0.2.33');
+      expect(sanitizeFolderName('overhop-电脑版-0.2.33'), 'overhop-电脑版-0.2.33');
     });
 
     test('returns "" when nothing usable was declared', () {

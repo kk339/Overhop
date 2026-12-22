@@ -7,7 +7,7 @@
 //
 // The end-to-end half of the contract — that `PeerServer._handleUpload` really
 // emits this line for a real upload over TLS — lives in `upload_flow_test.dart`.
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// Splits one summary line into `key -> raw value`.

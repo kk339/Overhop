@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// Unit tests for untrusted file-name sanitisation and collision-free resolution
@@ -62,7 +62,7 @@ void main() {
     late Directory dir;
 
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('lanlink_names_');
+      dir = await Directory.systemTemp.createTemp('overhop_names_');
     });
 
     tearDown(() async {

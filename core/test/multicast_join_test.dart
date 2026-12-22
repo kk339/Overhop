@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// `joinMulticast` fails for three very different reasons, and they used to

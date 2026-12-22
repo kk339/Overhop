@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// Regression test for the real-device interop bug:
@@ -36,7 +36,7 @@ void main() {
   late DeviceInfo self;
 
   setUpAll(() async {
-    root = await Directory.systemTemp.createTemp('lanlink_clientcert_');
+    root = await Directory.systemTemp.createTemp('overhop_clientcert_');
     // One RSA pair per role, generated once (key generation is slow).
     serverCert = await DeviceCertificate.loadOrCreate(
       directory: Directory(p(root, 'server-cert')),

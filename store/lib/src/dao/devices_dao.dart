@@ -6,18 +6,18 @@
 /// epoch milliseconds through the model's `toRow`/`fromRow`.
 library;
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 
-import '../db/lanlink_database.dart';
+import '../db/overhop_database.dart';
 import '../db/time_codec.dart';
 import '../models/device_record.dart';
 
 /// Reads and writes rows of the `devices` table.
 class DevicesDao {
-  /// Wraps an open [LanlinkDatabase].
+  /// Wraps an open [OverhopDatabase].
   DevicesDao(this._db);
 
-  final LanlinkDatabase _db;
+  final OverhopDatabase _db;
 
   /// Inserts [device], or updates the existing row with the same fingerprint.
   ///

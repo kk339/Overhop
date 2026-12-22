@@ -1,5 +1,5 @@
-import 'package:lanlink_cli/src/commands/discover_command.dart';
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_cli/src/commands/discover_command.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// `discover --broadcast-only` (0.2.34) is the probe for the one question the

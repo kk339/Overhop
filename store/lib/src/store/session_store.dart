@@ -16,14 +16,14 @@ library;
 
 import 'dart:async';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 
 import '../dao/conversations_dao.dart';
 import '../dao/devices_dao.dart';
 import '../dao/files_dao.dart';
 import '../dao/messages_dao.dart';
 import '../dao/transfers_dao.dart';
-import '../db/lanlink_database.dart';
+import '../db/overhop_database.dart';
 import '../db/time_codec.dart';
 import '../errors/store_errors.dart';
 import '../ids/ids.dart';
@@ -197,7 +197,7 @@ class IncomingFileSpec {
 /// A facade over the five DAOs: the only transaction owner in the data layer.
 class SessionStore {
   /// Creates a store over [db], minting non-message ids from [ids].
-  SessionStore({required LanlinkDatabase db, required IdGenerator ids})
+  SessionStore({required OverhopDatabase db, required IdGenerator ids})
       : _db = db,
         _ids = ids,
         _devices = DevicesDao(db),
@@ -206,7 +206,7 @@ class SessionStore {
         _files = FilesDao(db),
         _transfers = TransfersDao(db);
 
-  final LanlinkDatabase _db;
+  final OverhopDatabase _db;
   final IdGenerator _ids;
   final DevicesDao _devices;
   final ConversationsDao _conversations;
@@ -1131,7 +1131,7 @@ class SessionStore {
   ///
   /// **Order matters.** `transfers.file_id → files.id → messages.id` is
   /// children-first. The schema also declares `ON DELETE CASCADE` on both edges
-  /// and this connection turns `foreign_keys` on (`LanlinkDatabase._configure`),
+  /// and this connection turns `foreign_keys` on (`OverhopDatabase._configure`),
   /// so a bare `DELETE FROM messages` *would* cascade — but the deletes are
   /// issued explicitly anyway: the row counts stay observable, and the
   /// behaviour does not silently depend on a per-connection PRAGMA.

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// The watchdog exists to answer "did the isolate stop running?" on a real

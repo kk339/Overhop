@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// The subnet-broadcast leg's address arithmetic (docs/21 §2.1, leg 2).

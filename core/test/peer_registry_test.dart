@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// Tests for the eight behavioural requirements in spec §4.
@@ -136,7 +136,7 @@ void main() {
   // ── reachability-changing fields must not be swallowed (0.2.47) ──────────
   //
   // Why these exist: `touch()` used to emit `PeerUpdated` **only** when the
-  // alias changed. A peer that restarts lanlink keeps the same fingerprint and
+  // alias changed. A peer that restarts Overhop keeps the same fingerprint and
   // the same alias and keeps announcing every 5 s — it never goes offline — so
   // the one field that actually moved (the port its HTTP server now listens on)
   // was written into the registry in **complete silence**. Every consumer that
@@ -154,7 +154,7 @@ void main() {
     await settle();
     events.clear();
 
-    // 对端重启 lanlink：同一个指纹、同一个别名、同一个地址，只有端口变了，
+    // 对端重启 Overhop：同一个指纹、同一个别名、同一个地址，只有端口变了，
     // 而且它**一直在公告**，所以既没有 PeerAdded 也没有 PeerCameOnline。
     registry.touch(
       info(port: 53318),

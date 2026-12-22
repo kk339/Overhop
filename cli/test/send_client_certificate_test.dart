@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:lanlink_cli/src/commands/send_command.dart';
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_cli/src/commands/send_command.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// Regression test for the CLI half of the **client-certificate** interop bug.
 ///
-/// `lanlink send` used to build its `PeerClient` without an identity, so it
+/// `overhop send` used to build its `PeerClient` without an identity, so it
 /// never presented a client certificate. A receiver that requires one (the
 /// official LocalSend app does) aborts the mutual-TLS handshake with
 /// `TLSV1_ALERT_CERTIFICATE_REQUIRED` and the send fails. This drives the real
@@ -43,7 +43,7 @@ void main() {
   late _RequiringReceiver receiver;
 
   setUp(() async {
-    root = await Directory.systemTemp.createTemp('lanlink_cli_cert_');
+    root = await Directory.systemTemp.createTemp('overhop_cli_cert_');
     serverCert = await DeviceCertificate.loadOrCreate(
       directory: Directory(p(root, 'server')),
       commonName: 'receiver',
@@ -68,11 +68,11 @@ void main() {
   });
 
   test(
-    'lanlink send completes against a receiver that requires a client cert, '
+    'overhop send completes against a receiver that requires a client cert, '
     'presenting the certificate loaded from --certs',
     () async {
       final file = File(p(root, 'payload.txt'));
-      await file.writeAsString('hello lanlink');
+      await file.writeAsString('hello overhop');
 
       final code = await SendCommand(<String, String>{
         'to': '127.0.0.1',

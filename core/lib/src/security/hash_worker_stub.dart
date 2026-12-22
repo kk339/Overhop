@@ -5,7 +5,7 @@
 /// `isolate_hasher.dart` (`if (dart.library.io) 'hash_worker_isolate.dart'`), so
 /// it is the one a `flutter build web` compiles. It must therefore stay free of
 /// `dart:isolate` **and** of `dart:io` — importing either would break the Web
-/// build of `lanlink_core`, which is otherwise platform-independent.
+/// build of `overhop_core`, which is otherwise platform-independent.
 ///
 /// The throw is not an error path to be caught here: `IsolateHasher` treats a
 /// failed spawn as "this platform has no worker" and hashes inline, which is the

@@ -11,8 +11,8 @@
 
 import 'dart:io';
 
-import 'package:lanlink_core/lanlink_core.dart';
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_core/overhop_core.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
@@ -70,10 +70,10 @@ void main() {
   // decision. It must short-circuit: same `user_version`, byte-identical
   // `sqlite_master`, no exception, and the new rows still readable.
   test('a database written by the 0.2.51 batch path opens as plain v2', () {
-    final path = _tempDbPath('lanlink_migrate_batch_');
+    final path = _tempDbPath('overhop_migrate_batch_');
 
     // (a) write it through the real store, using the new aggregation method.
-    final writer = LanlinkDatabase.openFile(path);
+    final writer = OverhopDatabase.openFile(path);
     final store = SessionStore(db: writer, ids: SequentialIdGenerator());
     for (final (index, id) in <String>['b1', 'b2'].indexed) {
       store.recordIncomingSessionFile(
@@ -123,10 +123,10 @@ void main() {
   // ── v1 -> v2, on a real file ─────────────────────────────────────────────
 
   test('upgrades a real v1 file to v2 and keeps the 1 message / 2 files', () {
-    final path = _tempDbPath('lanlink_migrate_small_');
+    final path = _tempDbPath('overhop_migrate_small_');
     final seeded = _seedV1Database(path);
 
-    final db = LanlinkDatabase.openFile(path);
+    final db = OverhopDatabase.openFile(path);
     addTearDown(db.close);
 
     // (a) the version stamp and the three new columns.
@@ -179,12 +179,12 @@ void main() {
   });
 
   test('a v1 file with many rows keeps every sampled row identical', () {
-    final path = _tempDbPath('lanlink_migrate_bulk_');
+    final path = _tempDbPath('overhop_migrate_bulk_');
     // 3 messages × 4 files = 12 attachments: enough to sample 5 and to make a
     // "cascade wiped the table" regression impossible to miss.
     final seeded = _seedV1Database(path, messages: 3, filesPerMessage: 4);
 
-    final db = LanlinkDatabase.openFile(path);
+    final db = OverhopDatabase.openFile(path);
     addTearDown(db.close);
 
     expect(db.selectAll('PRAGMA user_version').first['user_version'], 2);
@@ -255,7 +255,7 @@ List<_V1File> _expectedV1Files(int messages, int filesPerMessage) {
   for (var message = 0; message < messages; message++) {
     for (var file = 0; file < filesPerMessage; file++) {
       final name = 'file-$message-$file.dll';
-      files.add(_V1File(name, '/home/kk/.local/share/lanlink/files/$name'));
+      files.add(_V1File(name, '/home/kk/.local/share/overhop/files/$name'));
     }
   }
   return files;
@@ -269,7 +269,7 @@ String _tempDbPath(String prefix) {
       dir.deleteSync(recursive: true);
     }
   });
-  return '${dir.path}${Platform.pathSeparator}lanlink.db';
+  return '${dir.path}${Platform.pathSeparator}overhop.db';
 }
 
 /// Writes a **v1** database to [path] and returns its row counts.
@@ -278,7 +278,7 @@ String _tempDbPath(String prefix) {
 /// shipped, which this milestone is forbidden to edit), `user_version = 1`, and
 /// rows inserted through that shape — the same thing a 0.2.37 installation has
 /// on disk. `foreign_keys` is switched on first, as
-/// `LanlinkDatabase._configure` does on every connection, so the seeding runs
+/// `OverhopDatabase._configure` does on every connection, so the seeding runs
 /// under the same enforcement the migration will run under.
 Map<String, int> _seedV1Database(
   String path, {
@@ -366,7 +366,7 @@ Map<String, int> _seedV1Database(
 }
 
 /// The number of rows in [table].
-int _count(LanlinkDatabase db, String table) =>
+int _count(OverhopDatabase db, String table) =>
     db.selectAll('SELECT count(*) AS n FROM $table').first['n']! as int;
 
 /// Everything about the schema that a future open must not change: every table,

@@ -10,7 +10,7 @@
 /// write takes an explicit `now` in UTC (spec §5.10).
 library;
 
-import '../db/lanlink_database.dart';
+import '../db/overhop_database.dart';
 import '../db/time_codec.dart';
 import '../models/message_record.dart';
 import '../status/message_status_machine.dart';
@@ -41,7 +41,7 @@ class MessagesDao {
   /// Creates a DAO over the connection [db].
   MessagesDao(this._db);
 
-  final LanlinkDatabase _db;
+  final OverhopDatabase _db;
 
   /// Inserts [message] unless an equivalent event already exists.
   ///

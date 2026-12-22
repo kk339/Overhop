@@ -9,7 +9,7 @@
 /// M3 starts no timer (spec §2.2).
 library;
 
-import '../db/lanlink_database.dart';
+import '../db/overhop_database.dart';
 import '../db/time_codec.dart';
 import '../models/transfer_record.dart';
 
@@ -18,7 +18,7 @@ class TransfersDao {
   /// Creates a DAO over the connection [db].
   TransfersDao(this._db);
 
-  final LanlinkDatabase _db;
+  final OverhopDatabase _db;
 
   /// Inserts [transfer].
   ///

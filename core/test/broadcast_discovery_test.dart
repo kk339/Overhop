@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:lanlink_core/lanlink_core.dart';
+import 'package:overhop_core/overhop_core.dart';
 import 'package:test/test.dart';
 
 /// **The core proof of 0.2.34**: the subnet-broadcast leg works on its own.

@@ -40,7 +40,7 @@ import 'hash_worker.dart';
 const Duration _kHandshakeTimeout = Duration(seconds: 10);
 
 /// The worker's debug name, so it is identifiable in a profiler / DevTools.
-const String _kWorkerDebugName = 'lanlink-hash-worker';
+const String _kWorkerDebugName = 'overhop-hash-worker';
 
 /// Spawns the hashing isolate and completes once it is ready to receive chunks.
 ///

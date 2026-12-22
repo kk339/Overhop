@@ -18,19 +18,19 @@ library;
 
 import 'dart:io';
 
-import 'package:lanlink_store/lanlink_store.dart';
+import 'package:overhop_store/overhop_store.dart';
 import 'package:test/test.dart';
 
 /// The single value out of a one-row, one-column pragma query.
-Object? _pragma(LanlinkDatabase db, String sql) =>
+Object? _pragma(OverhopDatabase db, String sql) =>
     db.raw.select(sql).first.values.first;
 
 void main() {
   test('an on-disk database keeps WAL but stays on synchronous=FULL', () {
     final Directory dir =
-        Directory.systemTemp.createTempSync('lanlink_pragmas_');
+        Directory.systemTemp.createTempSync('overhop_pragmas_');
     final String path = '${dir.path}/pragmas.db';
-    final LanlinkDatabase db = LanlinkDatabase.openFile(path);
+    final OverhopDatabase db = OverhopDatabase.openFile(path);
     try {
       expect(
         _pragma(db, 'PRAGMA journal_mode'),
