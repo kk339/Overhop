@@ -38,6 +38,11 @@ class AppScope extends InheritedWidget {
   /// The wired [AppDeps] of the closest enclosing [AppScope].
   static AppDeps depsOf(BuildContext context) => of(context).deps;
 
+  /// The wired [AppDeps] of the closest enclosing [AppScope], or `null` when
+  /// mounted outside an [AppScope].
+  static AppDeps? maybeDepsOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppScope>()?.deps;
+
   @override
   bool updateShouldNotify(AppScope oldWidget) => deps != oldWidget.deps;
 }

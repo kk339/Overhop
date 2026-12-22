@@ -14,6 +14,7 @@ import '../domain/id_factory.dart';
 import '../domain/peer_discovery.dart';
 import '../domain/picked_cache.dart';
 import '../domain/platform_ports.dart';
+import '../domain/qr_scanner.dart';
 import '../domain/session_repository.dart';
 import '../domain/share_inbox.dart';
 import '../domain/system_presence.dart';
@@ -90,12 +91,14 @@ class AppDeps {
     ShareInboxPort? shareInbox,
     PickedCachePort? pickedCache,
     SystemPresencePort? systemPresence,
+    QrScannerPort? qrScanner,
   })  : orchestrator = orchestrator ??
             TransferOrchestrator(repo: repo, transfer: transfer),
         _outbox = outbox,
         shareInbox = shareInbox ?? const NoopShareInbox(),
         pickedCache = pickedCache ?? const NoopPickedCache(),
-        systemPresence = systemPresence ?? const NoopSystemPresence();
+        systemPresence = systemPresence ?? const NoopSystemPresence(),
+        qrScanner = qrScanner ?? const NoopQrScanner();
 
   /// Session-history access.
   final SessionRepository repo;
@@ -172,4 +175,9 @@ class AppDeps {
   /// Defaults to [NoopSystemPresence] on Web and in tests that do not exercise
   /// system presence; `create_deps_native.dart` wires `NativeSystemPresence`.
   final SystemPresencePort systemPresence;
+
+  /// Camera QR scanner port for Android scan-to-connect.
+  ///
+  /// Defaults to [NoopQrScanner] on desktop, Web, and tests.
+  final QrScannerPort qrScanner;
 }

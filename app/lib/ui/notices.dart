@@ -100,6 +100,7 @@ class _NoticeContent extends StatelessWidget {
     '已发送',
     '已恢复',
     '已保存',
+    '已连接',
     '成功',
   ];
 

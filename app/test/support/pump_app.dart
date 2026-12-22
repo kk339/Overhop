@@ -14,6 +14,7 @@ import 'package:lanlink_app/bootstrap/app_deps.dart';
 import 'package:lanlink_app/data/fake/fake_backend.dart';
 import 'package:lanlink_app/domain/models.dart';
 import 'package:lanlink_app/domain/picked_cache.dart';
+import 'package:lanlink_app/domain/qr_scanner.dart';
 import 'package:lanlink_app/domain/share_inbox.dart';
 import 'package:lanlink_app/domain/system_presence.dart';
 import 'package:lanlink_app/ui/localization.dart';
@@ -51,6 +52,7 @@ AppDeps testDeps(
   ShareInboxPort? shareInbox,
   PickedCachePort? pickedCache,
   SystemPresencePort? systemPresence,
+  QrScannerPort? qrScanner,
 }) =>
     AppDeps(
       repo: backend.repo,
@@ -63,6 +65,7 @@ AppDeps testDeps(
       shareInbox: shareInbox,
       pickedCache: pickedCache,
       systemPresence: systemPresence,
+      qrScanner: qrScanner,
     );
 
 /// Wraps [child] in `AppScope(deps) → MaterialApp`, ready to pump.
@@ -117,6 +120,7 @@ Future<FakeBackend> pumpApp(
   ShareInboxPort? shareInbox,
   PickedCachePort? pickedCache,
   SystemPresencePort? systemPresence,
+  QrScannerPort? qrScanner,
 }) async {
   final FakeBackend resolved = backend ?? FakeBackend();
   await tester.pumpWidget(
@@ -128,6 +132,7 @@ Future<FakeBackend> pumpApp(
         shareInbox: shareInbox,
         pickedCache: pickedCache,
         systemPresence: systemPresence,
+        qrScanner: qrScanner,
       ),
       theme: theme,
     ),
@@ -172,6 +177,7 @@ Future<FakeBackend> pumpShell(
   ShareInboxPort? shareInbox,
   PickedCachePort? pickedCache,
   SystemPresencePort? systemPresence,
+  QrScannerPort? qrScanner,
 }) =>
     pumpApp(
       tester,
@@ -188,6 +194,7 @@ Future<FakeBackend> pumpShell(
       shareInbox: shareInbox,
       pickedCache: pickedCache,
       systemPresence: systemPresence,
+      qrScanner: qrScanner,
     );
 
 /// Sizes the test window to [size] **logical** pixels at device-pixel-ratio 1,

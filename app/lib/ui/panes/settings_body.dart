@@ -605,6 +605,8 @@ class _SettingsBodyState extends State<SettingsBody> {
         reload: widget.controller.load,
         localAddress: widget.home.discoveryStatus.selfAddress,
         localPort: widget.home.discoveryStatus.selfPort,
+        localFingerprint: widget.home.discoveryStatus.selfFingerprint,
+        localAlias: widget.home.discoveryStatus.selfAlias,
       );
 
   // ── 本机信息 (0.2.58) ────────────────────────────────────────────────────────

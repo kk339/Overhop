@@ -301,6 +301,8 @@ class ListPane extends StatelessWidget {
             reload: settings.load,
             localAddress: home.discoveryStatus.selfAddress,
             localPort: home.discoveryStatus.selfPort,
+            localFingerprint: home.discoveryStatus.selfFingerprint,
+            localAlias: home.discoveryStatus.selfAlias,
           ),
         );
     }
@@ -1417,6 +1419,8 @@ class _ConversationsBodyState extends State<_ConversationsBody>
         // desktop this is the only place it can be read at all.
         localAddress: widget.home.discoveryStatus.selfAddress,
         localPort: widget.home.discoveryStatus.selfPort,
+        localFingerprint: widget.home.discoveryStatus.selfFingerprint,
+        localAlias: widget.home.discoveryStatus.selfAlias,
       );
 }
 

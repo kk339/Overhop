@@ -251,16 +251,15 @@ void main() {
   });
 
   testWidgets(
-      '★ the ⋮\'s 重新扫描 actually TRIGGERS a rescan — "tappable" is not "called"',
+      '★ the + menu\'s 重新扫描 actually TRIGGERS a rescan — "tappable" is not "called"',
       (WidgetTester tester) async {
-    // This is the assertion that used to sit on the ＋ menu. The menu closed
-    // either way, so "it closes" would pass even for a no-op handler; the counter
-    // on the fake is what makes the call observable.
+    // The menu closes either way, so "it closes" would pass even for a no-op
+    // handler; the counter on the fake is what makes the call observable.
     final FakeBackend backend = await pumpHome(tester);
     final FakePeerDiscovery discovery = backend.discovery;
     expect(discovery.rescanCount, 0, reason: 'nothing rescanned yet');
 
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('重新扫描'));
     await tester.pumpAndSettle();

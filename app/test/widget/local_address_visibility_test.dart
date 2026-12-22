@@ -318,13 +318,13 @@ void main() {
       judgeDialog(_selfAddress);
     });
 
-    testWidgets('door ③: the phone top-bar ⋮', (WidgetTester tester) async {
+    testWidgets('door ③: the phone top-bar + menu', (WidgetTester tester) async {
       useSurfaceSize(tester, const Size(400, 900));
       final FakeBackend backend = backendWith();
       addTearDown(backend.dispose);
       await pumpShell(tester, backend: backend, settle: true);
 
-      await tester.tap(find.byTooltip('更多'));
+      await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(kManualPeerActionLabel));
       await tester.pumpAndSettle();

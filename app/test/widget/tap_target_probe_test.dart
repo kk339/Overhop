@@ -190,7 +190,7 @@ void main() {
     await pumpShell(tester, backend: backend, settle: true);
 
     // ── list state ─────────────────────────────────────────────────────────
-    _probe(tester, 'top-bar ⋮', find.byTooltip('更多'));
+    _probe(tester, 'top-bar +', find.byTooltip('更多操作'));
     _probe(
         tester, 'device row', find.widgetWithText(DeviceRow, 'Alice Laptop'));
     _probe(tester, 'bottom tab 设备', _tab('设备'));
@@ -285,7 +285,9 @@ void main() {
     await tester.pumpAndSettle();
     _probe(tester, 'row 最近文件 (FileTile)', find.byType(FileTile));
 
-    await tester.tap(find.text('已归档'));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-open-archived-button')),
+    );
     await tester.pumpAndSettle();
     _probe(tester, 'row 已归档 (ListTile)', find.byType(ListTile));
   });

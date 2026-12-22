@@ -95,6 +95,7 @@ class MainActivity : FlutterActivity() {
     private val publicStorageChannelName = "lanlink/public_storage"
     private val folderPickerChannelName = "lanlink/folder_picker"
     private val notificationsChannelName = "lanlink/system_notifications"
+    private val qrScannerChannelName = "lanlink/qr_scanner"
     private val receivedNotificationChannelId = "overhop.received"
     private val extraNotificationPeer = "io.github.kk339.lanlink.extra.NOTIFICATION_PEER"
     private val pickRequestCode = 4311
@@ -126,6 +127,7 @@ class MainActivity : FlutterActivity() {
      */
     private val secondsVsMillisFloor = 100000000000L
     private val notificationPermissionRequest = 0x1a12
+    private val qrCameraPermissionRequest = 0x1a13
     private val copyBufferBytes = 64 * 1024
     private val mediaThumbEdge = 512
     private val logTag = "lanlink"
@@ -166,6 +168,7 @@ class MainActivity : FlutterActivity() {
      * ends up applying to a send (or not applying at all).
      */
     private val sendFolderPickRequestCode = 4313
+    private val qrScanRequestCode = 4314
 
     /** 「发送文件夹」的展开上限：3 层、200 个文件（0.2.33）。 */
     private val maxFolderSendDepth = 6
@@ -211,6 +214,10 @@ class MainActivity : FlutterActivity() {
 
     /** The pending `pickForSend` call (0.2.33). */
     private var pendingSendFolderPick: MethodChannel.Result? = null
+
+    // ── built-in QR scanner ─────────────────────────────────────────────────
+    /** The pending `scanQrCode` call, until permission denial or activity result answers it. */
+    private var pendingQrScan: MethodChannel.Result? = null
 
     // ── inbound share (0.2.18) ──────────────────────────────────────────────
     /** The `lanlink/share_inbox` channel, once the engine exists. */
@@ -388,6 +395,14 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(messenger, qrScannerChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "scanQrCode" -> startQrScan(result)
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     // ── inbound share: intent lifecycle (0.2.18) ────────────────────────────
@@ -1134,6 +1149,21 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         // Let Flutter (and any plugin) see the result first.
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == qrScanRequestCode) {
+            val pending = pendingQrScan ?: return
+            pendingQrScan = null
+            val text = data?.getStringExtra(QrScannerActivity.EXTRA_QR_TEXT)?.trim()
+            val error = data?.getStringExtra(QrScannerActivity.EXTRA_QR_ERROR)?.trim()
+            when {
+                resultCode == Activity.RESULT_OK && !text.isNullOrBlank() ->
+                    pending.success(mapOf<String, Any?>("status" to "ok", "text" to text))
+                !error.isNullOrBlank() ->
+                    pending.success(mapOf<String, Any?>("status" to "error", "message" to error))
+                else ->
+                    pending.success(mapOf<String, Any?>("status" to "canceled"))
+            }
+            return
+        }
         if (requestCode == sendFolderPickRequestCode) {
             val pending = pendingSendFolderPick ?: return
             pendingSendFolderPick = null
@@ -2262,7 +2292,83 @@ class MainActivity : FlutterActivity() {
         return cleaned.ifEmpty { "file" }
     }
 
+    // ── built-in QR scanner ─────────────────────────────────────────────────
+
+    private fun startQrScan(result: MethodChannel.Result) {
+        if (pendingQrScan != null) {
+            result.success(mapOf<String, Any?>("status" to "busy"))
+            return
+        }
+        pendingQrScan = result
+        if (cameraPermissionGranted() || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            launchQrScannerActivity()
+        } else {
+            try {
+                requestPermissions(
+                    arrayOf(Manifest.permission.CAMERA),
+                    qrCameraPermissionRequest,
+                )
+            } catch (error: Exception) {
+                pendingQrScan = null
+                result.success(
+                    mapOf<String, Any?>(
+                        "status" to "error",
+                        "message" to (error.message ?: error.javaClass.simpleName),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun cameraPermissionGranted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true
+        }
+        return checkSelfPermission(Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchQrScannerActivity() {
+        val pending = pendingQrScan ?: return
+        try {
+            val intent = Intent(this, QrScannerActivity::class.java)
+            startActivityForResult(intent, qrScanRequestCode)
+        } catch (error: Exception) {
+            pendingQrScan = null
+            Log.i(logTag, "qr scan: launch failed: ${error.message ?: error.javaClass.simpleName}")
+            pending.success(
+                mapOf<String, Any?>(
+                    "status" to "error",
+                    "message" to (error.message ?: error.javaClass.simpleName),
+                ),
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != qrCameraPermissionRequest) {
+            return
+        }
+        val granted =
+            grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchQrScannerActivity()
+        } else {
+            val pending = pendingQrScan
+            pendingQrScan = null
+            pending?.success(mapOf<String, Any?>("status" to "denied"))
+        }
+    }
+
     override fun onDestroy() {
+        pendingQrScan = null
         releaseLock()
         super.onDestroy()
     }

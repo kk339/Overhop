@@ -15,15 +15,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lanlink_app/app_info.dart';
 import 'package:lanlink_app/data/fake/scenarios.dart';
 import 'package:lanlink_app/domain/models.dart';
+import 'package:lanlink_app/domain/qr_scanner.dart';
 import 'package:lanlink_app/ui/panes/archived_list.dart';
 import 'package:lanlink_app/ui/panes/conversation_thread.dart';
+import 'package:lanlink_app/ui/shell/list_pane.dart';
 import 'package:lanlink_app/ui/shell/nav_rail.dart';
 import 'package:lanlink_app/ui/shell/phone_tabs.dart';
-import 'package:lanlink_app/ui/shell/list_pane.dart';
+import 'package:lanlink_app/ui/shell/shell_module.dart';
+import 'package:lanlink_app/ui/shell/shell_page.dart';
 import 'package:lanlink_app/ui/widgets/device_row.dart';
 import 'package:lanlink_app/ui/widgets/overhop_widgets.dart';
 
 import '../support/pump_app.dart';
+
+/// Minimal supported QR scanner stub for verifying the home AppBar `[扫一扫] [+]`.
+class _SupportedQrScanner implements QrScannerPort {
+  const _SupportedQrScanner();
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<QrScanResult> scan() async => const QrScanResult.canceled();
+}
+
+/// The shell-owned `PopScope` inside [ShellPage].
+PopScope<dynamic> _shellPopScope(WidgetTester tester) =>
+    tester.widget<PopScope<dynamic>>(
+      find.descendant(
+        of: find.byType(ShellPage),
+        matching: find.byWidgetPredicate((Widget w) => w is PopScope),
+      ),
+    );
 
 /// A dialable peer for `initialPeer`.
 PeerDevice _peer(String fingerprint,
@@ -241,8 +264,9 @@ void main() {
   });
 
   testWidgets(
-      'narrow: the 文件 tab reaches 已归档 through its secondary segment, and '
-      '已归档 is never a fourth bottom tab (Q8)', (WidgetTester tester) async {
+      'narrow: the 文件 tab shows 最近文件 title + archive icon (no second-row '
+      'segmented bar), switches to 已归档 with ← back and system back, and '
+      '已归档 is never a fourth bottom tab', (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
     // e5 carries an archived (old) thread, so the archive list has content.
     final FakeBackend backend = Scenarios.e5PeerReinstalled();
@@ -253,18 +277,63 @@ void main() {
     // Switch to the 文件 tab.
     await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('最近文件'), findsOneWidget); // the segment chip
-    expect(find.text('已归档'), findsOneWidget); // the segment chip
-    expect(find.byType(ArchivedList), findsNothing);
 
-    // The 已归档 segment shows the read-only archive list.
-    await tester.tap(find.text('已归档'));
+    // AppBar shows '最近文件', no second-row segmented bar, and archive button.
+    final Finder bar = find.byType(AppBar);
+    expect(find.descendant(of: bar, matching: find.text('最近文件')), findsOneWidget);
+    expect(find.byType(OverhopSegmented<ShellModule>), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('phone-open-archived-button')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('已归档'), findsOneWidget);
+    expect(find.byType(ArchivedList), findsNothing);
+    expect(_shellPopScope(tester).canPop, isTrue);
+
+    // Tapping archive icon enters 已归档 with ← back and no archive action.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-open-archived-button')),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(ArchivedList), findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.text('已归档')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('phone-archived-back-button')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('phone-open-archived-button')),
+      findsNothing,
+    );
 
-    // Still exactly three tabs — 已归档 shares the 文件 highlight (Q8).
+    // Still exactly three tabs — 已归档 shares the 文件 highlight.
     expect(_tabLabels(tester).length, 3);
     expect(_selectedIndex(tester), PhoneTab.files.index);
+
+    // Tapping ← returns cleanly to 最近文件.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-archived-back-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ArchivedList), findsNothing);
+    expect(find.descendant(of: bar, matching: find.text('最近文件')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('phone-open-archived-button')),
+      findsOneWidget,
+    );
+
+    // Re-enter 已归档 and verify system back (PopScope) steps back to 最近文件.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('phone-open-archived-button')),
+    );
+    await tester.pumpAndSettle();
+    final PopScope<dynamic> archivedScope = _shellPopScope(tester);
+    expect(archivedScope.canPop, isFalse);
+    archivedScope.onPopInvokedWithResult!(false, null);
+    await tester.pumpAndSettle();
+    expect(find.byType(ArchivedList), findsNothing);
+    expect(find.descendant(of: bar, matching: find.text('最近文件')), findsOneWidget);
+    expect(_shellPopScope(tester).canPop, isTrue);
   });
 
   testWidgets(
@@ -335,28 +404,24 @@ void main() {
   });
 
   testWidgets(
-      '2/3: the conversations ⋮ exposes 筛选设备, 重新扫描 and 手动填写 IP 连接; the '
-      'search field stays collapsed until revealed', (WidgetTester tester) async {
+      '2/3: the conversations + menu exposes 筛选设备, 重新扫描 and 手动填写 IP 连接; '
+      'the search field stays collapsed until revealed',
+      (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
 
     await pumpShell(tester, backend: backend, settle: true);
 
-    // The search field is collapsed on a phone (M5c §3 — "usually 1–3 devices").
+    // The search field is collapsed on a phone.
     expect(find.byType(TextField), findsNothing);
 
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
-    // 「筛选设备」, not 「搜索设备」 (0.2.56): the item only reveals a field that
-    // filters the rows already listed. Sitting one row above 「重新扫描」, the old
-    // wording made the *discovery* action the non-obvious one.
     expect(find.text('筛选设备'), findsOneWidget);
     expect(find.text('搜索设备'), findsNothing,
         reason: 'the ambiguous word must be gone, not merely re-described');
     expect(find.text('重新扫描'), findsOneWidget);
-    // 0.2.56 — the third door to the manual address, for the (normal) case where
-    // the device list is not empty.
     expect(find.text('手动填写 IP 连接'), findsOneWidget);
 
     // 筛选设备 reveals the field.
@@ -364,27 +429,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
 
-    // Another module has no ⋮.
+    // Another module has no home action menu.
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
+    expect(find.byTooltip('更多操作'), findsNothing);
     expect(find.byTooltip('更多'), findsNothing);
   });
 
   testWidgets(
-      'the phone home has NO ➕ — the ⋮ already offers 重新扫描 (docs/19 §9.9)',
-      (WidgetTester tester) async {
-    // The ➕ opened a **one-item** menu ("添加其他设备") that called
-    // `home.rescan()`; the top bar's ⋮ offers 「重新扫描」 calling the same thing.
-    // Two entries for one action, one of them behind an extra tap.
+      'phone home AppBar shows crisp [扫一扫] [+] actions with no redundant '
+      'rescan or more_vert button', (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(600, 800));
     final FakeBackend backend = Scenarios.e16SelectionSync();
     addTearDown(backend.dispose);
-    await pumpShell(tester, backend: backend, settle: true);
+    await pumpShell(
+      tester,
+      backend: backend,
+      qrScanner: const _SupportedQrScanner(),
+      settle: true,
+    );
 
+    final Finder barButtons = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byType(IconButton),
+    );
+    expect(barButtons, findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey<String>('phone-scan-qr-button')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('phone-home-menu-button')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+    expect(find.byTooltip('更多操作'), findsOneWidget);
+
+    // No redundant rescan button or legacy more_vert / 添加其他设备 button.
+    expect(find.byIcon(Icons.swap_vert_rounded), findsNothing);
+    expect(find.byTooltip('重新扫描'), findsNothing);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byTooltip('更多'), findsNothing);
     expect(find.byTooltip('添加其他设备'), findsNothing);
-    expect(find.byIcon(Icons.add), findsNothing);
-    // The remaining entry point is still there and still does both actions.
-    expect(find.byTooltip('更多'), findsOneWidget);
   });
 
   testWidgets(

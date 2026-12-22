@@ -119,7 +119,7 @@ void main() {
           reason: 'tapping the item must reach the dialog, not just close the menu');
     });
 
-    testWidgets('phone: the same item, from the list page ⋮', (
+    testWidgets('phone: the same item, from the list page + menu', (
       WidgetTester tester,
     ) async {
       useSurfaceSize(tester, const Size(600, 800));
@@ -141,7 +141,7 @@ void main() {
         settle: true,
       );
 
-      await tester.tap(find.byTooltip('更多'));
+      await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(_kEntryLabel));
       await tester.pumpAndSettle();

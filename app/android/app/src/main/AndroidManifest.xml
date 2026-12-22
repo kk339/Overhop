@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <!-- Installing a received APK from inside lanlink. From Android 8 (API 26)
          the app that **starts** the install must hold this permission; without
          it the installer is refused outright. That is the user's report exactly:
@@ -133,6 +135,11 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
+        <activity
+            android:name=".QrScannerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <!-- The background keep-alive. `stopWithTask` ties its life to the app's
              (removed when the user clears the task, never an orphan notice);
              nothing starts it from device boot — there is no BOOT_COMPLETED

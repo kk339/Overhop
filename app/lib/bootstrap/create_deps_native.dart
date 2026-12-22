@@ -28,6 +28,7 @@ import '../data/real/android_share_inbox.dart';
 import '../data/real/app_log.dart';
 import '../data/real/lan_peer_discovery.dart';
 import '../data/real/lan_transfer_service.dart';
+import '../data/real/native_qr_scanner.dart';
 import '../data/real/native_system_presence.dart';
 import '../data/real/picked_cache.dart';
 import '../data/real/sqlite_session_repository.dart';
@@ -259,6 +260,7 @@ Future<AppDeps> createAppDeps() async {
   // stages it and the user presses 发送.
   final shareInbox = AndroidShareInbox(onLog: onDiagnostic);
   final systemPresence = NativeSystemPresence(onLog: onDiagnostic);
+  final qrScanner = NativeQrScanner();
 
   // 0.2.23 — reclaim the temporary copies Android makes of every picked or
   // shared file (`cache/lanlink-picked/<uuid>/`, one full copy each; a 1 GB
@@ -383,6 +385,7 @@ Future<AppDeps> createAppDeps() async {
     shareInbox: shareInbox,
     pickedCache: pickedCache,
     systemPresence: systemPresence,
+    qrScanner: qrScanner,
   );
   // Started here, next to the other app-lifetime resources, because it must
   // observe discovery and the app lifecycle from the very first frame: a message

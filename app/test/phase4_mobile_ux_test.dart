@@ -1,6 +1,6 @@
 /// Phase 4 Mobile v0.3 experience tests:
 ///  * directional push transition between list and detail (clean unmount at rest);
-///  * zero `ChoiceChip`s in `PhoneShell` / `DetailPane` (replaced by `OverhopSegmented`);
+///  * zero `ChoiceChip`s and zero second-row segmented bars in `PhoneShell` / `DetailPane`;
 ///  * 2-column nearby online device tiles with 36dp `快捷发送` button & bottom sheet;
 ///  * cross-tab opaque `LiveTransferPill` jumping straight to the active peer;
 ///  * top clipboard quick-send card on mobile.
@@ -84,7 +84,7 @@ void main() {
   });
 
   testWidgets(
-      'PhoneShell and DetailPane use OverhopSegmented with zero ChoiceChips',
+      'PhoneShell and DetailPane have zero ChoiceChips and clean single-row top bars',
       (WidgetTester tester) async {
     useSurfaceSize(tester, const Size(390, 844));
     final FakeBackend backend = Scenarios.e16SelectionSync();
@@ -93,13 +93,21 @@ void main() {
 
     await pumpShell(tester, backend: backend, settle: true);
 
-    // Check 文件 tab secondary segment uses OverhopSegmented, not ChoiceChip.
+    // 文件 tab shows '最近文件' title + archive action icon (no ChoiceChip or
+    // second-row segmented bar).
     await tester.tap(find.byIcon(Icons.schedule_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(ChoiceChip), findsNothing);
-    expect(find.byType(OverhopSegmented<dynamic>), findsNothing);
+    expect(
+      find.byWidgetPredicate((Widget w) => w is OverhopSegmented),
+      findsNothing,
+    );
     expect(find.text('最近文件'), findsOneWidget);
-    expect(find.text('已归档'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('phone-open-archived-button')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('已归档'), findsOneWidget);
 
     // Return to 设备 and open Alice Laptop detail -> bottom bar hidden,
     // second-row 时间线/媒体与文件 strip removed, ☰ button opens Device Detail.

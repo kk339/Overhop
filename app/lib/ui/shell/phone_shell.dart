@@ -1,25 +1,23 @@
-/// The narrow-window (<760) shell: the Flix-style phone form (M5 spec §3.1).
+/// The narrow-window (<760) phone shell.
 ///
-/// It replaces the old "collapsed `NavRail` + one pane" narrow layout with:
+/// It replaces the narrow desktop rail layout with:
 ///
 /// * an `AppBar` carrying the current title — on the 会话 list that title **is**
 ///   the brand (mark + `kAppName`), on a 会话 detail it is the peer's name and
-///   nothing else — and, on the 会话 module, a ⋮ with the rescan and the search
-///   reveal (M5c §2/§3);
+///   nothing else — and, on the 会话 list, crisp `[扫一扫] [+]` actions where
+///   `+` opens the action menu (筛选设备 / 重新扫描 / 手动填写 IP 连接);
 /// * a **bottom `NavigationBar` of exactly three destinations** — 设备 / 文件 /
-///   设置 (PRD §3.1) — and **nothing above it**: the receive-mode row that used
-///   to sit there was removed (docs/18, "照 Flix": Flix's bottom bar is a single
-///   bar). The switch it carried still exists in 设置 (`AcceptToggle`), which is
-///   where Flix keeps it too — so 接收模式 can never become impossible to turn
-///   off;
-/// * **0.2.42** — a **read-only** 「接收已关闭」 marker above the 设备 list, drawn
-///   only while the receiver is off ([_receiveOffBanner]). It replaces nothing:
-///   it is the phone's *first* sight of a state that used to be visible only in
-///   the desktop rails, and it is deliberately not a switch (one write entry).
-///   While receiving is on it costs zero pixels — not a hidden row, an absent one;
-/// * the 文件 page's secondary `[最近文件 | 已归档]` segment (the Q8 ruling);
+///   设置 — and **nothing above it**; the receive toggle lives in 设置
+///   (`AcceptToggle`), so 接收模式 always has a single write entry;
+/// * a **read-only** 「接收已关闭」 marker above the 设备 list, drawn
+///   only while the receiver is off ([_receiveOffBanner]); while receiving is on
+///   it costs zero pixels;
+/// * a clean 文件 tab top bar: 「最近文件」 with an archive icon button on the
+///   right to enter 「已归档」 (which carries a `←` back button back to
+///   「最近文件」) — no second-row segmented bar;
 /// * a `PopScope` so the system back button **steps back one layer** (detail →
-///   list) instead of leaving the app, and only on the phone (PRD §5).
+///   list, or 已归档 → 最近文件) instead of leaving the app, and only on the
+///   phone.
 ///
 /// The wide and compact layouts never mount this widget, so their `Row(NavRail
 /// + panes)` path — and the **absence of any `PopScope`** there — is untouched
@@ -46,10 +44,13 @@ import '../../controllers/recent_files_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
+import '../../domain/qr_connect.dart';
+import '../../domain/qr_scanner.dart';
 import '../../domain/selectors.dart';
 import '../../domain/session_repository.dart';
 import '../../domain/transfer_service.dart';
 import '../format.dart';
+import '../notices.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets/fast_menu.dart';
@@ -101,10 +102,6 @@ class PhoneShell extends StatefulWidget {
   /// Whether [module] has a two-level detail on a phone.
   static bool _hasDetail(ShellModule module) =>
       module == ShellModule.conversations || module == ShellModule.recentFiles;
-
-  /// Whether [module] is one of the 文件 tab's two secondary segments.
-  static bool _isFilesTab(ShellModule module) =>
-      module == ShellModule.recentFiles || module == ShellModule.archived;
 
   @override
   State<PhoneShell> createState() => _PhoneShellState();
@@ -344,13 +341,18 @@ class _PhoneShellState extends State<PhoneShell>
       listenable: Listenable.merge(<Listenable>[shell, home, settings]),
       builder: (BuildContext context, Widget? child) {
         final bool showDetail = _showDetail;
+        final bool isArchivedRoot =
+            shell.module == ShellModule.archived && !shell.detailVisible;
         return PopScope(
-          // List page → let the system pop (exit the app); detail page → swallow
-          // the pop and step back one layer (Device Detail → Timeline → List).
-          canPop: !shell.detailVisible,
+          // List page → let the system pop (exit the app); detail page or
+          // archived sub-page → swallow the pop and step back one layer
+          // (Device Detail → Timeline → List; Archived → Recent Files).
+          canPop: !shell.detailVisible && !isArchivedRoot,
           onPopInvokedWithResult: (bool didPop, Object? result) {
             if (!didPop) {
-              if (shell.module == ShellModule.conversations &&
+              if (isArchivedRoot) {
+                _selectFilesSegment(ShellModule.recentFiles);
+              } else if (shell.module == ShellModule.conversations &&
                   shell.detailVisible &&
                   shell.rightTab == RightTab.media) {
                 shell.setRightTab(RightTab.timeline);
@@ -561,6 +563,8 @@ class _PhoneShellState extends State<PhoneShell>
         shell.module == ShellModule.conversations && shell.detailVisible;
     final bool isDeviceDetail =
         isConversationDetail && shell.rightTab == RightTab.media;
+    final bool isArchivedRoot =
+        shell.module == ShellModule.archived && !shell.detailVisible;
     return AppBar(
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -573,33 +577,56 @@ class _PhoneShellState extends State<PhoneShell>
               icon: const Icon(Icons.arrow_back),
               onPressed: () => shell.setRightTab(RightTab.timeline),
             )
-          : (shell.detailVisible && PhoneShell._hasDetail(shell.module))
+          : isArchivedRoot
               ? IconButton(
-                  tooltip: '返回列表',
+                  key: const ValueKey<String>('phone-archived-back-button'),
+                  tooltip: '返回最近文件',
                   icon: const Icon(Icons.arrow_back),
-                  onPressed: shell.closeDetail,
+                  onPressed: () =>
+                      _selectFilesSegment(ShellModule.recentFiles),
                 )
-              : null,
+              : (shell.detailVisible && PhoneShell._hasDetail(shell.module))
+                  ? IconButton(
+                      tooltip: '返回列表',
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: shell.closeDetail,
+                    )
+                  : null,
       title: _barTitle(context),
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Container(height: 1, color: dividerColor(theme)),
       ),
       actions: <Widget>[
-        if (shell.module == ShellModule.conversations && !shell.detailVisible)
-          IconButton(
-            tooltip: '重新扫描',
-            icon: const Icon(Icons.swap_vert_rounded, size: 20),
-            onPressed: () => unawaited(home.rescan()),
-          ),
-        if (shell.module == ShellModule.conversations && !shell.detailVisible)
+        if (shell.module == ShellModule.conversations &&
+            !shell.detailVisible) ...<Widget>[
+          if (context.deps.qrScanner.isSupported)
+            IconButton(
+              key: const ValueKey<String>('phone-scan-qr-button'),
+              tooltip: '扫码连接',
+              icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+              onPressed: () => unawaited(_scanQrAndConnect(context)),
+            ),
           Builder(
             builder: (BuildContext buttonContext) => IconButton(
-              tooltip: '更多',
-              icon: const Icon(Icons.more_vert),
+              key: const ValueKey<String>('phone-home-menu-button'),
+              tooltip: '更多操作',
+              icon: const Icon(Icons.add_rounded),
               onPressed: () => unawaited(_openPhoneMenu(buttonContext)),
             ),
           ),
+          const SizedBox(width: 4),
+        ],
+        if (shell.module == ShellModule.recentFiles &&
+            !shell.detailVisible) ...<Widget>[
+          IconButton(
+            key: const ValueKey<String>('phone-open-archived-button'),
+            tooltip: '已归档',
+            icon: const Icon(Icons.inventory_2_outlined, size: 22),
+            onPressed: () => _selectFilesSegment(ShellModule.archived),
+          ),
+          const SizedBox(width: 4),
+        ],
         if (isConversationDetail && !isDeviceDetail)
           IconButton(
             key: const ValueKey<String>('phone-conversation-detail-button'),
@@ -682,9 +709,100 @@ class _PhoneShellState extends State<PhoneShell>
             reload: settings.load,
             localAddress: home.discoveryStatus.selfAddress,
             localPort: home.discoveryStatus.selfPort,
+            localFingerprint: home.discoveryStatus.selfFingerprint,
+            localAlias: home.discoveryStatus.selfAlias,
           ),
         );
     }
+  }
+
+  /// One-tap QR scan-to-connect flow for Android phones.
+  Future<void> _scanQrAndConnect(BuildContext context) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final QrScannerPort scanner = context.deps.qrScanner;
+    final QrScanResult result = await scanner.scan();
+    switch (result.status) {
+      case QrScanStatus.canceled:
+      case QrScanStatus.unsupported:
+        return;
+      case QrScanStatus.denied:
+        showTransientNoticeOn(messenger, '需要相机权限才能扫码，请在系统设置中开启');
+        return;
+      case QrScanStatus.failed:
+        final String? msg = result.message?.trim();
+        showTransientNoticeOn(
+          messenger,
+          (msg != null && msg.isNotEmpty) ? msg : '扫码失败，请重试',
+        );
+        return;
+      case QrScanStatus.ok:
+        final QrConnectPayload? payload =
+            QrConnectPayload.tryParse(result.text ?? '');
+        if (payload == null) {
+          showTransientNoticeOn(messenger, '这不是 Overhop 的连接二维码');
+          return;
+        }
+        final String? error = await home.addManualPeer(payload.manualTarget);
+        if (error != null) {
+          showTransientNoticeOn(messenger, error);
+          return;
+        }
+        unawaited(settings.load());
+        final PeerDevice? peer = _findScannedPeer(payload);
+        if (peer != null) {
+          if (mounted) {
+            shell.selectModule(ShellModule.conversations);
+            shell.setRightTab(RightTab.timeline);
+            shell.selectPeer(peer);
+          }
+          showTransientNoticeOn(
+            messenger,
+            '已连接 ${peer.alias}',
+            bottomInset: kComposerNoticeInset,
+          );
+        } else {
+          showTransientNoticeOn(
+            messenger,
+            '已连接 ${payload.alias ?? payload.host}',
+          );
+        }
+    }
+  }
+
+  PeerDevice? _findScannedPeer(QrConnectPayload payload) {
+    final List<PeerDevice> cards =
+        home.cards.valueOrNull ?? const <PeerDevice>[];
+    final String normFp = payload.fingerprint == null
+        ? ''
+        : normalizeDeviceFingerprint(payload.fingerprint!);
+    if (normFp.isNotEmpty) {
+      for (final PeerDevice card in cards) {
+        final String cardFp = normalizeDeviceFingerprint(card.fingerprint);
+        if (cardFp == normFp ||
+            cardFp.startsWith(normFp) ||
+            normFp.startsWith(cardFp)) {
+          return card;
+        }
+      }
+    }
+    for (final PeerDevice card in cards) {
+      if (card.lastIp == payload.host && card.lastPort == payload.port) {
+        return card;
+      }
+    }
+    for (final PeerDevice card in cards) {
+      if (card.lastIp == payload.host) {
+        return card;
+      }
+    }
+    if (payload.alias != null && payload.alias!.isNotEmpty) {
+      for (final PeerDevice card in cards) {
+        if (card.alias == payload.alias) {
+          return card;
+        }
+      }
+    }
+    return null;
   }
 
   /// The top-bar title **widget** — three cases, deliberately not one `Row`.
@@ -839,6 +957,12 @@ class _PhoneShellState extends State<PhoneShell>
     if (shell.module == ShellModule.settings) {
       return '';
     }
+    if (shell.module == ShellModule.recentFiles && !shell.detailVisible) {
+      return '最近文件';
+    }
+    if (shell.module == ShellModule.archived) {
+      return '已归档';
+    }
     return phoneTabOf(shell.module).label;
   }
 
@@ -857,31 +981,21 @@ class _PhoneShellState extends State<PhoneShell>
     return null;
   }
 
-  /// The body for the list (no detail) case: the plain list, or — on the 文件
-  /// tab — the `[最近文件 | 已归档]` segment over it (Q8), with the read-only
+  /// The body for the list (no detail) case: the plain list, with the read-only
   /// 「接收已关闭」 marker above the 设备 tab's list when it applies.
   ///
   /// The marker is inserted **only when it exists**. With receiving on this
-  /// method returns the very same widget it returned before 0.2.42 — no
-  /// `Column`, no zero-height `SizedBox`, no reserved space — so an enabled
-  /// receiver pays nothing at all, which is what the geometry test asserts
-  /// (`ListPane`'s top edge sits exactly at the app bar's bottom edge).
+  /// method returns [listPane] directly — no `Column`, no zero-height
+  /// `SizedBox`, no reserved space — so an enabled receiver pays nothing at all,
+  /// which is what the geometry test asserts (`ListPane`'s top edge sits
+  /// exactly at the app bar's bottom edge).
   Widget _listBody() {
-    final Widget body = PhoneShell._isFilesTab(shell.module)
-        ? Column(
-            children: <Widget>[
-              _filesSegment(),
-              const Divider(height: 1, thickness: 1),
-              Expanded(child: listPane),
-            ],
-          )
-        : listPane;
     final Widget? banner = _receiveOffBanner();
     if (banner == null) {
-      return body;
+      return listPane;
     }
     return Column(
-      children: <Widget>[banner, Expanded(child: body)],
+      children: <Widget>[banner, Expanded(child: listPane)],
     );
   }
 
@@ -921,33 +1035,8 @@ class _PhoneShellState extends State<PhoneShell>
     );
   }
 
-  /// The 文件 tab's secondary segment: 最近文件 ⇄ 已归档 (Q8). Both highlight
-  /// the same bottom-nav「文件」slot, so 已归档 never becomes a fourth tab.
-  Widget _filesSegment() {
-    final ShellModule active = shell.module == ShellModule.archived
-        ? ShellModule.archived
-        : ShellModule.recentFiles;
-    return ColoredBox(
-      color: surfaceList(Theme.of(context)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: OverhopSegmented<ShellModule>(
-            value: active,
-            options: const <(ShellModule, String)>[
-              (ShellModule.recentFiles, '最近文件'),
-              (ShellModule.archived, '已归档'),
-            ],
-            onChanged: _selectFilesSegment,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Switches the 文件 tab's segment. Resets the detail flag first, so leaving a
-  /// file detail for the other segment returns to the list (not a stale detail).
+  /// Switches between 最近文件 and 已归档 on the 文件 tab. Resets the detail flag
+  /// first so leaving a file detail returns cleanly to the target list.
   void _selectFilesSegment(ShellModule target) {
     shell.closeDetail();
     shell.selectModule(target);

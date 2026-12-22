@@ -51,9 +51,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../domain/qr_connect.dart';
+import '../../domain/qr_scanner.dart';
 import '../format.dart';
+import '../scope.dart';
 import '../theme.dart';
 import 'overhop_widgets.dart';
+import 'qr_code_view.dart';
 
 /// Shows the 手动添加设备 dialog and answers the input the user accepted.
 ///
@@ -74,6 +78,8 @@ Future<String?> showManualPeerDialog(
   Future<String?> Function(String input)? onConnect,
   String? localAddress,
   int? localPort,
+  String? localFingerprint,
+  String? localAlias,
 }) =>
     showDialog<String>(
       context: context,
@@ -81,6 +87,8 @@ Future<String?> showManualPeerDialog(
         onConnect: onConnect,
         localAddress: localAddress,
         localPort: localPort,
+        localFingerprint: localFingerprint,
+        localAlias: localAlias,
       ),
     );
 
@@ -108,12 +116,16 @@ Future<void> openManualPeerDialog(
   required Future<void> Function() reload,
   String? localAddress,
   int? localPort,
+  String? localFingerprint,
+  String? localAlias,
 }) async {
   final String? accepted = await showManualPeerDialog(
     context,
     onConnect: add,
     localAddress: localAddress,
     localPort: localPort,
+    localFingerprint: localFingerprint,
+    localAlias: localAlias,
   );
   if (accepted == null) {
     // Cancelled, or every attempt failed and the user closed the dialog.
@@ -137,6 +149,8 @@ class ManualPeerDialog extends StatefulWidget {
     this.onConnect,
     this.localAddress,
     this.localPort,
+    this.localFingerprint,
+    this.localAlias,
   });
 
   /// Runs the connection attempt for the typed address, or `null` for the
@@ -149,6 +163,12 @@ class ManualPeerDialog extends StatefulWidget {
   /// This device's listening port, or `null` while unknown. Only meaningful
   /// together with a real [localAddress]: a port on its own is not an address.
   final int? localPort;
+
+  /// Optional certificate fingerprint encoded into the QR connect payload.
+  final String? localFingerprint;
+
+  /// Optional device alias encoded into the QR connect payload.
+  final String? localAlias;
 
   @override
   State<ManualPeerDialog> createState() => _ManualPeerDialogState();
@@ -172,6 +192,9 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
 
   /// True once the port has really reached the clipboard.
   bool _copiedPort = false;
+
+  /// True once the `overhop://connect?...` string has reached the clipboard.
+  bool _copiedUri = false;
 
   @override
   void dispose() {
@@ -221,30 +244,113 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
     setState(() => _copiedPort = true);
   }
 
+  /// Copies the compact `overhop://connect?...` connection string.
+  Future<void> _copyConnectUri(String uri) async {
+    await Clipboard.setData(ClipboardData(text: uri));
+    if (!mounted) {
+      return;
+    }
+    setState(() => _copiedUri = true);
+  }
+
+  String _buildConnectUri(String address) {
+    final String? rawFp = widget.localFingerprint?.trim();
+    final String? compactFp = (rawFp != null && rawFp.isNotEmpty)
+        ? (rawFp.length > 16 ? rawFp.substring(0, 16) : rawFp)
+        : null;
+    final String? rawAlias = widget.localAlias?.trim();
+    String? compactAlias;
+    if (rawAlias != null && rawAlias.isNotEmpty) {
+      final List<int> runes = rawAlias.runes.toList(growable: false);
+      compactAlias = runes.length > 24
+          ? String.fromCharCodes(runes.take(24))
+          : rawAlias;
+    }
+    return QrConnectPayload(
+      host: address,
+      port: widget.localPort ?? kDefaultQrConnectPort,
+      fingerprint: compactFp,
+      alias: compactAlias,
+    ).encode();
+  }
+
+  Future<void> _scanQr(QrScannerPort scanner) async {
+    if (_busy) {
+      return;
+    }
+    final QrScanResult result = await scanner.scan();
+    if (!mounted) {
+      return;
+    }
+    switch (result.status) {
+      case QrScanStatus.canceled:
+      case QrScanStatus.unsupported:
+        return;
+      case QrScanStatus.denied:
+        setState(() {
+          _problem = '需要相机权限才能扫码，请在系统设置中开启';
+          _errorShakeCount++;
+        });
+        return;
+      case QrScanStatus.failed:
+        final String? msg = result.message?.trim();
+        setState(() {
+          _problem = (msg != null && msg.isNotEmpty) ? msg : '扫码失败，请重试';
+          _errorShakeCount++;
+        });
+        return;
+      case QrScanStatus.ok:
+        final QrConnectPayload? payload =
+            QrConnectPayload.tryParse(result.text ?? '');
+        if (payload == null) {
+          setState(() {
+            _problem = '这不是 Overhop 的连接二维码';
+            _errorShakeCount++;
+          });
+          return;
+        }
+        _field.text = payload.manualTarget;
+        await _submit();
+    }
+  }
+
   /// 连接 (or Enter). Never sends an empty string: a blank field is not an
   /// address, and answering `''` would make the caller produce a `badInput`
   /// sentence about a field the user never filled.
   Future<void> _submit() async {
-    final String input = _field.text.trim();
-    if (input.isEmpty || _busy) {
+    final String rawInput = _field.text.trim();
+    if (rawInput.isEmpty || _busy) {
       return;
+    }
+    String target = rawInput;
+    if (rawInput.toLowerCase().startsWith('$kQrConnectScheme://')) {
+      final QrConnectPayload? parsed = QrConnectPayload.tryParse(rawInput);
+      if (parsed == null) {
+        setState(() {
+          _problem = '这不是 Overhop 的连接二维码';
+          _errorShakeCount++;
+        });
+        return;
+      }
+      target = parsed.manualTarget;
     }
     final Future<String?> Function(String input)? connect = widget.onConnect;
     if (connect == null) {
-      // Pure-input mode: hand the text back untouched.
-      Navigator.of(context).pop(input);
+      // Pure-input mode: hand the text back untouched (or normalized target
+      // when an `overhop://connect?...` link was pasted).
+      Navigator.of(context).pop(target);
       return;
     }
     setState(() {
       _busy = true;
       _problem = null;
     });
-    final String? problem = await connect(input);
+    final String? problem = await connect(target);
     if (!mounted) {
       return;
     }
     if (problem == null) {
-      Navigator.of(context).pop(input);
+      Navigator.of(context).pop(target);
       return;
     }
     // Keep the dialog up, keep the text, and say what went wrong — the user's
@@ -261,6 +367,8 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
     final ThemeData theme = Theme.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
     final String? address = _realLocalAddress;
+    final QrScannerPort? qrScanner = AppScope.maybeDepsOf(context)?.qrScanner;
+    final bool canScanQr = qrScanner != null && qrScanner.isSupported;
     return AlertDialog(
       title: const Text(kManualPeerDialogTitle),
       content: SizedBox(
@@ -275,7 +383,29 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
               // exchange they can only produce here (0.2.58).
               if (address != null) ...<Widget>[
                 _localAddressBlock(theme, address),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                _qrConnectBlock(theme, address),
+                const SizedBox(height: 14),
+              ],
+              if (canScanQr) ...<Widget>[
+                SizedBox(
+                  width: double.infinity,
+                  child: OverhopPressScale(
+                    enabled: !_busy,
+                    child: FilledButton.tonalIcon(
+                      key: const ValueKey<String>('manual-peer-scan-qr'),
+                      onPressed:
+                          _busy ? null : () => unawaited(_scanQr(qrScanner)),
+                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                      label: const Text('扫一扫连接'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 40),
+                        shape: overhopSquircleShape(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
               ],
               Padding(
                 padding: const EdgeInsets.only(left: 2, bottom: 6),
@@ -525,4 +655,72 @@ class _ManualPeerDialogState extends State<ManualPeerDialog> {
         ),
         onPressed: onPressed,
       );
+
+  /// Compact 「二维码直连」 card displaying this device's scannable QR code
+  /// alongside a one-tap 「复制连接串」 button.
+  Widget _qrConnectBlock(ThemeData theme, String address) {
+    final String connectUri = _buildConnectUri(address);
+    return Container(
+      key: const ValueKey<String>('manual-peer-qr-card'),
+      padding: const EdgeInsets.all(10),
+      decoration: ShapeDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        shape: overhopSquircleShape(
+          14,
+          side: BorderSide(color: dividerColor(theme), width: 1),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          QrCodeView(
+            key: const ValueKey<String>('manual-peer-qr-code'),
+            data: connectUri,
+            size: 112,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  '二维码直连',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '手机端扫一扫即可直连',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const ValueKey<String>('manual-peer-copy-uri'),
+                  onPressed: () => unawaited(_copyConnectUri(connectUri)),
+                  icon: Icon(
+                    _copiedUri ? Icons.check : Icons.link_rounded,
+                    size: 16,
+                  ),
+                  label: Text(_copiedUri ? '已复制连接串' : '复制连接串'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    shape: overhopSquircleShape(10),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

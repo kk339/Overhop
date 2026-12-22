@@ -449,7 +449,19 @@ class LanTransferService implements TransferService {
     if (sessionId.isEmpty) {
       return;
     }
-    _sessionClients.remove(sessionId)?.close();
+    final PeerClient? client = _sessionClients.remove(sessionId);
+    if (client == null) {
+      return;
+    }
+    try {
+      await client
+          .finishSession(sessionId: sessionId)
+          .timeout(const Duration(seconds: 2));
+    } on Object {
+      // Best-effort batch-finish signal; never delay or fail session teardown.
+    } finally {
+      client.close();
+    }
   }
 
   @override
