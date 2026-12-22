@@ -66,7 +66,7 @@
 
 ## 下载即用
 
-前往 [**Releases**](https://github.com/kk339/lanlink/releases/latest) 获取最新预编译包（支持 **Windows 10/11 x64** 与 **Android 7.0+**）：
+前往 [**Releases**](https://github.com/kk339/Overhop/releases/latest) 获取最新预编译包（支持 **Windows 10/11 x64** 与 **Android 7.0+**）：
 
 - **Windows**：完整解压压缩包后运行 `Overhop.exe`（请保持 exe 与同目录 `data/` 及 `.dll` 在一起）。首次启动若出现 SmartScreen 或防火墙提示，选择放行「专用网络」即可。
 - **Android**：直接安装 APK，首次安装按系统提示允许「未知来源」即可。两端处于同一 Wi-Fi 后自动发现；若未自动出现，点手机首页右上角 **扫一扫** 扫描电脑二维码即可秒连。
