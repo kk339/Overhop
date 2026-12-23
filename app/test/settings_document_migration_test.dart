@@ -389,6 +389,44 @@ void main() {
       expect(blocked.receivedSubdirectory, 'Overhop',
           reason: 'a save that failed must not move the live folder');
     });
+
+    test('receivedTreeUri persists, survives unrelated saves, and clears on reset',
+        () async {
+      const String treeUri =
+          'content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FWork';
+      final SystemPlatformPorts port = ports();
+      expect(port.receivedTreeUri, isNull);
+
+      final AppSettings base = await port.loadSettings();
+      await port.saveSettings(
+        base.copyWith(
+          receivedSubdirectory: 'Documents/Work',
+          receivedTreeUri: treeUri,
+        ),
+      );
+
+      expect(port.receivedTreeUri, treeUri);
+      expect((await readDocument())['receivedTreeUri'], treeUri);
+      expect((await ports().loadSettings()).receivedTreeUri, treeUri);
+
+      // Unrelated rename must preserve receivedTreeUri.
+      await port.saveSettings(
+        (await port.loadSettings()).copyWith(alias: '新名字'),
+      );
+      expect((await readDocument())['receivedTreeUri'], treeUri);
+      expect((await ports().loadSettings()).receivedTreeUri, treeUri);
+
+      // Clearing receivedTreeUri removes it from the document and live cache.
+      await port.saveSettings(
+        (await port.loadSettings()).copyWith(
+          receivedSubdirectory: 'Overhop',
+          clearReceivedTreeUri: true,
+        ),
+      );
+      expect(port.receivedTreeUri, isNull);
+      expect((await readDocument())['receivedTreeUri'], isNull);
+      expect((await ports().loadSettings()).receivedTreeUri, isNull);
+    });
   });
 
   // ── ⑧ the fakes agree with production ───────────────────────────────────

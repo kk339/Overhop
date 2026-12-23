@@ -30,11 +30,15 @@ class FakePublicStorage implements PublicStoragePort {
     String displayName,
     String? mime,
     String subdirectory,
+    String? treeUri,
+    String? relativeSubpath,
   })> calls = <({
     String srcPath,
     String displayName,
     String? mime,
     String subdirectory,
+    String? treeUri,
+    String? relativeSubpath,
   })>[];
 
   /// Sets the path a successful publish returns (`null` = nothing to do).
@@ -49,12 +53,16 @@ class FakePublicStorage implements PublicStoragePort {
     required String displayName,
     String? mime,
     required String subdirectory,
+    String? treeUri,
+    String? relativeSubpath,
   }) async {
     calls.add((
       srcPath: srcPath,
       displayName: displayName,
       mime: mime,
       subdirectory: subdirectory,
+      treeUri: treeUri,
+      relativeSubpath: relativeSubpath,
     ));
     final Object? error = _nextError;
     if (error != null) {

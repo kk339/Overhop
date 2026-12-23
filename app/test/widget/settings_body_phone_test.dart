@@ -206,15 +206,19 @@ void main() {
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
 
-    // ④a (the user's report: "最上面有一个设置，下面又是软件设置"): this page carries
-    // its own large 「软件设置」 title, so the bar above it must contribute **no**
-    // text — otherwise the same screen announces itself twice.
+    // 2A: Phone settings puts 「设置」 in the AppBar and omits the redundant
+    // large 「软件设置」 headline in the body so the first card sits cleanly
+    // right under the bar.
     final Widget? barTitle = tester.widget<AppBar>(find.byType(AppBar)).title;
     expect(
       barTitle is Text ? (barTitle).data : barTitle,
-      '',
-      reason: 'a page with its own large title keeps the bar textless '
-          '(the same rule the conversation list already follows)',
+      '设置',
+      reason: 'phone settings shows its title once in the AppBar',
+    );
+    expect(
+      find.text('软件设置'),
+      findsNothing,
+      reason: 'duplicate large in-body headline is removed',
     );
 
     // The honest statement — the place the user can actually find — and the hint

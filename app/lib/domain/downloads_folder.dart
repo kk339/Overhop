@@ -132,6 +132,60 @@ String downloadsFolderPath([String? subdirectory]) =>
 String downloadsFolderLabel([String? subdirectory]) =>
     '下载 / ${normalizeDownloadsSubdirectory(subdirectory)}';
 
+/// Human-readable label for the configured receive folder, supporting both
+/// `Download/<subdirectory>` MediaStore paths and arbitrary Android SAF trees.
+///
+/// * When [treeUri] is null or empty: delegates to [downloadsFolderLabel]
+///   (e.g. `下载 / Overhop`).
+/// * When [treeUri] is non-empty: formats [subdirectory] with spaced slashes
+///   (e.g. `Documents/Work` → `Documents / Work`), falling back to `自定义文件夹`.
+String receivedFolderLabel({String? subdirectory, String? treeUri}) {
+  if (treeUri == null || treeUri.trim().isEmpty) {
+    return downloadsFolderLabel(subdirectory);
+  }
+  final List<String> segments = _cleanCustomSegments(subdirectory);
+  if (segments.isEmpty) {
+    return '自定义文件夹';
+  }
+  return segments.join(' / ');
+}
+
+/// Display path for the configured receive folder (clipboard fallback & logs).
+///
+/// * When [treeUri] is null or empty: delegates to [downloadsFolderPath]
+///   (e.g. `Download/Overhop`).
+/// * When [treeUri] is non-empty: returns the custom relative display path
+///   (e.g. `Documents/Work`), falling back to `自定义文件夹`.
+String receivedFolderPath({String? subdirectory, String? treeUri}) {
+  if (treeUri == null || treeUri.trim().isEmpty) {
+    return downloadsFolderPath(subdirectory);
+  }
+  final List<String> segments = _cleanCustomSegments(subdirectory);
+  if (segments.isEmpty) {
+    return '自定义文件夹';
+  }
+  return segments.join('/');
+}
+
+/// Whether the configured receive folder is the shipped default
+/// (`Download/Overhop` with no custom SAF tree URI).
+bool isDefaultReceivedFolder({String? subdirectory, String? treeUri}) =>
+    (treeUri == null || treeUri.trim().isEmpty) &&
+    isDefaultDownloadsSubdirectory(subdirectory);
+
+List<String> _cleanCustomSegments(String? raw) {
+  if (raw == null) {
+    return const <String>[];
+  }
+  return <String>[
+    for (final String segment in raw.replaceAll(r'\', '/').split('/'))
+      if (segment.trim().isNotEmpty &&
+          segment.trim() != '.' &&
+          segment.trim() != '..')
+        segment.trim(),
+  ];
+}
+
 /// Whether [path] is a file **strictly inside** `Download/<subdirectory>`.
 ///
 /// [subdirectory] defaults to the shipped folder ([kOverhopDownloadsSubdirectory]);

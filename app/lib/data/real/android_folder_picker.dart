@@ -298,10 +298,16 @@ class AndroidFolderPicker {
       case 'ok':
         final Object? subdirectory =
             reply is Map ? reply['subdirectory'] : null;
+        final Object? rawTreeUri = reply is Map ? reply['treeUri'] : null;
+        final String? treeUri =
+            rawTreeUri is String && rawTreeUri.trim().isNotEmpty
+                ? rawTreeUri.trim()
+                : null;
         if (subdirectory is String && subdirectory.trim().isNotEmpty) {
           return DownloadsFolderChoice(
             PickDownloadsFolderOutcome.picked,
             subdirectory: subdirectory.trim(),
+            treeUri: treeUri,
           );
         }
         return const DownloadsFolderChoice(

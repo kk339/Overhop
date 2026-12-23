@@ -21,8 +21,11 @@ import 'package:overhop_app/domain/downloads_folder.dart'
     show
         downloadsFolderLabel,
         downloadsFolderPath,
+        isDefaultReceivedFolder,
         kOverhopDownloadsSubdirectory,
-        normalizeDownloadsSubdirectory;
+        normalizeDownloadsSubdirectory,
+        receivedFolderLabel,
+        receivedFolderPath;
 import 'package:overhop_app/domain/platform_ports.dart'
     show PickDownloadsFolderOutcome;
 import 'package:overhop_app/domain/received_file_publisher.dart';
@@ -44,6 +47,34 @@ void main() {
         ).subdirectory,
         '素材/2026',
       );
+    });
+
+    test('a custom SAF pick carries treeUri alongside display subdirectory', () {
+      const String treeUri =
+          'content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FWork';
+      final choice = AndroidFolderPicker.parsePickReply(
+        <Object?, Object?>{
+          'result': 'ok',
+          'subdirectory': 'Documents/Work',
+          'treeUri': treeUri,
+        },
+      );
+      expect(choice.outcome, PickDownloadsFolderOutcome.picked);
+      expect(choice.subdirectory, 'Documents/Work');
+      expect(choice.treeUri, treeUri);
+    });
+
+    test('blank treeUri is normalized to null (stays on MediaStore path)', () {
+      final choice = AndroidFolderPicker.parsePickReply(
+        <Object?, Object?>{
+          'result': 'ok',
+          'subdirectory': '素材',
+          'treeUri': '   ',
+        },
+      );
+      expect(choice.outcome, PickDownloadsFolderOutcome.picked);
+      expect(choice.subdirectory, '素材');
+      expect(choice.treeUri, isNull);
     });
 
     test('"ok" without a name is a FAILURE, not an empty pick', () {
@@ -120,6 +151,35 @@ void main() {
       expect(downloadsFolderLabel(null), '下载 / Overhop');
       expect(downloadsFolderPath(''), 'Download/Overhop');
     });
+
+    test('receivedFolder helpers format both Downloads and custom SAF folders', () {
+      const String treeUri =
+          'content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FWork';
+      expect(receivedFolderLabel(subdirectory: 'Overhop'), '下载 / Overhop');
+      expect(receivedFolderPath(subdirectory: 'Overhop'), 'Download/Overhop');
+      expect(isDefaultReceivedFolder(subdirectory: 'Overhop'), isTrue);
+
+      expect(
+        receivedFolderLabel(subdirectory: 'Documents/Work', treeUri: treeUri),
+        'Documents / Work',
+      );
+      expect(
+        receivedFolderPath(subdirectory: 'Documents/Work', treeUri: treeUri),
+        'Documents/Work',
+      );
+      expect(
+        isDefaultReceivedFolder(subdirectory: 'Overhop', treeUri: treeUri),
+        isFalse,
+      );
+      expect(
+        receivedFolderLabel(subdirectory: '', treeUri: treeUri),
+        '自定义文件夹',
+      );
+      expect(
+        receivedFolderPath(subdirectory: null, treeUri: treeUri),
+        '自定义文件夹',
+      );
+    });
   });
 
   group('ReceivedFilePublisher asks for the CURRENT folder', () {
@@ -149,7 +209,7 @@ void main() {
       );
 
       expect(
-        storage.calls.map((({String srcPath, String displayName, String? mime, String subdirectory}) call) => call.subdirectory).toList(),
+        storage.calls.map((call) => call.subdirectory).toList(),
         <String>['Overhop', '素材'],
         reason: 'a captured folder would keep writing 下载/Overhop after the '
             'user chose 下载/素材 — the 0.2.23 defect in a new place',
@@ -191,6 +251,37 @@ void main() {
       expect(published.path, '/storage/emulated/0/Download/素材/clip.mp4');
       expect(published.path, isNot(startsWith('content://')));
       expect(published.path, startsWith('/'));
+    });
+
+    test('treeUri is read dynamically at publish time and forwarded to storage',
+        () async {
+      const String treeUri =
+          'content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FWork';
+      final FakePublicStorage storage = FakePublicStorage(
+        publishedPath: '/storage/emulated/0/Documents/Work/clip.mp4',
+      );
+      String? currentTreeUri;
+      final ReceivedFilePublisher publisher = ReceivedFilePublisher(
+        storage: storage,
+        deleteLocalFile: (String path) async {},
+        subdirectory: () => 'Documents/Work',
+        treeUri: () => currentTreeUri,
+      );
+
+      await publisher.publish(
+        srcPath: '/private/clip.mp4',
+        displayName: 'clip.mp4',
+      );
+      currentTreeUri = treeUri;
+      await publisher.publish(
+        srcPath: '/private/clip2.mp4',
+        displayName: 'clip2.mp4',
+      );
+
+      expect(storage.calls.map((call) => call.treeUri).toList(), <String?>[
+        null,
+        treeUri,
+      ]);
     });
   });
 }

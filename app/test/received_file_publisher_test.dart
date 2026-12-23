@@ -399,5 +399,35 @@ void main() {
       expect(recorded.sender.fingerprint, 'AAAA1111');
       expect(recorded.publishError, isNull);
     });
+
+    test('SAF treeUri passes relativeSubpath for folder transfers and preserves fileName for content:// URIs',
+        () async {
+      const String treeUri =
+          'content://com.android.externalstorage.documents/tree/1234-5678%3ABackups';
+      const String docUri =
+          'content://com.android.externalstorage.documents/tree/1234-5678%3ABackups/document/1234-5678%3ABackups%2F%E7%B4%A0%E6%9D%90%2Fdata%2Fa.bin';
+      storage.setPublishedPath(docUri);
+      final ReceivedFilePublisher safPublisher = ReceivedFilePublisher(
+        storage: storage,
+        deleteLocalFile: (String path) async => deleted.add(path),
+        onLog: logs.add,
+        subdirectory: () => 'SD/Backups',
+        treeUri: () => treeUri,
+      );
+
+      final ReceivedTransfer recorded =
+          await safPublisher.publishTransfer(folderTransfer());
+
+      expect(storage.calls.single.treeUri, treeUri);
+      expect(storage.calls.single.relativeSubpath, '素材/data');
+      expect(recorded.file.savedPath, docUri);
+      expect(
+        recorded.file.fileName,
+        'a.bin',
+        reason: 'content:// URI basename must not corrupt the displayed fileName',
+      );
+      expect(recorded.file.relativePath, 'data/a.bin');
+      expect(recorded.folderName, '素材');
+    });
   });
 }

@@ -186,9 +186,13 @@ class SystemPlatformPorts implements PlatformPorts {
   /// [saveSettings] (after a successful write, never before: a failed save must
   /// leave both the document *and* the live value on the old folder).
   String _receivedSubdirectory = kOverhopDownloadsSubdirectory;
+  String? _receivedTreeUri;
 
   @override
   String get receivedSubdirectory => _receivedSubdirectory;
+
+  @override
+  String? get receivedTreeUri => _receivedTreeUri;
 
   @override
   Future<DownloadsFolderChoice> pickDownloadsFolder() => _folderPicker.pick();
@@ -572,7 +576,12 @@ class SystemPlatformPorts implements PlatformPorts {
       };
 
   @override
-  Future<bool> exists(String path) => File(path).exists();
+  Future<bool> exists(String path) {
+    if (Platform.isAndroid && path.startsWith('content://')) {
+      return _androidFileActions.exists(path);
+    }
+    return File(path).exists();
+  }
 
   @override
   Future<bool> isDirectory(String path) => FileSystemEntity.isDirectory(path);
@@ -646,12 +655,23 @@ class SystemPlatformPorts implements PlatformPorts {
   Future<ViewInDownloadsOutcome> viewInDownloads(
     String path, {
     String? subdirectory,
+    String? treeUri,
   }) =>
-      _androidFileActions.viewInDownloads(path, subdirectory: subdirectory);
+      _androidFileActions.viewInDownloads(
+        path,
+        subdirectory: subdirectory,
+        treeUri: treeUri,
+      );
 
   @override
-  Future<ViewInDownloadsOutcome> openDownloadsFolder({String? subdirectory}) =>
-      _androidFileActions.openDownloadsFolder(subdirectory: subdirectory);
+  Future<ViewInDownloadsOutcome> openDownloadsFolder({
+    String? subdirectory,
+    String? treeUri,
+  }) =>
+      _androidFileActions.openDownloadsFolder(
+        subdirectory: subdirectory,
+        treeUri: treeUri,
+      );
 
   /// `explorer` is a Windows program, so opening/revealing a file is a
   /// Windows-only capability here. On another OS the failure is made explicit
@@ -736,6 +756,7 @@ class SystemPlatformPorts implements PlatformPorts {
         // no migration step at all (see `normalizeDownloadsSubdirectory`).
         receivedSubdirectory:
             normalizeDownloadsSubdirectory(decoded['receivedSubdirectory'] as String?),
+        receivedTreeUri: _normalizeTreeUri(decoded['receivedTreeUri']),
         // 0.2.54 — the addresses the user typed by hand. Absent (every document
         // written before this build) ⇒ empty; a malformed *entry* is dropped on
         // its own by `listFromJson` instead of failing the whole load, so one bad
@@ -754,6 +775,7 @@ class SystemPlatformPorts implements PlatformPorts {
       // just loaded — including for a document written by 0.2.28 (no key ⇒
       // default), which is the common upgrade path.
       _receivedSubdirectory = settings.receivedSubdirectory;
+      _receivedTreeUri = settings.receivedTreeUri;
 
       if (needsMigration) {
         await _rewriteAsCurrentVersion(file, settings);
@@ -815,6 +837,7 @@ class SystemPlatformPorts implements PlatformPorts {
     // does not know about (and the user would see their choice evaporate).
     _receivedSubdirectory =
         normalizeDownloadsSubdirectory(settings.receivedSubdirectory);
+    _receivedTreeUri = _normalizeTreeUri(settings.receivedTreeUri);
   }
 
   /// Serialises [settings] to [file] **with the current document version**.
@@ -841,6 +864,8 @@ class SystemPlatformPorts implements PlatformPorts {
       // default, so the document never carries an empty name.
       'receivedSubdirectory':
           normalizeDownloadsSubdirectory(settings.receivedSubdirectory),
+      if (_normalizeTreeUri(settings.receivedTreeUri) case final String treeUri)
+        'receivedTreeUri': treeUri,
       // ★ 0.2.54 — **this line is the whole feature.** The addresses the user
       // typed are what makes a blocked-discovery network survivable, and this
       // writer runs on every settings save — a rename, a toggle, a folder pick.
@@ -861,6 +886,16 @@ class SystemPlatformPorts implements PlatformPorts {
       'notifyOnBackgroundReceive': settings.notifyOnBackgroundReceive,
     });
     await file.writeAsString(json, flush: true);
+  }
+
+  static String? _normalizeTreeUri(Object? raw) {
+    if (raw is String) {
+      final String trimmed = raw.trim();
+      if (trimmed.isNotEmpty) {
+        return trimmed;
+      }
+    }
+    return null;
   }
 
   static String _parseWireString(Object? raw, {required String fallback}) {

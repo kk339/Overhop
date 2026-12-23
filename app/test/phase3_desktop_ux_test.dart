@@ -55,9 +55,13 @@ void main() {
       find.byKey(const ValueKey<String>('clipboard-draft-bar')),
       findsOneWidget,
     );
-    expect(find.textContaining('screenshot_01.png'), findsOneWidget);
+    expect(find.byTooltip('screenshot_01.png'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('clipboard-draft-send')),
+      findsNothing,
+    );
 
-    await tester.tap(find.byKey(const ValueKey<String>('clipboard-draft-send')));
+    await tester.tap(find.widgetWithText(FilledButton, '发送'));
     await tester.pumpAndSettle();
 
     expect(

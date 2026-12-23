@@ -816,9 +816,8 @@ class _PhoneShellState extends State<PhoneShell>
   ///   product and the peer are different kinds of thing. There is a test for
   ///   this (`test/widget/home_brand_test.dart`), so the distinction does not
   ///   quietly collapse into "one Row for every branch".
-  /// * **设置 / 文件** → exactly what they were: 设置 keeps the empty `Text('')`
-  ///   (the page carries its own large 「软件设置」 title), 文件 keeps the tab
-  ///   label.
+  /// * **设置 / 文件** → both show their top-bar title (`设置` / `最近文件` /
+  ///   `已归档`), consistent with the brand title on the conversation list.
   ///
   /// The brand mark comes from `assets/brand/mark.png` — the user's own artwork
   /// (source: `stick/极简三角方案2_多端流转环/icon.svg`), rasterised without the
@@ -930,11 +929,9 @@ class _PhoneShellState extends State<PhoneShell>
   }
 
   /// The top-bar title **text**: the peer alias while a conversation detail is
-  /// open (fingerprint fallback), else the current tab label (PRD §3.1.1 / W3).
+  /// open (fingerprint fallback), else the current module/tab label (PRD §3.1.1 / W3).
   ///
-  /// The conversation **list** never reaches the empty branch below — its bar
-  /// carries the brand widget instead ([_barTitle]). The branch is kept for
-  /// 设置, whose body already announces itself with 「软件设置」.
+  /// The conversation **list** carries the brand widget instead ([_barTitle]).
   String _title() {
     if (shell.module == ShellModule.conversations && shell.detailVisible) {
       final String? fingerprint = shell.selectedFingerprint;
@@ -945,17 +942,8 @@ class _PhoneShellState extends State<PhoneShell>
             : shortFingerprint(fingerprint);
       }
     }
-    // Pages that carry their **own** large title/wordmark keep the bar textless:
-    // stacking the same name twice reads as a bug ("最上面有一个设置，下面又是软件
-    // 设置" — the user hit exactly that).
-    //
-    // Today that is exactly one page: the settings body (「软件设置」, §3.5). The
-    // conversation list used to be the other one — it now draws the brand in the
-    // bar instead of nothing, so it is resolved by [_barTitle] before reaching
-    // here. The About page's wordmark is a different word from its bar title, so
-    // it is not this defect.
     if (shell.module == ShellModule.settings) {
-      return '';
+      return '设置';
     }
     if (shell.module == ShellModule.recentFiles && !shell.detailVisible) {
       return '最近文件';

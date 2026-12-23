@@ -77,10 +77,14 @@ Future<void> showAttachmentMenu(
   // judgement takes it too. A file left in the **default** folder by an earlier
   // build does not qualify once the setting moved on — see `_run`'s note.
   final String subdirectory = platform.receivedSubdirectory;
+  final String? treeUri = platform.receivedTreeUri;
   final bool canViewInDownloads = platform.supportsViewInDownloads &&
       path != null &&
       path.isNotEmpty &&
-      isInOverhopDownloadsFolder(path, subdirectory: subdirectory);
+      (treeUri != null && treeUri.isNotEmpty
+          ? path.startsWith('content://') ||
+              !path.contains('/data/user/')
+          : isInOverhopDownloadsFolder(path, subdirectory: subdirectory));
 
   // A mouse menu is not a touch menu. Material's `PopupMenuItem` defaults to 48
   // (the *finger* floor); five items at 48 read as a long, airy strip, which is
@@ -224,7 +228,13 @@ Future<void> _run(
         }
       case 'viewInDownloads':
         if (path != null) {
-          await _viewInDownloads(platform, messenger, path, subdirectory);
+          await _viewInDownloads(
+            platform,
+            messenger,
+            path,
+            subdirectory,
+            treeUri: platform.receivedTreeUri,
+          );
         }
       case 'share':
         if (path != null) {
@@ -349,10 +359,14 @@ Future<void> _viewInDownloads(
   PlatformPorts platform,
   ScaffoldMessengerState messenger,
   String path,
-  String subdirectory,
-) async {
-  final ViewInDownloadsOutcome outcome =
-      await platform.viewInDownloads(path, subdirectory: subdirectory);
+  String subdirectory, {
+  String? treeUri,
+}) async {
+  final ViewInDownloadsOutcome outcome = await platform.viewInDownloads(
+    path,
+    subdirectory: subdirectory,
+    treeUri: treeUri,
+  );
   switch (outcome) {
     case ViewInDownloadsOutcome.opened:
       return;

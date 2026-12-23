@@ -26,7 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:overhop_app/data/fake/fake_backend.dart';
 import 'package:overhop_app/domain/downloads_folder.dart'
-    show downloadsFolderLabel, downloadsFolderPath;
+    show downloadsFolderLabel, downloadsFolderPath, receivedFolderLabel;
 import 'package:overhop_app/domain/models.dart';
 import 'package:overhop_app/domain/platform_ports.dart'
     show DownloadsFolderChoice, PickDownloadsFolderOutcome, ViewInDownloadsOutcome;
@@ -47,6 +47,7 @@ const String _defaultLabel = '下载 / Overhop';
 Future<FakeBackend> _pumpPhoneSettings(
   WidgetTester tester, {
   String? receivedSubdirectory,
+  String? receivedTreeUri,
   Size size = const Size(600, 900),
 }) async {
   useSurfaceSize(tester, size);
@@ -55,6 +56,7 @@ Future<FakeBackend> _pumpPhoneSettings(
       alias: '我的手机',
       saveDirectory: '/data/user/0/io.github.kk339.overhop/files/overhop/received',
       receivedSubdirectory: receivedSubdirectory ?? 'Overhop',
+      receivedTreeUri: receivedTreeUri,
     ),
   );
   addTearDown(backend.dispose);
@@ -90,6 +92,7 @@ void main() {
         reason: 'the 0.2.26 action stays one tap away — dropping it would '
             're-break 「点了没反应」');
     expect(find.text('选择文件夹'), findsOneWidget);
+    expect(find.text('可选手机中任意允许的文件夹'), findsOneWidget);
     expect(find.text('恢复默认'), findsNothing,
         reason: 'a row must never offer a no-op: we are already the default');
   });
@@ -134,20 +137,20 @@ void main() {
   });
 
   testWidgets(
-      '★ an out-of-bounds pick says what is allowed and changes NOTHING — the '
-      'stored folder, the live folder and the row all stay put',
+      '★ an invalid pick surfaces the platform reason and changes NOTHING — '
+      'the stored folder, the live folder and the row all stay put',
       (WidgetTester tester) async {
     final FakeBackend backend = await _pumpPhoneSettings(tester);
     backend.platform.pickDownloadsFolderReply = const DownloadsFolderChoice(
       PickDownloadsFolderOutcome.invalid,
-      reason: '只能选择「下载」里的文件夹',
+      reason: '请选一个具体的文件夹（不能直接选存储根目录）',
     );
 
     await _openSheet(tester);
     await tester.tap(find.text('选择文件夹'));
     await tester.pumpAndSettle();
 
-    expect(find.text('请选择「下载」里的文件夹'), findsOneWidget);
+    expect(find.text('请选一个具体的文件夹（不能直接选存储根目录）'), findsOneWidget);
     expect(find.text(_defaultLabel), findsOneWidget);
     expect(
       (await backend.platform.loadSettings()).receivedSubdirectory,
@@ -263,5 +266,66 @@ void main() {
     expect(tester.getSize(find.text('文件保存位置')).width, greaterThan(0));
     expect(find.text(downloadsFolderLabel('素材')), findsOneWidget);
     expect(find.text(_hint), findsOneWidget);
+  });
+
+  testWidgets(
+      '★ SAF arbitrary folder: picking a folder outside Download persists '
+      'treeUri, updates label, opens with treeUri, and 恢复默认 clears treeUri',
+      (WidgetTester tester) async {
+    const String customTreeUri =
+        'content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FWork';
+    final FakeBackend backend = await _pumpPhoneSettings(tester);
+    backend.platform.pickDownloadsFolderReply =
+        const DownloadsFolderChoice.picked(
+      subdirectory: 'Documents/Work',
+      treeUri: customTreeUri,
+    );
+    backend.platform.viewInDownloadsOutcome = ViewInDownloadsOutcome.opened;
+
+    await _openSheet(tester);
+    await tester.tap(find.text('选择文件夹'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        receivedFolderLabel(
+          subdirectory: 'Documents/Work',
+          treeUri: customTreeUri,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Documents / Work'), findsOneWidget);
+    final AppSettings saved = await backend.platform.loadSettings();
+    expect(saved.receivedSubdirectory, 'Documents/Work');
+    expect(saved.receivedTreeUri, customTreeUri);
+    expect(backend.platform.receivedTreeUri, customTreeUri);
+
+    // Opening the folder passes treeUri through to the platform port.
+    await _openSheet(tester);
+    expect(find.text('恢复默认'), findsOneWidget);
+    await tester.tap(find.text('打开文件夹'));
+    await tester.pumpAndSettle();
+
+    expect(backend.platform.openDownloadsFolderCalls, 1);
+    expect(
+      backend.platform.openDownloadsFolderSubdirectories.single,
+      'Documents/Work',
+    );
+    expect(
+      backend.platform.openDownloadsFolderTreeUris.single,
+      customTreeUri,
+    );
+
+    // Restoring default resets subdirectory AND clears treeUri.
+    await _openSheet(tester);
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_defaultLabel), findsOneWidget);
+    final AppSettings restored = await backend.platform.loadSettings();
+    expect(restored.receivedSubdirectory, 'Overhop');
+    expect(restored.receivedTreeUri, isNull);
+    expect(backend.platform.receivedTreeUri, isNull);
   });
 }

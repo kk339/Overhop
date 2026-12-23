@@ -55,9 +55,10 @@ import '../../controllers/settings_controller.dart';
 import '../../domain/downloads_folder.dart'
     show
         downloadsFolderLabel,
-        downloadsFolderPath,
-        isDefaultDownloadsSubdirectory,
-        kOverhopDownloadsSubdirectory;
+        isDefaultReceivedFolder,
+        kOverhopDownloadsSubdirectory,
+        receivedFolderLabel,
+        receivedFolderPath;
 import '../../domain/manual_targets.dart';
 import '../../domain/models.dart';
 import '../../domain/peer_discovery.dart' show DiscoveryStatus;
@@ -308,8 +309,8 @@ class _SettingsBodyState extends State<SettingsBody> {
       );
     }
     return ListView(
-      // The phone page inset is the card inset (docs/18 §2.1/§3.5).
-      padding: const EdgeInsets.fromLTRB(kListRowPadding, 8, kListRowPadding, 28),
+      // Clean 12px top spacing directly below the phone AppBar.
+      padding: const EdgeInsets.fromLTRB(kListRowPadding, 12, kListRowPadding, 28),
       children: <Widget>[
         if (error != null) ...<Widget>[
           const SizedBox(height: 8),
@@ -324,23 +325,12 @@ class _SettingsBodyState extends State<SettingsBody> {
     );
   }
 
-  // ── phone: the Flix shape (docs/18 §3.5) ───────────────────────────────────
+  // ── phone: grouped cards layout ────────────────────────────────────────────
 
   List<Widget> _phoneBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppSettings? settings = widget.controller.settings.valueOrNull;
     return <Widget>[
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 18),
-        // The big in-body title. After scrolling, the shell's AppBar carries the
-        // same word — that bar is the "sticks to the top, centred" title
-        // (docs/18 §3.5); this one is the head of the page.
-        child: Text(
-          '软件设置',
-          style: theme.textTheme.headlineMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
-      ),
       // Card 1 — settings. The receive switch is the third row: it is a
       // `SwitchListTile` already (its own 「接收模式」 label + explanation), so it
       // drops in unchanged and stays the single, working place to turn
@@ -416,7 +406,10 @@ class _SettingsBodyState extends State<SettingsBody> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                downloadsFolderLabel(settings?.receivedSubdirectory),
+                receivedFolderLabel(
+                  subdirectory: settings?.receivedSubdirectory,
+                  treeUri: settings?.receivedTreeUri,
+                ),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -836,25 +829,18 @@ class _SettingsBodyState extends State<SettingsBody> {
       widget.controller.settings.valueOrNull?.receivedSubdirectory ??
       kOverhopDownloadsSubdirectory;
 
-  /// 「文件保存位置」 tapped on a phone (0.2.26 → 0.2.29): ask, don't assume.
-  ///
-  /// 0.2.26 made the tap open the folder — the answer to 「点了没反应」. With a
-  /// *choosable* folder (0.2.29) a tap can no longer mean one thing, so it opens
-  /// this three-row sheet:
-  ///
-  /// * 打开文件夹 — the 0.2.26 behaviour, still one tap away (dropping it would
-  ///   re-break the complaint that produced it);
-  /// * 选择文件夹 — the new capability;
-  /// * 恢复默认 — **only when the current folder is not the default**, so the row
-  ///   never offers a no-op.
-  ///
-  /// A bottom sheet, not a context menu: on a phone the sheet is the platform's
-  /// own "small list of choices", it is reachable one-handed, and it does not
-  /// depend on the row's pixel position.
+  String? get _receivedTreeUri =>
+      widget.controller.settings.valueOrNull?.receivedTreeUri;
+
+  /// 「文件保存位置」 tapped on a phone: ask, don't assume.
   Future<void> _showSaveLocationMenu(BuildContext context) async {
     final ThemeData theme = Theme.of(context);
     final String subdirectory = _receivedSubdirectory;
-    final bool isDefault = isDefaultDownloadsSubdirectory(subdirectory);
+    final String? treeUri = _receivedTreeUri;
+    final bool isDefault = isDefaultReceivedFolder(
+      subdirectory: subdirectory,
+      treeUri: treeUri,
+    );
     final String? choice = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -903,7 +889,10 @@ class _SettingsBodyState extends State<SettingsBody> {
                     sheetTheme,
                     icon: Icons.folder_open_outlined,
                     title: '打开文件夹',
-                    subtitle: downloadsFolderLabel(subdirectory),
+                    subtitle: receivedFolderLabel(
+                      subdirectory: subdirectory,
+                      treeUri: treeUri,
+                    ),
                     onTap: () => Navigator.of(sheetContext).pop('open'),
                   ),
                   const SizedBox(height: 8),
@@ -911,7 +900,7 @@ class _SettingsBodyState extends State<SettingsBody> {
                     sheetTheme,
                     icon: Icons.drive_file_move_outline,
                     title: '选择文件夹',
-                    subtitle: '只能选「下载」里的文件夹',
+                    subtitle: '可选手机中任意允许的文件夹',
                     onTap: () => Navigator.of(sheetContext).pop('pick'),
                   ),
                   if (!isDefault) ...<Widget>[
@@ -1043,7 +1032,10 @@ class _SettingsBodyState extends State<SettingsBody> {
       case PickDownloadsFolderOutcome.cancelled:
         return;
       case PickDownloadsFolderOutcome.invalid:
-        showTransientNoticeOn(messenger, '请选择「下载」里的文件夹');
+        showTransientNoticeOn(
+          messenger,
+          choice.reason ?? '请选一个具体的文件夹',
+        );
         return;
       case PickDownloadsFolderOutcome.unsupported:
         showTransientNoticeOn(messenger, '这个系统不能选择保存文件夹');
@@ -1055,33 +1047,27 @@ class _SettingsBodyState extends State<SettingsBody> {
         );
         return;
       case PickDownloadsFolderOutcome.picked:
-        await widget.controller
-            .setReceivedSubdirectory(choice.subdirectory ?? '');
+        await widget.controller.setReceivedSubdirectory(
+          choice.subdirectory ?? '',
+          treeUri: choice.treeUri,
+        );
     }
   }
 
   /// 「文件保存位置」 → 打开文件夹: hand the **current** folder to the platform.
-  ///
-  /// **What this is not.** It is not an editor and it changes nothing — on
-  /// Android `saveDirectory` is a temporary landing spot whose contents are
-  /// published to the chosen folder under `Download` and then deleted (0.2.23
-  /// removed the editor that pretended otherwise). It is the *destination* that
-  /// gets opened, and since 0.2.29 that destination is user-configurable.
-  ///
-  /// **Every outcome is answered**, and the two dead ends end the same way: the
-  /// readable folder path really goes to the clipboard, then the user is told.
-  /// The clipboard is written with `await` **before** the message, because a
-  /// toast that says 「路径已复制到剪贴板」 before anything was copied is a lie the
-  /// user can catch by pasting — the same rule the attachment menu follows.
-  ///
-  /// [ViewInDownloadsOutcome.opened] stays silent: the folder the user just
-  /// opened is its own confirmation.
   Future<void> _openDownloadsFolder(BuildContext context) async {
     final PlatformPorts platform = context.deps.platform;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final String subdirectory = _receivedSubdirectory;
-    final ViewInDownloadsOutcome outcome =
-        await platform.openDownloadsFolder(subdirectory: subdirectory);
+    final String? treeUri = _receivedTreeUri;
+    final String fallbackPath = receivedFolderPath(
+      subdirectory: subdirectory,
+      treeUri: treeUri,
+    );
+    final ViewInDownloadsOutcome outcome = await platform.openDownloadsFolder(
+      subdirectory: subdirectory,
+      treeUri: treeUri,
+    );
     // The await can outlive this page (back button, module switch); writing to a
     // disposed messenger would throw.
     if (!mounted) {
@@ -1093,7 +1079,7 @@ class _SettingsBodyState extends State<SettingsBody> {
       case ViewInDownloadsOutcome.noApp:
       case ViewInDownloadsOutcome.noDirectory:
         await Clipboard.setData(
-          ClipboardData(text: downloadsFolderPath(subdirectory)),
+          ClipboardData(text: fallbackPath),
         );
         showTransientNoticeOn(
           messenger,
@@ -1102,7 +1088,7 @@ class _SettingsBodyState extends State<SettingsBody> {
       case ViewInDownloadsOutcome.unsupported:
       case ViewInDownloadsOutcome.failed:
         await Clipboard.setData(
-          ClipboardData(text: downloadsFolderPath(subdirectory)),
+          ClipboardData(text: fallbackPath),
         );
         showTransientNoticeOn(messenger, '打开文件夹失败，路径已复制到剪贴板');
     }

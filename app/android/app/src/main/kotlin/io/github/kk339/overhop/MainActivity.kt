@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -252,6 +253,7 @@ class MainActivity : FlutterActivity() {
     private var notificationsChannel: MethodChannel? = null
 
     // ── notification permission request ─────────────────────────────────────
+    private val safPublishLock = Any()
     private var pendingNotificationPermission: MethodChannel.Result? = null
     private var pendingNotificationOpenSettingsFallback: Boolean = false
     private var notificationRequestStartMs: Long = 0L
@@ -325,10 +327,12 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "share" -> shareFile(call.argument<String>("path"), result)
                     "open" -> openFile(call.argument<String>("path"), result)
+                    "exists" -> fileExists(call.argument<String>("path"), result)
                     "viewInDownloads" ->
                         viewInDownloads(
                             call.argument<String>("path"),
                             call.argument<String>("subdirectory"),
+                            call.argument<String>("treeUri"),
                             result,
                         )
                     "videoThumbnail" ->
@@ -383,6 +387,8 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("displayName"),
                             call.argument<String>("mime"),
                             call.argument<String>("subdirectory"),
+                            call.argument<String>("treeUri"),
+                            call.argument<String>("relativeSubpath"),
                             result,
                         )
                     else -> result.notImplemented()
@@ -846,18 +852,45 @@ class MainActivity : FlutterActivity() {
      * handed over. A refusal (a path outside the provider roots, a missing file)
      * is reported as an error, never a silent no-op.
      */
+    private fun fileExists(path: String?, result: MethodChannel.Result) {
+        if (path.isNullOrEmpty()) {
+            result.success(false)
+            return
+        }
+        if (path.startsWith("content://")) {
+            val exists =
+                try {
+                    val uri = Uri.parse(path)
+                    contentResolver
+                        .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> cursor.moveToFirst() }
+                        ?: false
+                } catch (_: Exception) {
+                    false
+                }
+            result.success(exists)
+            return
+        }
+        result.success(File(path).exists())
+    }
+
     private fun shareFile(path: String?, result: MethodChannel.Result) {
         if (path.isNullOrEmpty()) {
             result.error("share_bad_args", "no path to share", null)
             return
         }
         try {
-            val file = File(path)
-            if (!file.exists()) {
-                result.error("share_missing", "file not found: $path", null)
-                return
-            }
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val uri =
+                if (path.startsWith("content://")) {
+                    Uri.parse(path)
+                } else {
+                    val file = File(path)
+                    if (!file.exists()) {
+                        result.error("share_missing", "file not found: $path", null)
+                        return
+                    }
+                    FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                }
             val intent =
                 Intent(Intent.ACTION_SEND).apply {
                     type = contentResolver.getType(uri) ?: "*/*"
@@ -877,8 +910,8 @@ class MainActivity : FlutterActivity() {
     /**
      * Hands the file to the system's default viewer / player (ACTION_VIEW).
      *
-     * Same `FileProvider` conversion as [shareFile] (a `file://` URI is refused on
-     * Android 7+). "No app can open this" is reported as an error, never silent.
+     * Supports both local paths (wrapped in [FileProvider]) and SAF `content://`
+     * document URIs. "No app can open this" is reported as an error, never silent.
      */
     private fun openFile(path: String?, result: MethodChannel.Result) {
         if (path.isNullOrEmpty()) {
@@ -886,12 +919,17 @@ class MainActivity : FlutterActivity() {
             return
         }
         try {
-            val file = File(path)
-            if (!file.exists()) {
-                result.error("open_missing", "file not found: $path", null)
-                return
-            }
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val uri =
+                if (path.startsWith("content://")) {
+                    Uri.parse(path)
+                } else {
+                    val file = File(path)
+                    if (!file.exists()) {
+                        result.error("open_missing", "file not found: $path", null)
+                        return
+                    }
+                    FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                }
             val intent =
                 Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
@@ -947,27 +985,74 @@ class MainActivity : FlutterActivity() {
     private fun viewInDownloads(
         path: String?,
         subdirectory: String?,
+        treeUri: String?,
         result: MethodChannel.Result,
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT) {
             result.success(mapOf<String, Any?>("result" to "unsupported"))
             return
         }
-        val folder = sanitizeSubdirectory(subdirectory)
-        val directory = publicDownloadsDirectory(folder)
-        if (!directory.isDirectory) {
-            // Nothing has been received on this phone since 0.2.19 (or the folder
-            // was deleted) — opening a non-existent document id would land on an
-            // empty or unrelated screen, so this is a reported dead end.
-            Log.i(logTag, "viewInDownloads: ${directory.path} is not a directory")
-            result.success(mapOf<String, Any?>("result" to "no_directory"))
-            return
+        val uri: Uri
+        if (!treeUri.isNullOrBlank()) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+                result.success(mapOf<String, Any?>("result" to "unsupported"))
+                return
+            }
+            val parsedTree =
+                try {
+                    Uri.parse(treeUri.trim())
+                } catch (_: Exception) {
+                    result.success(mapOf<String, Any?>("result" to "no_directory"))
+                    return
+                }
+            val docUri =
+                try {
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        parsedTree,
+                        DocumentsContract.getTreeDocumentId(parsedTree),
+                    )
+                } catch (_: Exception) {
+                    result.success(mapOf<String, Any?>("result" to "no_directory"))
+                    return
+                }
+            val exists =
+                try {
+                    contentResolver
+                        .query(
+                            docUri,
+                            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                            null,
+                            null,
+                            null,
+                        )
+                        ?.use { cursor -> cursor.moveToFirst() }
+                        ?: false
+                } catch (_: Exception) {
+                    false
+                }
+            if (!exists) {
+                Log.i(logTag, "viewInDownloads: SAF tree $docUri is missing or revoked")
+                result.success(mapOf<String, Any?>("result" to "no_directory"))
+                return
+            }
+            uri = docUri
+        } else {
+            val folder = sanitizeSubdirectory(subdirectory)
+            val directory = publicDownloadsDirectory(folder)
+            if (!directory.isDirectory) {
+                // Nothing has been received on this phone since 0.2.19 (or the folder
+                // was deleted) — opening a non-existent document id would land on an
+                // empty or unrelated screen, so this is a reported dead end.
+                Log.i(logTag, "viewInDownloads: ${directory.path} is not a directory")
+                result.success(mapOf<String, Any?>("result" to "no_directory"))
+                return
+            }
+            uri =
+                DocumentsContract.buildDocumentUri(
+                    externalStorageProvider,
+                    "primary:" + Environment.DIRECTORY_DOWNLOADS + "/" + folder,
+                )
         }
-        val uri =
-            DocumentsContract.buildDocumentUri(
-                externalStorageProvider,
-                "primary:" + Environment.DIRECTORY_DOWNLOADS + "/" + folder,
-            )
         val intent =
             Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
@@ -1035,9 +1120,14 @@ class MainActivity : FlutterActivity() {
             var retriever: MediaMetadataRetriever? = null
             var payload: ByteArray? = null
             try {
-                if (File(path).exists()) {
+                if (path.startsWith("content://")) {
+                    retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(this, Uri.parse(path))
+                } else if (File(path).exists()) {
                     retriever = MediaMetadataRetriever()
                     retriever.setDataSource(path)
+                }
+                if (retriever != null) {
                     val frame = extractFrame(retriever)
                     if (frame != null) {
                         val scaled = scaleDown(frame, mediaThumbEdge)
@@ -1581,6 +1671,8 @@ class MainActivity : FlutterActivity() {
         displayName: String?,
         mime: String?,
         subdirectory: String?,
+        treeUri: String?,
+        relativeSubpath: String?,
         result: MethodChannel.Result,
     ) {
         if (srcPath.isNullOrEmpty()) {
@@ -1594,6 +1686,7 @@ class MainActivity : FlutterActivity() {
         }
         val name = sanitize(displayName?.takeIf { it.isNotEmpty() } ?: source.name)
         val type = resolveMimeType(mime, name)
+        val trimmedTreeUri = treeUri?.trim()?.takeIf { it.isNotEmpty() }
         // 0.2.29 — the folder the user chose. Sanitised here even though Dart
         // already normalised it: this side must not depend on the caller having
         // done it, and an unusable name has to fall back to the default rather
@@ -1604,7 +1697,9 @@ class MainActivity : FlutterActivity() {
         Thread {
                 val outcome =
                     try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        if (trimmedTreeUri != null) {
+                            publishToSafTree(source, name, type, trimmedTreeUri, relativeSubpath)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             publishWithMediaStore(source, name, type, folder)
                         } else {
                             publishToLegacyDownloads(source, name, folder)
@@ -1618,16 +1713,247 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread {
                     val path = outcome.path
                     if (path != null) {
-                        Log.i(logTag, "publish: $name -> $path (folder=$folder)")
+                        Log.i(logTag, "publish: $name -> $path (folder=$folder, saf=${trimmedTreeUri != null})")
                         result.success(mapOf<String, Any?>("path" to path))
                     } else {
                         val error = outcome.error ?: "未知原因"
-                        Log.i(logTag, "publish: $name failed in folder=$folder: $error")
+                        Log.i(logTag, "publish: $name failed in folder=$folder (saf=${trimmedTreeUri != null}): $error")
                         result.success(mapOf<String, Any?>("error" to error))
                     }
                 }
             }
             .start()
+    }
+
+    /**
+     * Publishes [source] into a user-picked SAF tree URI (outside `Download/`).
+     *
+     * Verifies persisted write permission and tree existence, walks/creates any
+     * nested folder segments from [relativeSubpath], probes sibling names to avoid
+     * silent clobbering, streams bytes in 64 KiB chunks (rolling back on error),
+     * and returns a real primary-storage file path when readable or the `content://`
+     * document URI otherwise.
+     */
+    private fun publishToSafTree(
+        source: File,
+        displayName: String,
+        mime: String,
+        treeUriString: String,
+        relativeSubpath: String?,
+    ): PublishResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            return PublishResult(null, "当前安卓版本不支持自定义保存文件夹")
+        }
+        val treeUri =
+            try {
+                Uri.parse(treeUriString)
+            } catch (_: Exception) {
+                return PublishResult(null, "自定义保存文件夹已失效或被删除，请在设置中重新选择")
+            }
+        val hasPermission =
+            contentResolver.persistedUriPermissions.any {
+                it.uri == treeUri && it.isWritePermission
+            }
+        if (!hasPermission) {
+            return PublishResult(null, "自定义保存文件夹已失效或被删除，请在设置中重新选择")
+        }
+        val rootDocId =
+            try {
+                DocumentsContract.getTreeDocumentId(treeUri)
+            } catch (_: Exception) {
+                return PublishResult(null, "自定义保存文件夹已失效或被删除，请在设置中重新选择")
+            }
+        var dirDocId = rootDocId
+        var dirDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+        val rootExists =
+            try {
+                contentResolver
+                    .query(
+                        dirDocUri,
+                        arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                        null,
+                        null,
+                        null,
+                    )
+                    ?.use { cursor -> cursor.moveToFirst() }
+                    ?: false
+            } catch (_: Exception) {
+                false
+            }
+        if (!rootExists) {
+            return PublishResult(null, "自定义保存文件夹已失效或被删除，请在设置中重新选择")
+        }
+
+        val subpathSegments = sanitizeRelativeSegments(relativeSubpath)
+        var uniqueName: String = displayName
+        val docUri: Uri =
+            synchronized(safPublishLock) {
+                for (segment in subpathSegments) {
+                    val childDocId = findOrCreateSafDirectory(treeUri, dirDocId, dirDocUri, segment)
+                        ?: return PublishResult(null, "无法在自定义文件夹中创建子目录：$segment")
+                    dirDocId = childDocId
+                    dirDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, dirDocId)
+                }
+
+                val existingNames = listSafChildNames(treeUri, dirDocId)
+                uniqueName = uniqueNameAgainstSet(displayName, existingNames)
+                try {
+                    DocumentsContract.createDocument(contentResolver, dirDocUri, mime, uniqueName)
+                } catch (error: Exception) {
+                    return PublishResult(
+                        null,
+                        "无法在自定义文件夹中创建文件：${error.message ?: error.javaClass.simpleName}",
+                    )
+                }
+                    ?: return PublishResult(null, "系统拒绝在自定义文件夹中创建文件")
+            }
+
+        try {
+            val output =
+                contentResolver.openOutputStream(docUri)
+                    ?: throw IOException("系统没有给出可写的输出流")
+            output.use { out ->
+                source.inputStream().use { input -> copyStream(input, out) }
+            }
+        } catch (error: Exception) {
+            try {
+                DocumentsContract.deleteDocument(contentResolver, docUri)
+            } catch (_: Exception) {
+                // Best-effort cleanup of partial file.
+            }
+            return PublishResult(null, error.message ?: error.javaClass.simpleName)
+        }
+
+        val actualName = queryDisplayName(docUri) ?: uniqueName
+        if (treeUri.authority == externalStorageProvider && rootDocId.startsWith("primary:")) {
+            val baseRel = rootDocId.removePrefix("primary:").trim('/')
+            val relParts = ArrayList<String>()
+            if (baseRel.isNotEmpty()) {
+                relParts.add(baseRel)
+            }
+            relParts.addAll(subpathSegments)
+            relParts.add(actualName)
+            @Suppress("DEPRECATION")
+            val realFile = File(Environment.getExternalStorageDirectory(), relParts.joinToString("/"))
+            try {
+                MediaScannerConnection.scanFile(
+                    applicationContext,
+                    arrayOf(realFile.path),
+                    arrayOf(mime),
+                    null,
+                )
+            } catch (_: Exception) {
+                // Best effort.
+            }
+            if (realFile.exists() && realFile.canRead()) {
+                return PublishResult(realFile.path, null)
+            }
+        }
+        return PublishResult(docUri.toString(), null)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+    private fun findOrCreateSafDirectory(
+        treeUri: Uri,
+        parentDocId: String,
+        parentDocUri: Uri,
+        segment: String,
+    ): String? {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val projection =
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+        try {
+            contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(0) ?: continue
+                    val name = cursor.getString(1) ?: continue
+                    val mime = cursor.getString(2)
+                    if (name == segment && mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        return id
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to create.
+        }
+        val createdUri =
+            try {
+                DocumentsContract.createDocument(
+                    contentResolver,
+                    parentDocUri,
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                    segment,
+                )
+            } catch (_: Exception) {
+                null
+            }
+                ?: return null
+        return try {
+            DocumentsContract.getDocumentId(createdUri)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
+    private fun listSafChildNames(treeUri: Uri, parentDocId: String): Set<String> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val names = HashSet<String>()
+        try {
+            contentResolver
+                .query(
+                    childrenUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )
+                ?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        if (!cursor.isNull(0)) {
+                            names.add(cursor.getString(0))
+                        }
+                    }
+                }
+        } catch (_: Exception) {
+            // Proceed without probing if listing fails.
+        }
+        return names
+    }
+
+    private fun uniqueNameAgainstSet(displayName: String, existing: Set<String>): String {
+        if (!existing.contains(displayName)) {
+            return displayName
+        }
+        val dot = displayName.lastIndexOf('.')
+        val stem = if (dot > 0) displayName.substring(0, dot) else displayName
+        val extension = if (dot > 0) displayName.substring(dot) else ""
+        for (index in 1..maxDuplicateSuffix) {
+            val candidate = "$stem ($index)$extension"
+            if (!existing.contains(candidate)) {
+                return candidate
+            }
+        }
+        return "$stem (${UUID.randomUUID()})$extension"
+    }
+
+    private fun sanitizeRelativeSegments(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) {
+            return emptyList()
+        }
+        return raw.replace('\\', '/')
+            .split('/')
+            .map { it.trim() }
+            .filter {
+                it.isNotEmpty() &&
+                    it != "." &&
+                    it != ".." &&
+                    !it.any { c -> c.isISOControl() }
+            }
     }
 
     /**
@@ -2258,12 +2584,6 @@ class MainActivity : FlutterActivity() {
      * stores it, which keeps one writer for the settings document.
      */
     private fun describeTreeChoice(uri: Uri): Map<String, Any?> {
-        if (uri.authority != externalStorageProvider) {
-            return mapOf(
-                "result" to "invalid",
-                "reason" to "只能选择本机存储里「下载」中的文件夹",
-            )
-        }
         val documentId =
             try {
                 DocumentsContract.getTreeDocumentId(uri)
@@ -2273,46 +2593,87 @@ class MainActivity : FlutterActivity() {
                     "reason" to "无法识别这个文件夹",
                 )
             }
-        val root = "primary:" + Environment.DIRECTORY_DOWNLOADS
-        if (documentId != root && !documentId.startsWith("$root/")) {
+        val downloadsRoot = "primary:" + Environment.DIRECTORY_DOWNLOADS
+        if (uri.authority == externalStorageProvider &&
+            (documentId == "primary:" || documentId == downloadsRoot)
+        ) {
             return mapOf(
                 "result" to "invalid",
-                "reason" to "只能选择「下载」里的文件夹",
+                "reason" to "请选一个具体的文件夹（不能直接选存储根目录）",
             )
         }
-        val relative = documentId.removePrefix(root).trim('/')
-        if (relative.isEmpty()) {
-            return mapOf(
-                "result" to "invalid",
-                "reason" to "请选择「下载」里的一个文件夹",
-            )
+        if (uri.authority == externalStorageProvider &&
+            documentId.startsWith("$downloadsRoot/")
+        ) {
+            val relative = documentId.removePrefix("$downloadsRoot/").trim('/')
+            if (relative.isEmpty()) {
+                return mapOf(
+                    "result" to "invalid",
+                    "reason" to "请选一个具体的文件夹（不能直接选存储根目录）",
+                )
+            }
+            val subdirectory = sanitizeSubdirectory(relative)
+            if (subdirectory != relative) {
+                return mapOf(
+                    "result" to "invalid",
+                    "reason" to "这个文件夹名不能用",
+                )
+            }
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            } catch (error: Exception) {
+                Log.i(
+                    logTag,
+                    "folder pick: could not persist $uri (${error.message}); " +
+                        "MediaStore writes do not need it",
+                )
+            }
+            Log.i(logTag, "folder pick: $documentId -> subdirectory=$subdirectory (MediaStore)")
+            return mapOf("result" to "ok", "subdirectory" to subdirectory)
         }
-        val subdirectory = sanitizeSubdirectory(relative)
-        if (subdirectory != relative) {
-            // The name did not survive sanitising (dots, control characters, too
-            // long). Accepting it would store one name and write to another.
-            return mapOf(
-                "result" to "invalid",
-                "reason" to "这个文件夹名不能用",
-            )
-        }
-        // Keep the grant across restarts. Best effort: the publish path goes
-        // through MediaStore and needs no tree permission, so a ROM that refuses
-        // to persist it still saves and publishes correctly.
         try {
             contentResolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
-        } catch (error: Exception) {
-            Log.i(
-                logTag,
-                "folder pick: could not persist ${uri} (${error.message}); " +
-                    "MediaStore writes do not need it",
+        } catch (error: SecurityException) {
+            Log.i(logTag, "folder pick: persistable permission denied for $uri: ${error.message}")
+            return mapOf(
+                "result" to "invalid",
+                "reason" to "系统未授予该文件夹的持久写入权限，请换一个文件夹",
             )
         }
-        Log.i(logTag, "folder pick: $documentId -> subdirectory=$subdirectory")
-        return mapOf("result" to "ok", "subdirectory" to subdirectory)
+        val displayPath: String =
+            if (uri.authority == externalStorageProvider && documentId.startsWith("primary:")) {
+                documentId.removePrefix("primary:").trim('/')
+            } else if (uri.authority == externalStorageProvider && documentId.contains(':')) {
+                val afterColon = documentId.substringAfter(':').trim('/')
+                if (afterColon.isNotEmpty()) {
+                    "SD/$afterColon"
+                } else {
+                    val treeDocUri = DocumentsContract.buildDocumentUriUsingTree(uri, documentId)
+                    queryString(treeDocUri, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: "SD"
+                }
+            } else {
+                val treeDocUri = DocumentsContract.buildDocumentUriUsingTree(uri, documentId)
+                queryString(treeDocUri, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: "自定义文件夹"
+            }
+        val cleanDisplayPath = displayPath.ifEmpty { "自定义文件夹" }
+        Log.i(logTag, "folder pick: $documentId -> saf displayPath=$cleanDisplayPath, treeUri=$uri")
+        return mapOf(
+            "result" to "ok",
+            "subdirectory" to cleanDisplayPath,
+            "treeUri" to uri.toString(),
+        )
     }
 
     /**

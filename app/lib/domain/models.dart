@@ -1135,6 +1135,7 @@ class AppSettings {
     required this.saveDirectory,
     this.acceptByDefault = true,
     this.receivedSubdirectory = kOverhopDownloadsSubdirectory,
+    this.receivedTreeUri,
     this.manualPeers = const <ManualPeerTarget>[],
     this.themeMode = 'system',
     this.accent = 'blue',
@@ -1179,6 +1180,10 @@ class AppSettings {
   /// its own field cannot report what was actually on disk.
   final String receivedSubdirectory;
 
+  /// Persisted Android SAF tree URI when the user chose a save folder outside
+  /// `Download/`, or `null` when using the default/Downloads MediaStore path.
+  final String? receivedTreeUri;
+
   /// The addresses the user typed by hand (0.2.54), in the order they were
   /// added.
   ///
@@ -1216,6 +1221,8 @@ class AppSettings {
     String? saveDirectory,
     bool? acceptByDefault,
     String? receivedSubdirectory,
+    String? receivedTreeUri,
+    bool clearReceivedTreeUri = false,
     List<ManualPeerTarget>? manualPeers,
     String? themeMode,
     String? accent,
@@ -1228,6 +1235,9 @@ class AppSettings {
         acceptByDefault: acceptByDefault ?? this.acceptByDefault,
         receivedSubdirectory:
             receivedSubdirectory ?? this.receivedSubdirectory,
+        receivedTreeUri: clearReceivedTreeUri
+            ? null
+            : (receivedTreeUri ?? this.receivedTreeUri),
         // `?? this.…`, not an "empty means keep" rule: clearing the list is a
         // legitimate edit (the user removes their last address), and an empty
         // list is not `null`, so it replaces the old one as intended.
@@ -1246,6 +1256,7 @@ class AppSettings {
       other.saveDirectory == saveDirectory &&
       other.acceptByDefault == acceptByDefault &&
       other.receivedSubdirectory == receivedSubdirectory &&
+      other.receivedTreeUri == receivedTreeUri &&
       _sameManualPeers(other.manualPeers, manualPeers) &&
       other.themeMode == themeMode &&
       other.accent == accent &&
@@ -1258,6 +1269,7 @@ class AppSettings {
         saveDirectory,
         acceptByDefault,
         receivedSubdirectory,
+        receivedTreeUri,
         Object.hashAll(manualPeers),
         themeMode,
         accent,
@@ -1269,6 +1281,7 @@ class AppSettings {
   String toString() => 'AppSettings($alias, $saveDirectory, '
       'acceptByDefault: $acceptByDefault, '
       'receivedSubdirectory: $receivedSubdirectory, '
+      'receivedTreeUri: $receivedTreeUri, '
       'manualPeers: $manualPeers, '
       'themeMode: $themeMode, '
       'accent: $accent, '

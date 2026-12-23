@@ -150,19 +150,34 @@ class SettingsController extends ChangeNotifier {
   /// [subdirectory] is normalised first (`''` / `'  '` / `'..'` all mean the
   /// shipped default), so the stored value can never be a blank that a later
   /// reader has to guess about.
-  Future<void> setReceivedSubdirectory(String subdirectory) async {
+  /// Updates the mobile receive save folder (either a subfolder inside
+  /// `Download/` with `treeUri == null`, or an arbitrary SAF folder with a
+  /// persisted [treeUri]).
+  Future<void> setReceivedSubdirectory(
+    String subdirectory, {
+    String? treeUri,
+  }) async {
     if (!ready) {
       return;
     }
     final String normalized = normalizeDownloadsSubdirectory(subdirectory);
-    if (normalized == _current.receivedSubdirectory) {
+    final String? normalizedTreeUri =
+        (treeUri != null && treeUri.trim().isNotEmpty) ? treeUri.trim() : null;
+    if (normalized == _current.receivedSubdirectory &&
+        normalizedTreeUri == _current.receivedTreeUri) {
       // Nothing to write. Keeping the document untouched also keeps 「恢复默认」
       // from touching the disk when it is already the default.
       _succeed();
       return;
     }
     try {
-      await _persist(_current.copyWith(receivedSubdirectory: normalized));
+      await _persist(
+        _current.copyWith(
+          receivedSubdirectory: normalized,
+          receivedTreeUri: normalizedTreeUri,
+          clearReceivedTreeUri: normalizedTreeUri == null,
+        ),
+      );
     } catch (error) {
       _fail('保存位置没有改：$error');
       return;

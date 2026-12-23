@@ -156,6 +156,7 @@ Future<AppDeps> createAppDeps() async {
     // here would freeze the value at launch, so picking a new folder would only
     // take effect after a restart — the 0.2.23 defect in a new place.
     subdirectory: () => platform.receivedSubdirectory,
+    treeUri: () => platform.receivedTreeUri,
   );
 
   // The receiver starts in whatever state the settings document says — and since

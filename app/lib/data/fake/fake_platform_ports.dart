@@ -122,7 +122,9 @@ class FakePlatformPorts implements PlatformPorts {
   /// The sub-directories each [viewInDownloads] / [openDownloadsFolder] call
   /// asked for, in order (0.2.29) — `null` records "the caller sent no folder".
   final List<String?> viewInDownloadsSubdirectories = <String?>[];
+  final List<String?> viewInDownloadsTreeUris = <String?>[];
   final List<String?> openDownloadsFolderSubdirectories = <String?>[];
+  final List<String?> openDownloadsFolderTreeUris = <String?>[];
 
   /// What [pickDownloadsFolder] answers (0.2.29). Defaults to "the user backed
   /// out", which is the only answer a test can rely on without setting anything
@@ -157,6 +159,9 @@ class FakePlatformPorts implements PlatformPorts {
   @override
   String get receivedSubdirectory =>
       _normalizedReceivedSubdirectory(_settings.receivedSubdirectory);
+
+  @override
+  String? get receivedTreeUri => _settings.receivedTreeUri;
 
   static String _normalizedReceivedSubdirectory(String raw) =>
       raw.trim().isEmpty ? kOverhopDownloadsSubdirectory : raw.trim();
@@ -289,9 +294,11 @@ class FakePlatformPorts implements PlatformPorts {
   Future<ViewInDownloadsOutcome> viewInDownloads(
     String path, {
     String? subdirectory,
+    String? treeUri,
   }) async {
     viewInDownloadsRequests.add(path);
     viewInDownloadsSubdirectories.add(subdirectory);
+    viewInDownloadsTreeUris.add(treeUri);
     onViewInDownloads?.call(path);
     if (!_supportsViewInDownloads) {
       // Mirrors the real port: a platform with no such action answers
@@ -304,9 +311,11 @@ class FakePlatformPorts implements PlatformPorts {
   @override
   Future<ViewInDownloadsOutcome> openDownloadsFolder({
     String? subdirectory,
+    String? treeUri,
   }) async {
     openDownloadsFolderCalls += 1;
     openDownloadsFolderSubdirectories.add(subdirectory);
+    openDownloadsFolderTreeUris.add(treeUri);
     onOpenDownloadsFolder?.call();
     if (!_supportsViewInDownloads) {
       return ViewInDownloadsOutcome.unsupported;

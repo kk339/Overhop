@@ -48,6 +48,8 @@ class AndroidPublicStorage implements PublicStoragePort {
     required String displayName,
     String? mime,
     required String subdirectory,
+    String? treeUri,
+    String? relativeSubpath,
   }) async {
     if (!isSupported) {
       // Desktop / iOS: "leave the file in place". Null is the documented
@@ -62,10 +64,10 @@ class AndroidPublicStorage implements PublicStoragePort {
           'srcPath': srcPath,
           'displayName': displayName,
           'mime': mime,
-          // 0.2.29 — the folder inside `Download` the user chose, sent with every
-          // publish. The host turns it into `RELATIVE_PATH`; it is a name, not a
-          // path and not a URI, so nothing downstream has to learn a new type.
           'subdirectory': subdirectory,
+          if (treeUri != null && treeUri.isNotEmpty) 'treeUri': treeUri,
+          if (relativeSubpath != null && relativeSubpath.isNotEmpty)
+            'relativeSubpath': relativeSubpath,
         },
       );
     } on MissingPluginException {

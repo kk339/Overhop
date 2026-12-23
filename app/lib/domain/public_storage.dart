@@ -62,6 +62,8 @@ abstract interface class PublicStoragePort {
     required String displayName,
     String? mime,
     required String subdirectory,
+    String? treeUri,
+    String? relativeSubpath,
   });
 }
 

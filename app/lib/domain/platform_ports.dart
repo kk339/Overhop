@@ -136,22 +136,38 @@ class DownloadsFolderChoice {
   const DownloadsFolderChoice(
     this.outcome, {
     this.subdirectory,
+    this.treeUri,
     this.reason,
   });
+
+  /// Creates a successful folder choice.
+  const DownloadsFolderChoice.picked({
+    required String subdirectory,
+    String? treeUri,
+  }) : this(
+          PickDownloadsFolderOutcome.picked,
+          subdirectory: subdirectory,
+          treeUri: treeUri,
+        );
 
   /// What happened.
   final PickDownloadsFolderOutcome outcome;
 
-  /// The chosen folder, relative to `Download/`; non-null iff [outcome] is
+  /// The chosen folder name/display path; non-null iff [outcome] is
   /// [PickDownloadsFolderOutcome.picked].
   final String? subdirectory;
 
-  /// Why it failed, for [PickDownloadsFolderOutcome.failed].
+  /// Persisted SAF tree URI when the folder is outside `Download/`, or `null`
+  /// when using the MediaStore `Download/<subdirectory>` path.
+  final String? treeUri;
+
+  /// Why it failed, for [PickDownloadsFolderOutcome.failed] /
+  /// [PickDownloadsFolderOutcome.invalid].
   final String? reason;
 
   @override
   String toString() => 'DownloadsFolderChoice($outcome, '
-      'subdirectory: $subdirectory, reason: $reason)';
+      'subdirectory: $subdirectory, treeUri: $treeUri, reason: $reason)';
 }
 
 /// The platform capabilities the UI needs (spec §1.3, port 6).
@@ -253,6 +269,7 @@ abstract interface class PlatformPorts {
   Future<ViewInDownloadsOutcome> viewInDownloads(
     String path, {
     String? subdirectory,
+    String? treeUri,
   });
 
   /// Opens the folder itself — the **no-file** form of [viewInDownloads]
@@ -272,26 +289,23 @@ abstract interface class PlatformPorts {
   /// on [ViewInDownloadsOutcome.noApp] / [ViewInDownloadsOutcome.noDirectory] copy
   /// the readable folder path (`Download/lanlink`, from
   /// `domain/downloads_folder.dart`) and say so.
-  Future<ViewInDownloadsOutcome> openDownloadsFolder({String? subdirectory});
+  Future<ViewInDownloadsOutcome> openDownloadsFolder({
+    String? subdirectory,
+    String? treeUri,
+  });
 
   /// The folder inside the platform's downloads root that received files are
   /// published into **right now** (0.2.29) — a name relative to that root
-  /// (`lanlink`, `素材`, `素材/2026`), never a path and never a URI.
-  ///
-  /// Two readers, and they must agree:
-  ///  * the publish step (`ReceivedFilePublisher` → [PublicStoragePort]),
-  ///  * the attachment menu, which offers 「在下载里查看」 only for files that are
-  ///    inside that folder ([isInLanlinkDownloadsFolder]).
-  ///
-  /// Permanent, **not** a Future: it is already-loaded state, and the publish path
-  /// runs after every transfer (`ReceivedFilePublisher` is wired once at start-up
-  /// and cannot await a settings read per file). Implementations keep it in step
-  /// with the settings document — updated on load and **after a successful
-  /// save**, never before, so a failed save cannot move the live folder.
+  /// (`Overhop`, `素材`, `素材/2026`), or the human-readable display path for a
+  /// custom SAF folder when [receivedTreeUri] is set.
   ///
   /// **Never blank.** A missing or malformed stored value normalises to the
-  /// shipped default (`lanlink`), so no caller has to guess what `''` means.
+  /// shipped default (`Overhop`), so no caller has to guess what `''` means.
   String get receivedSubdirectory;
+
+  /// Persisted Android SAF tree URI for a custom save folder outside
+  /// `Download/`, or `null` when publishing to `Download/<receivedSubdirectory>`.
+  String? get receivedTreeUri;
 
   /// Asks the user to choose the folder received files are published into
   /// (0.2.29) — a folder **inside `Download`**, chosen through

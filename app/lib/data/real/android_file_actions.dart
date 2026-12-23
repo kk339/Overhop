@@ -42,6 +42,24 @@ class AndroidFileActions {
   /// Hands [path] to the system share sheet (ACTION_SEND).
   Future<void> share(String path) => _invoke('share', path);
 
+  /// Checks whether [path] (including a SAF `content://` URI) still exists.
+  Future<bool> exists(String path) async {
+    if (!isSupported) {
+      return false;
+    }
+    try {
+      final bool? present = await _channel.invokeMethod<bool>(
+        'exists',
+        <String, Object?>{'path': path},
+      );
+      return present ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Opens the public `Download/lanlink` folder in the system file manager.
   ///
   /// Answers what the host said, mapped by [parseViewInDownloadsReply]; nothing
@@ -56,8 +74,13 @@ class AndroidFileActions {
   Future<ViewInDownloadsOutcome> viewInDownloads(
     String path, {
     String? subdirectory,
+    String? treeUri,
   }) =>
-      _openDownloads(path: path, subdirectory: subdirectory);
+      _openDownloads(
+        path: path,
+        subdirectory: subdirectory,
+        treeUri: treeUri,
+      );
 
   /// Opens the folder **without** naming a file (0.2.26).
   ///
@@ -66,19 +89,26 @@ class AndroidFileActions {
   /// (not set to an empty string, not to a synthesised file name). The native
   /// side treats it as optional and only uses it for its log line; see
   /// `MainActivity.viewInDownloads`.
-  Future<ViewInDownloadsOutcome> openDownloadsFolder({String? subdirectory}) =>
-      _openDownloads(path: null, subdirectory: subdirectory);
+  Future<ViewInDownloadsOutcome> openDownloadsFolder({
+    String? subdirectory,
+    String? treeUri,
+  }) =>
+      _openDownloads(
+        path: null,
+        subdirectory: subdirectory,
+        treeUri: treeUri,
+      );
 
   /// The one native call behind both [viewInDownloads] and
   /// [openDownloadsFolder].
   ///
-  /// [subdirectory] travels **per call** (0.2.29) instead of being remembered in
-  /// Kotlin: a native-side copy of the setting is the 0.2.23 defect waiting to
-  /// happen again (UI says 素材, the process still holds `lanlink` until the next
-  /// restart). Stateless native + a value on every call cannot drift.
+  /// [subdirectory] and [treeUri] travel **per call** instead of being
+  /// remembered in Kotlin, so stateless native + a value on every call cannot
+  /// drift from persisted settings.
   Future<ViewInDownloadsOutcome> _openDownloads({
     required String? path,
     String? subdirectory,
+    String? treeUri,
   }) async {
     if (!isSupported) {
       return ViewInDownloadsOutcome.unsupported;
@@ -91,6 +121,7 @@ class AndroidFileActions {
           if (path != null && path.isNotEmpty) 'path': path,
           if (subdirectory != null && subdirectory.isNotEmpty)
             'subdirectory': subdirectory,
+          if (treeUri != null && treeUri.isNotEmpty) 'treeUri': treeUri,
         },
       );
     } on MissingPluginException {

@@ -76,12 +76,14 @@ import '../widgets/empty_state.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/fade_in.dart';
 import '../widgets/fast_menu.dart';
+import '../widgets/file_thumbnail.dart';
 import '../widgets/image_gallery_viewer.dart';
 import '../widgets/loading_state.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/missing_files_note.dart';
 import '../widgets/overhop_widgets.dart';
 import '../widgets/open_local_path.dart';
+import '../widgets/type_icon.dart';
 import 'folder_browse_page.dart';
 
 /// Height of the 待发送 row's 「改发到…」 button (0.2.63).
@@ -520,10 +522,12 @@ class _ConversationThreadState extends State<ConversationThread>
       _seenInboundSessionIds = <String>{
         for (final InboundTransfer t in _inboundForPeer) t.sessionId,
       };
+      _clipboardDraftPaths = const <String>[];
     }
     if (identical(oldWidget.controller, widget.controller)) {
       return;
     }
+    _clipboardDraftPaths = const <String>[];
     oldWidget.controller.removeListener(_onThreadChanged);
     widget.controller.addListener(_onThreadChanged);
     widget.controller.syncProgressTicker();
@@ -1167,22 +1171,102 @@ class _ConversationThreadState extends State<ConversationThread>
     return KeyEventResult.ignored;
   }
 
+  /// Maximum number of desktop clipboard items staged simultaneously.
+  static const int _kMaxClipboardDraftItems = 20;
+
+  /// Case-insensitive extensions rendered as 60×60 image thumbnails in the
+  /// desktop clipboard draft tray.
+  static const Set<String> _kClipboardImageExtensions = <String>{
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.webp',
+    '.gif',
+    '.bmp',
+    '.heic',
+    '.heif',
+  };
+
+  bool _isClipboardImagePath(String path) {
+    final String name = _baseNameOf(path).toLowerCase();
+    final int dot = name.lastIndexOf('.');
+    if (dot < 0 || dot == name.length - 1) {
+      return false;
+    }
+    return _kClipboardImageExtensions.contains(name.substring(dot));
+  }
+
   Future<void> _probeClipboardFiles() async {
     final List<String> paths =
         await context.deps.platform.readClipboardFiles();
     if (!mounted || paths.isEmpty) {
       return;
     }
+    final List<String> next = List<String>.of(_clipboardDraftPaths);
+    final Set<String> seen = next.toSet();
+    bool hitCap = false;
+    for (final String path in paths) {
+      if (path.isEmpty || !seen.add(path)) {
+        continue;
+      }
+      if (next.length >= _kMaxClipboardDraftItems) {
+        hitCap = true;
+        break;
+      }
+      next.add(path);
+    }
+    if (next.length != _clipboardDraftPaths.length) {
+      setState(() {
+        _clipboardDraftPaths = List<String>.unmodifiable(next);
+        _sendError = null;
+      });
+    }
+    if (hitCap) {
+      showTransientNotice(
+        context,
+        '最多同时待发 $_kMaxClipboardDraftItems 个剪贴板项目',
+        bottomInset: kComposerNoticeInset,
+      );
+    }
+  }
+
+  void _removeClipboardDraftAt(int index) {
+    if (_preparing || index < 0 || index >= _clipboardDraftPaths.length) {
+      return;
+    }
+    final List<String> next = List<String>.of(_clipboardDraftPaths)
+      ..removeAt(index);
     setState(() {
-      _clipboardDraftPaths = List<String>.unmodifiable(paths);
-      _sendError = null;
+      _clipboardDraftPaths = List<String>.unmodifiable(next);
     });
   }
 
-  Future<void> _sendClipboardDraft() async {
+  /// Unified composer submit handler shared by the bottom-right `发送` button
+  /// and desktop `Enter`: sends staged clipboard items, typed text, or both.
+  Future<void> _submitComposer() async {
+    if (!widget.peer.canSend) {
+      return;
+    }
+    final bool hasFiles = _clipboardDraftPaths.isNotEmpty;
+    final bool hasText = _canSubmit;
+    if (!hasFiles && !hasText) {
+      return;
+    }
+    if (hasFiles) {
+      final bool sent = await _sendClipboardDraft();
+      if (!sent) {
+        return;
+      }
+    }
+    if (mounted && hasText && _canSubmit) {
+      await _sendText();
+    }
+  }
+
+  Future<bool> _sendClipboardDraft() async {
     final List<String> paths = _clipboardDraftPaths;
     if (paths.isEmpty || _preparing || !widget.peer.canSend) {
-      return;
+      return false;
     }
     setState(() {
       _preparing = true;
@@ -1193,14 +1277,16 @@ class _ConversationThreadState extends State<ConversationThread>
     try {
       await widget.controller.sendPaths(peer: widget.peer, paths: paths);
       if (!mounted) {
-        return;
+        return false;
       }
       setState(() => _clipboardDraftPaths = const <String>[]);
       await _probeSources();
+      return true;
     } catch (error) {
       if (mounted) {
         setState(() => _sendError = '发送失败：$error');
       }
+      return false;
     } finally {
       if (mounted) {
         setState(() {
@@ -1394,8 +1480,6 @@ class _ConversationThreadState extends State<ConversationThread>
                 // bubble, and that stays reachable the moment the mode ends.
                 if (!selecting && widget.sharedPaths.isNotEmpty)
                   _shareDraftRow(context),
-                if (!selecting && _clipboardDraftPaths.isNotEmpty)
-                  _clipboardDraftRow(context),
                 // Bottom-most of the auxiliary rows, i.e. directly above the
                 // composer — "输入框上方" without pushing the timeline up by a
                 // fixed amount: it is a sibling in this `Column`, so it only
@@ -1403,6 +1487,8 @@ class _ConversationThreadState extends State<ConversationThread>
                 if (!selecting && showUnsent)
                   _unsentRow(context, count: unsent, retrying: retrying),
                 const Divider(height: 1, thickness: 1),
+                if (!selecting && _clipboardDraftPaths.isNotEmpty)
+                  _clipboardDraftRow(context),
                 // 0.2.41: while selecting, the composer gives way to the batch
                 // toolbar — one bottom strip either way, so the timeline does not
                 // jump by a composer's height when the mode is entered.
@@ -2762,88 +2848,181 @@ class _ConversationThreadState extends State<ConversationThread>
     return alias.isEmpty ? shortFingerprint(widget.peer.fingerprint) : alias;
   }
 
-  /// The `剪贴板待发` row staged by desktop `Ctrl+V` when the OS clipboard holds
-  /// files or a screenshot image (Phase 3).
+  /// Compact horizontal thumbnail / file-chip tray staged by desktop `Ctrl+V`
+  /// directly above the composer input row.
   Widget _clipboardDraftRow(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final bool isDark = theme.brightness == Brightness.dark;
     final List<String> paths = _clipboardDraftPaths;
-    final bool canSend = widget.peer.canSend && !_preparing;
-    final String label = paths.length == 1
-        ? '剪贴板待发 · ${_baseNameOf(paths.first)}'
-        : '剪贴板待发 · ${paths.length} 个文件';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-      child: DecoratedBox(
-        key: const ValueKey<String>('clipboard-draft-bar'),
-        decoration: ShapeDecoration(
-          color: theme.colorScheme.primary.withValues(
-            alpha: isDark ? 0.16 : 0.08,
+      key: const ValueKey<String>('clipboard-draft-bar'),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              for (int index = 0; index < paths.length; index++) ...<Widget>[
+                if (index > 0) const SizedBox(width: 8),
+                _clipboardDraftItem(context, index: index, path: paths[index]),
+              ],
+              if (paths.length >= 2) ...<Widget>[
+                const SizedBox(width: 6),
+                OverhopPressScale(
+                  enabled: !_preparing,
+                  child: TextButton(
+                    key: const ValueKey<String>('clipboard-draft-clear'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onSurfaceVariant,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                      ),
+                    ),
+                    onPressed: _preparing
+                        ? null
+                        : () => setState(
+                              () => _clipboardDraftPaths = const <String>[],
+                            ),
+                    child: const Text('清空'),
+                  ),
+                ),
+              ],
+            ],
           ),
-          shape: overhopSquircleShape(
-            14,
-            side: BorderSide(
-              color: theme.colorScheme.primary.withValues(alpha: 0.28),
-              width: 1,
+        ),
+      ),
+    );
+  }
+
+  Widget _clipboardDraftItem(
+    BuildContext context, {
+    required int index,
+    required String path,
+  }) {
+    final ThemeData theme = Theme.of(context);
+    final String fileName = _baseNameOf(path);
+    final ShapeBorder squircleBorder = overhopSquircleShape(
+      10,
+      side: BorderSide(color: dividerColor(theme), width: 1),
+    );
+
+    if (_isClipboardImagePath(path)) {
+      return SizedBox(
+        key: ValueKey<String>('clipboard-draft-item-$path'),
+        width: 60,
+        height: 60,
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: Tooltip(
+                message: fileName,
+                child: Container(
+                  decoration: ShapeDecoration(
+                    color: surfaceRail(theme),
+                    shape: overhopSquircleShape(10),
+                  ),
+                  foregroundDecoration: ShapeDecoration(
+                    shape: squircleBorder,
+                  ),
+                  child: ClipPath(
+                    clipper: ShapeBorderClipper(
+                      shape: overhopSquircleShape(10),
+                    ),
+                    child: _ClipboardImageThumb(path: path),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 3,
+              right: 3,
+              child: _clipboardDraftRemoveButton(index),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Stack(
+      key: ValueKey<String>('clipboard-draft-item-$path'),
+      children: <Widget>[
+        Tooltip(
+          message: fileName,
+          child: Container(
+            height: 60,
+            constraints: const BoxConstraints(
+              minWidth: 112,
+              maxWidth: 180,
+            ),
+            decoration: ShapeDecoration(
+              color: theme.colorScheme.surfaceContainer,
+              shape: squircleBorder,
+            ),
+            padding: const EdgeInsets.fromLTRB(10, 8, 24, 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                TypeIcon(
+                  fileName: fileName,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    fileName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11.5,
+                      height: 1.25,
+                      color: theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                Icons.content_paste_go_rounded,
-                size: 16,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              OverhopPressScale(
-                enabled: !_preparing,
-                child: TextButton(
-                  key: const ValueKey<String>('clipboard-draft-cancel'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.onSurfaceVariant,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(0, 30),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  onPressed: _preparing
-                      ? null
-                      : () => setState(
-                            () => _clipboardDraftPaths = const <String>[],
-                          ),
-                  child: const Text('取消'),
-                ),
-              ),
-              const SizedBox(width: 4),
-              OverhopPressScale(
-                enabled: canSend,
-                child: FilledButton(
-                  key: const ValueKey<String>('clipboard-draft-send'),
-                  onPressed:
-                      canSend ? () => unawaited(_sendClipboardDraft()) : null,
-                  style: FilledButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(0, 30),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: overhopSquircleShape(10),
-                  ),
-                  child: const Text('发送'),
-                ),
-              ),
-            ],
+        Positioned(
+          top: 3,
+          right: 3,
+          child: _clipboardDraftRemoveButton(index),
+        ),
+      ],
+    );
+  }
+
+  Widget _clipboardDraftRemoveButton(int index) {
+    final bool enabled = !_preparing;
+    return Tooltip(
+      message: '移除',
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: GestureDetector(
+          key: ValueKey<String>('clipboard-draft-remove-$index'),
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? () => _removeClipboardDraftAt(index) : null,
+          child: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.62),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.close_rounded,
+              size: 12,
+              color: Colors.white,
+            ),
           ),
         ),
       ),
@@ -3242,11 +3421,11 @@ class _ConversationThreadState extends State<ConversationThread>
   Widget _composer(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final bool canSend = widget.peer.canSend;
-    // **One rule for "there is something to send"** (0.2.35): the 发送 button, the
-    // desktop `Enter` and `_sendText`'s own guard all read [_canSubmit], so they
-    // cannot drift apart. It reads the controller (not the cached [_hasText]),
-    // because a key handler runs outside `build` and must see the current text.
-    final bool canSubmit = _canSubmit;
+    // **One rule for "there is something to send"**: the bottom-right 发送 button
+    // and desktop `Enter` both enable whenever either text or staged clipboard
+    // items are ready to send.
+    final bool canSubmit =
+        canSend && (_canSubmit || (_clipboardDraftPaths.isNotEmpty && !_preparing));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Column(
@@ -3393,7 +3572,8 @@ class _ConversationThreadState extends State<ConversationThread>
                   Tooltip(
                     message: '发送',
                     child: FilledButton(
-                      onPressed: canSubmit ? () => unawaited(_sendText()) : null,
+                      onPressed:
+                          canSubmit ? () => unawaited(_submitComposer()) : null,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(56, 34),
                         padding: const EdgeInsets.symmetric(
@@ -3519,7 +3699,8 @@ class _ConversationThreadState extends State<ConversationThread>
                 child: OverhopPressScale(
                   enabled: canSubmit,
                   child: FilledButton(
-                    onPressed: canSubmit ? () => unawaited(_sendText()) : null,
+                    onPressed:
+                        canSubmit ? () => unawaited(_submitComposer()) : null,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(64, 36),
                       padding: const EdgeInsets.symmetric(
@@ -3607,13 +3788,12 @@ class _ConversationThreadState extends State<ConversationThread>
       return KeyEventResult.ignored;
     }
     // 3. Enter is the send key now. `Ctrl/Cmd+Enter` lands here too, which is a
-    //    convenience rather than a promise. If the composer is empty and a
-    //    clipboard file draft is staged, Enter sends the staged files.
+    //    convenience rather than a promise. Sends staged clipboard files, typed
+    //    text, or both through the unified composer submit handler.
     if (event is KeyDownEvent) {
-      if (_canSubmit) {
-        unawaited(_sendText());
-      } else if (_clipboardDraftPaths.isNotEmpty && widget.peer.canSend) {
-        unawaited(_sendClipboardDraft());
+      if (_canSubmit ||
+          (_clipboardDraftPaths.isNotEmpty && widget.peer.canSend)) {
+        unawaited(_submitComposer());
       }
     }
     // Nothing to send (blank/whitespace) ⇒ swallow the key so it cannot insert
@@ -4699,6 +4879,95 @@ class _DateSeparator extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Web-safe local image thumbnail for the desktop clipboard draft tray.
+///
+/// Reads bytes via `PlatformPorts.readFileBytes` (never `dart:io`) and decodes
+/// with `cacheWidth: 160` + `BoxFit.cover`, falling back cleanly to
+/// [Icons.image_outlined] when bytes are unavailable or undecodable.
+class _ClipboardImageThumb extends StatefulWidget {
+  const _ClipboardImageThumb({required this.path});
+
+  final String path;
+
+  @override
+  State<_ClipboardImageThumb> createState() => _ClipboardImageThumbState();
+}
+
+class _ClipboardImageThumbState extends State<_ClipboardImageThumb> {
+  Uint8List? _bytes;
+  String? _resolvedPath;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ClipboardImageThumb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      _sync();
+    }
+  }
+
+  void _sync() {
+    final String path = widget.path;
+    if (_resolvedPath == path) {
+      return;
+    }
+    _resolvedPath = path;
+    _bytes = null;
+    unawaited(_load(path));
+  }
+
+  Future<void> _load(String path) async {
+    final PlatformPorts platform = context.deps.platform;
+    Uint8List? bytes;
+    try {
+      bytes = await platform.readFileBytes(path, maxBytes: kThumbnailMaxBytes);
+    } on Object {
+      bytes = null;
+    }
+    if (!mounted || widget.path != path) {
+      return;
+    }
+    if (bytes != null) {
+      setState(() => _bytes = bytes);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Uint8List? bytes = _bytes;
+    if (bytes == null) {
+      return _fallback(theme);
+    }
+    return Image.memory(
+      bytes,
+      width: 60,
+      height: 60,
+      fit: BoxFit.cover,
+      cacheWidth: 160,
+      gaplessPlayback: true,
+      errorBuilder: (BuildContext _, Object __, StackTrace? ___) =>
+          _fallback(theme),
+    );
+  }
+
+  Widget _fallback(ThemeData theme) => ColoredBox(
+        color: surfaceRail(theme),
+        child: Center(
+          child: Icon(
+            Icons.image_outlined,
+            size: 24,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
 }
 
 /// The last path segment, handling both separators (no `path` package, §7).

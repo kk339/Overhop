@@ -71,19 +71,23 @@ class ReceivedFilePublisher {
     required DeleteLocalFile deleteLocalFile,
     void Function(String message)? onLog,
     String Function() subdirectory = _defaultSubdirectory,
+    String? Function() treeUri = _noTreeUri,
   })  : _storage = storage,
         _deleteLocalFile = deleteLocalFile,
         _onLog = onLog,
-        _subdirectory = subdirectory;
+        _subdirectory = subdirectory,
+        _treeUri = treeUri;
 
   /// The shipped default, as a top-level tear-off so the constructor default
   /// stays `const`.
   static String _defaultSubdirectory() => kOverhopDownloadsSubdirectory;
+  static String? _noTreeUri() => null;
 
   final PublicStoragePort _storage;
   final DeleteLocalFile _deleteLocalFile;
   final void Function(String message)? _onLog;
   final String Function() _subdirectory;
+  final String? Function() _treeUri;
 
   /// Publishes the file at [srcPath] and returns the path to record.
   ///
@@ -103,7 +107,14 @@ class ReceivedFilePublisher {
     required String displayName,
     String? mime,
     String? subdirectory,
+    String? treeUri,
+    String? relativeSubpath,
   }) async {
+    final String? rawTreeUri = treeUri ?? _treeUri();
+    final String? effectiveTreeUri =
+        (rawTreeUri != null && rawTreeUri.trim().isNotEmpty)
+            ? rawTreeUri.trim()
+            : null;
     final String? exportedPath;
     try {
       exportedPath = await _storage.publishReceivedFile(
@@ -115,6 +126,8 @@ class ReceivedFilePublisher {
         // that already worked out a nested path (a folder arrival, 0.2.38) passes
         // it in; everyone else gets the configured folder, unchanged.
         subdirectory: subdirectory ?? _subdirectory(),
+        treeUri: effectiveTreeUri,
+        relativeSubpath: relativeSubpath,
       );
     } on Object catch (error) {
       final String reason = _reasonOf(error);
@@ -160,13 +173,15 @@ class ReceivedFilePublisher {
   /// 「已收到，但没能导出到「下载」」 instead of silently claiming 已完成.
   Future<ReceivedTransfer> publishTransfer(ReceivedTransfer transfer) async {
     final IncomingFile file = transfer.file;
+    final String? relSubpath = relativeSubpathFor(transfer);
     final PublishedFile published = await publish(
       srcPath: file.savedPath,
       displayName: file.fileName,
       mime: file.mime,
       // 0.2.38 — a folder arrival keeps its place in the tree on the *public*
-      // side too, so `下载/lanlink/素材/data/` instead of everything in one heap.
+      // side too, so `下载/Overhop/素材/data/` instead of everything in one heap.
       subdirectory: subdirectoryFor(transfer),
+      relativeSubpath: relSubpath,
     );
     if (published.path == file.savedPath) {
       // Nothing moved: either there was nothing to do, or the export failed and
@@ -175,7 +190,9 @@ class ReceivedFilePublisher {
           ? transfer.copyWith(publishError: published.error)
           : transfer;
     }
-    final String publishedName = p.basename(published.path);
+    final String publishedName = published.path.startsWith('content://')
+        ? file.fileName
+        : p.basename(published.path);
     return ReceivedTransfer(
       file: IncomingFile(
         fileId: file.fileId,
@@ -202,31 +219,15 @@ class ReceivedFilePublisher {
     );
   }
 
-  /// The `subdirectory` a received file should be published into (0.2.38).
-  ///
-  /// `<configured folder>/<folder name>/<dirname of relativePath>`, skipping the
-  /// empty parts:
-  /// * a plain arrival (`folderName == null`) → just the configured folder, i.e.
-  ///   the pre-0.2.38 behaviour byte for byte;
-  /// * `lanlink` + `素材` + `data/a.bin` → `lanlink/素材/data`;
-  /// * `lanlink` + `素材` + `a.bin` (a file at the folder's root) → `lanlink/素材`.
-  ///
-  /// `/` is used literally and the segments are split on `/` rather than through
-  /// `p.dirname`: `relativePath` is the **wire/database** form (always `/`,
-  /// `docs/22` §4.3a), so the platform's own separator rules must not be allowed
-  /// to reinterpret it.
-  ///
-  /// The result is a *name* relative to the platform's downloads root — never a
-  /// path, never a URI. On Android it becomes a `RELATIVE_PATH`, whose own
-  /// `sanitizeSubdirectory` splits and drops `.`/`..` again: two layers, on
-  /// purpose, because this one may have been built from a peer's string.
-  String subdirectoryFor(ReceivedTransfer transfer) {
-    final String base = _subdirectory();
+  /// The extra nested subpath inside the configured save folder for a folder
+  /// transfer (`<folderName>/<dirname of relativePath>`), or `null` for a plain
+  /// file arrival.
+  String? relativeSubpathFor(ReceivedTransfer transfer) {
     final String? folderName = transfer.folderName;
     if (folderName == null || folderName.isEmpty) {
-      return base;
+      return null;
     }
-    final List<String> parts = <String>[base, folderName];
+    final List<String> parts = <String>[folderName];
     final String? relativePath = transfer.file.relativePath;
     if (relativePath != null && relativePath.isNotEmpty) {
       final int cut = relativePath.lastIndexOf('/');
@@ -238,7 +239,18 @@ class ReceivedFilePublisher {
         }
       }
     }
-    return parts.where((String part) => part.isNotEmpty).join('/');
+    final String joined = parts.where((String part) => part.isNotEmpty).join('/');
+    return joined.isEmpty ? null : joined;
+  }
+
+  /// The `subdirectory` a received file should be published into (0.2.38).
+  String subdirectoryFor(ReceivedTransfer transfer) {
+    final String base = _subdirectory();
+    final String? extra = relativeSubpathFor(transfer);
+    if (extra == null || extra.isEmpty) {
+      return base;
+    }
+    return base.isEmpty ? extra : '$base/$extra';
   }
 
   /// A short, user-legible reason for [error].
