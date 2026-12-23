@@ -523,10 +523,22 @@ class PeerServer {
     // even when we go on to refuse it (docs/13 §4 keep-alive): refresh its
     // registry entry before the size check.
     _touchPeer(request, message.peer);
+    if (message.id.trim().isEmpty) {
+      _log('text refused: empty id');
+      _reportRejected(request, UploadRejectReason.badRequest);
+      _writeError(request, HttpStatus.badRequest, 'text id must not be empty');
+      return;
+    }
     if (utf8.encode(message.text).length > kMaxTextBytes) {
       _log('text refused: body exceeds kMaxTextBytes=$kMaxTextBytes');
       _reportRejected(request, UploadRejectReason.tooLarge);
       _writeError(request, HttpStatus.requestEntityTooLarge, 'text too large');
+      return;
+    }
+    if (message.text.trim().isEmpty) {
+      _log('text refused: empty text');
+      _reportRejected(request, UploadRejectReason.badRequest);
+      _writeError(request, HttpStatus.badRequest, 'text must not be empty');
       return;
     }
 
@@ -604,6 +616,10 @@ class PeerServer {
     // when someone is asking "do you have room?".
     _sweepIdleSessions();
     await _cleanupPartials();
+
+    if (_sessions.length >= maxSessions) {
+      _evictCompletedSessionsIfFull();
+    }
 
     if (_sessions.length >= maxSessions) {
       _log('prepare refused: session cap reached ($maxSessions)');
@@ -692,6 +708,10 @@ class PeerServer {
       totalBytes: totalBytes,
       totalFiles: totalFiles,
     );
+    final Directory? preparePartialDir = _resolvePartialDirectory();
+    if (preparePartialDir != null) {
+      session.partialDirectoryPaths.add(p.normalize(preparePartialDir.path));
+    }
     final tokens = <String, String>{};
     final received = <String, int>{};
     for (final file in payload.files.values) {
@@ -795,6 +815,53 @@ class PeerServer {
         '${_sessions.length} still open (idle > ${kSessionIdleTimeout.inSeconds}s)');
   }
 
+  /// Evicts already-completed, inactive sessions (oldest `lastActivityAt`
+  /// first) when the session table has reached [maxSessions].
+  ///
+  /// Completed sessions stay open while capacity remains so an optional
+  /// `POST /finish` can still resolve them. Reclaiming completed inactive
+  /// sessions on cap pressure avoids spurious `503` refusals after 64 rapid
+  /// transfers without `/finish`, while keeping [maxSessions] enforced against
+  /// abandoned incomplete prepares.
+  void _evictCompletedSessionsIfFull() {
+    if (_sessions.length < maxSessions) {
+      return;
+    }
+    final List<MapEntry<String, _UploadSession>> completed = _sessions.entries
+        .where(
+          (MapEntry<String, _UploadSession> entry) =>
+              entry.value.activeUploads == 0 &&
+              entry.value.files.isNotEmpty &&
+              entry.value.completedFiles >= entry.value.files.length,
+        )
+        .toList()
+      ..sort(
+        (
+          MapEntry<String, _UploadSession> a,
+          MapEntry<String, _UploadSession> b,
+        ) =>
+            a.value.lastActivityAt.compareTo(b.value.lastActivityAt),
+      );
+    if (completed.isEmpty) {
+      return;
+    }
+    var evicted = 0;
+    for (final MapEntry<String, _UploadSession> entry in completed) {
+      if (_sessions.length < maxSessions) {
+        break;
+      }
+      final _UploadSession? removed = _sessions.remove(entry.key);
+      if (removed != null) {
+        _notifySessionEnded(removed, completed: true);
+        evicted += 1;
+      }
+    }
+    if (evicted > 0) {
+      _log('session eviction: dropped $evicted completed session(s) '
+          'to make room (${_sessions.length}/$maxSessions)');
+    }
+  }
+
   /// Creates the directories a file lands in and resolves its non-colliding
   /// target path (`docs/22` §4.3), reserving the resolved path in
   /// [_reservedTargetPaths] so concurrent uploads with the same filename never
@@ -821,11 +888,8 @@ class PeerServer {
     await targetDir.create(recursive: true);
     final String safe = sanitizeFileName(rawName);
     final String sep = Platform.pathSeparator;
-    final int dot = safe.lastIndexOf('.');
-    final String stem = dot > 0 ? safe.substring(0, dot) : safe;
-    final String extension = dot > 0 ? safe.substring(dot) : '';
     for (int index = 0; index < 100000; index++) {
-      final String name = index == 0 ? safe : '$stem ($index)$extension';
+      final String name = formatIndexedFileName(safe, index);
       final File candidate = File('${targetDir.path}$sep$name');
       final String key = _canonicalTargetKey(candidate.path);
       if (_reservedTargetPaths.contains(key)) {
@@ -1050,7 +1114,9 @@ class PeerServer {
 
     try {
       if (resumable) {
-        final Directory partialDir = _resolvePartialDirectory()!;
+        final Directory partialDir =
+            _resolvePartialDirectoryForNonNull(directory);
+        session.partialDirectoryPaths.add(p.normalize(partialDir.path));
         partialKey = _partialKey(session.peer.fingerprint, fileId);
         partFile = File(p.join(partialDir.path, '$partialKey.part'));
         metaFile = File(p.join(partialDir.path, '$partialKey.meta.json'));
@@ -1763,16 +1829,27 @@ class PeerServer {
 
   // --- Resumable partial staging helpers ------------------------------------
 
-  Directory? _resolvePartialDirectory() {
+  Directory _resolvePartialDirectoryForNonNull(Directory baseDir) {
     final Directory? configured = partialDirectory;
     if (configured != null) {
       return configured;
     }
-    final Directory? save = saveDirectory;
-    if (save == null) {
-      return null;
+    return Directory(p.join(baseDir.path, '.overhop_partials'));
+  }
+
+  Directory? _resolvePartialDirectoryFor(Directory? baseDir) =>
+      baseDir == null ? null : _resolvePartialDirectoryForNonNull(baseDir);
+
+  Directory? _resolvePartialDirectory() =>
+      _resolvePartialDirectoryFor(saveDirectory);
+
+  Iterable<Directory> _sessionPartialDirectories(_UploadSession session) {
+    final Set<String> paths = <String>{...session.partialDirectoryPaths};
+    final Directory? current = _resolvePartialDirectory();
+    if (current != null) {
+      paths.add(p.normalize(current.path));
     }
-    return Directory(p.join(save.path, '.overhop_partials'));
+    return paths.map(Directory.new);
   }
 
   String _partialKey(String senderFp, String fileId) =>
@@ -1946,7 +2023,7 @@ class PeerServer {
             senderFp: senderFp,
             meta: meta,
           );
-          await _evictPartialsOverCap();
+          await _evictPartialsOverCap(partialDir: partFile.parent);
           return;
         }
       }
@@ -2050,14 +2127,14 @@ class PeerServer {
     await _evictRetainedOverCap(retained);
   }
 
-  Future<void> _evictPartialsOverCap() async {
-    final Directory? partialDir = _resolvePartialDirectory();
-    if (partialDir == null || !await partialDir.exists()) {
+  Future<void> _evictPartialsOverCap({Directory? partialDir}) async {
+    final Directory? resolvedDir = partialDir ?? _resolvePartialDirectory();
+    if (resolvedDir == null || !await resolvedDir.exists()) {
       return;
     }
     final List<_PartialEntry> entries = <_PartialEntry>[];
     try {
-      await for (final FileSystemEntity entity in partialDir.list()) {
+      await for (final FileSystemEntity entity in resolvedDir.list()) {
         if (entity is! File) {
           continue;
         }
@@ -2066,7 +2143,8 @@ class PeerServer {
           continue;
         }
         final String key = name.substring(0, name.length - '.part'.length);
-        final File metaFile = File(p.join(partialDir.path, '$key.meta.json'));
+        final File metaFile =
+            File(p.join(resolvedDir.path, '$key.meta.json'));
         final _PartialMeta? saved = await _readPartialMeta(metaFile);
         try {
           final FileStat stat = await entity.stat();
@@ -2112,40 +2190,42 @@ class PeerServer {
   }
 
   Future<void> _deleteNonActiveSessionPartials(_UploadSession session) async {
-    final Directory? partialDir = _resolvePartialDirectory();
-    if (partialDir == null || !await partialDir.exists()) {
-      return;
-    }
-    for (final MapEntry<String, _PendingUpload> entry
-        in session.files.entries) {
-      if (entry.value.completed) {
+    for (final Directory partialDir in _sessionPartialDirectories(session)) {
+      if (!await partialDir.exists()) {
         continue;
       }
-      final String key = _partialKey(session.peer.fingerprint, entry.key);
-      if (_activePartialKeys.contains(key)) {
-        continue;
+      for (final MapEntry<String, _PendingUpload> entry
+          in session.files.entries) {
+        if (entry.value.completed) {
+          continue;
+        }
+        final String key = _partialKey(session.peer.fingerprint, entry.key);
+        if (_activePartialKeys.contains(key)) {
+          continue;
+        }
+        await _deleteQuietly(File(p.join(partialDir.path, '$key.part')));
+        await _deleteQuietly(File(p.join(partialDir.path, '$key.meta.json')));
       }
-      await _deleteQuietly(File(p.join(partialDir.path, '$key.part')));
-      await _deleteQuietly(File(p.join(partialDir.path, '$key.meta.json')));
     }
   }
 
   void _deleteNonActiveSessionPartialsSync(_UploadSession session) {
-    final Directory? partialDir = _resolvePartialDirectory();
-    if (partialDir == null || !partialDir.existsSync()) {
-      return;
-    }
-    for (final MapEntry<String, _PendingUpload> entry
-        in session.files.entries) {
-      if (entry.value.completed) {
+    for (final Directory partialDir in _sessionPartialDirectories(session)) {
+      if (!partialDir.existsSync()) {
         continue;
       }
-      final String key = _partialKey(session.peer.fingerprint, entry.key);
-      if (_activePartialKeys.contains(key)) {
-        continue;
+      for (final MapEntry<String, _PendingUpload> entry
+          in session.files.entries) {
+        if (entry.value.completed) {
+          continue;
+        }
+        final String key = _partialKey(session.peer.fingerprint, entry.key);
+        if (_activePartialKeys.contains(key)) {
+          continue;
+        }
+        _deleteQuietlySync(File(p.join(partialDir.path, '$key.part')));
+        _deleteQuietlySync(File(p.join(partialDir.path, '$key.meta.json')));
       }
-      _deleteQuietlySync(File(p.join(partialDir.path, '$key.part')));
-      _deleteQuietlySync(File(p.join(partialDir.path, '$key.meta.json')));
     }
   }
 
@@ -2435,6 +2515,11 @@ class _UploadSession {
   /// *is* one folder: every file in it shares this root, which is also the
   /// aggregation key the store uses to rebuild a single message (`docs/22` §4.2).
   final FolderDescriptor? folder;
+
+  /// Normalised paths of partial staging directories ever used by this session,
+  /// so cleanup still finds and removes `.part`/`.meta.json` files even if
+  /// [PeerServer.saveDirectory] changes before cancellation.
+  final Set<String> partialDirectoryPaths = <String>{};
 
   final Map<String, _PendingUpload> files = <String, _PendingUpload>{};
 }

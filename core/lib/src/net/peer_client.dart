@@ -5,8 +5,10 @@
 /// the paths and the JSON frames differ (design `docs/13`).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../identity/device_certificate.dart';
 import '../protocol/constants.dart';
@@ -114,6 +116,7 @@ class PeerClient {
   final void Function(String message)? onLog;
 
   late final HttpClient _client;
+  final Set<Socket> _activeUploadSockets = <Socket>{};
 
   /// Whether the last TLS handshake was pinned (as opposed to TOFU-accepted).
   bool pinnedAccept = false;
@@ -264,6 +267,16 @@ class PeerClient {
   /// streams**, throttled to one call per [kUploadProgressStepBytes] (plus a
   /// final call at the size) — enough for a live percentage, cheap enough not to
   /// slow the transfer. Callbacks are synchronous; keep them cheap.
+  /// [openStream] optionally overrides `file.openRead` (primarily a test seam
+  /// for deterministic throttling); production callers omit it.
+  ///
+  /// Uses a direct full-duplex HTTP/1.1 [SecureSocket]/[Socket] connection so
+  /// an early receiver abort (e.g. `409 canceled_by_receiver`) is read while
+  /// the request body is still streaming. `dart:io`'s [HttpClientRequest.done]
+  /// waits for both the response and full outbound completion with
+  /// `eagerError: true`, which would otherwise discard the `409` body behind a
+  /// TCP RST `SocketException` whenever the remaining upload outlasts the
+  /// server's drain window.
   Future<int> upload({
     required String sessionId,
     required String fileId,
@@ -271,46 +284,251 @@ class PeerClient {
     required File file,
     int offset = 0,
     void Function(int bytesSent)? onProgress,
+    Stream<List<int>> Function(int offset)? openStream,
   }) async {
     final length = await file.length();
     if (offset < 0 || offset > length) {
       throw RangeError.range(offset, 0, length, 'offset');
     }
     final int remaining = length - offset;
-    final request = await _client.postUrl(_uri(kPathPut, <String, String>{
+    final Uri uri = _uri(kPathPut, <String, String>{
       'session': sessionId,
       'file': fileId,
       'token': token,
       if (offset > 0) 'offset': '$offset',
-    }));
-    request.headers.contentType = ContentType.binary;
-    request.contentLength = remaining;
-    // `openRead(offset)` yields the remaining bytes in chunks so large files
-    // never land in memory as one buffer. Counting on the way through costs a
-    // comparison per chunk, so progress reporting cannot slow the link down.
-    var sent = offset;
-    var reportedAt = offset;
-    if (offset > 0) {
-      onProgress?.call(offset);
-    }
-    await request.addStream(file.openRead(offset).map((List<int> chunk) {
-      sent += chunk.length;
-      final report = onProgress;
-      if (report != null && sent - reportedAt >= kUploadProgressStepBytes) {
-        reportedAt = sent;
-        report(sent);
+    });
+    final Socket socket = await _openUploadSocket();
+    _activeUploadSockets.add(socket);
+
+    var earlyAbort = false;
+    final Completer<_RawHttpResponse> responseCompleter =
+        Completer<_RawHttpResponse>();
+    StreamSubscription<List<int>>? sourceSub;
+    final StreamController<List<int>> controller =
+        StreamController<List<int>>();
+
+    void stopSource() {
+      final StreamSubscription<List<int>>? sub = sourceSub;
+      sourceSub = null;
+      if (sub != null) {
+        unawaited(sub.cancel().catchError((Object _) {}));
       }
-      return chunk;
-    }));
-    final response = await request.close();
-    final body = await _readAll(response);
-    if (response.statusCode != HttpStatus.ok) {
-      throw PeerHttpException(response.statusCode, 'put failed', body);
+      if (!controller.isClosed) {
+        unawaited(controller.close().catchError((Object _) {}));
+      }
     }
-    // The final call always lands, so a finished upload reads 100% even when the
-    // size is below one step.
-    onProgress?.call(length);
-    return length;
+
+    final _Http11ResponseParser parser = _Http11ResponseParser(
+      onHeaders: (int statusCode) {
+        if (statusCode != HttpStatus.ok) {
+          earlyAbort = true;
+          stopSource();
+        }
+      },
+      onComplete: (_RawHttpResponse response) {
+        if (!responseCompleter.isCompleted) {
+          responseCompleter.complete(response);
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!responseCompleter.isCompleted) {
+          responseCompleter.completeError(error, stack);
+        }
+      },
+    );
+
+    final StreamSubscription<Uint8List> socketSub = socket.listen(
+      parser.add,
+      onError: (Object error, StackTrace stack) {
+        parser.fail(error, stack);
+      },
+      onDone: parser.finish,
+      cancelOnError: true,
+    );
+    // Prevent unhandled async errors if streaming throws before we await
+    // `responseCompleter.future`.
+    unawaited(responseCompleter.future.then((_) {}, onError: (Object _) {}));
+
+    try {
+      final String hostHeader = host.contains(':') && !host.startsWith('[')
+          ? '[$host]:$port'
+          : '$host:$port';
+      final String requestTarget =
+          uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+      final String headers = 'POST $requestTarget HTTP/1.1\r\n'
+          'Host: $hostHeader\r\n'
+          'User-Agent: overhop/0.1\r\n'
+          'Content-Type: application/octet-stream\r\n'
+          'Content-Length: $remaining\r\n'
+          'Connection: close\r\n'
+          '\r\n';
+      socket.add(utf8.encode(headers));
+
+      // `openRead(offset)` yields the remaining bytes in chunks so large files
+      // never land in memory as one buffer. Counting on the way through costs a
+      // comparison per chunk, so progress reporting cannot slow the link down.
+      var sent = offset;
+      var reportedAt = offset;
+      if (offset > 0) {
+        onProgress?.call(offset);
+      }
+
+      final Stream<List<int>> source =
+          openStream != null ? openStream(offset) : file.openRead(offset);
+
+      controller.onListen = () {
+        if (earlyAbort || responseCompleter.isCompleted) {
+          unawaited(controller.close().catchError((Object _) {}));
+          return;
+        }
+        sourceSub = source.listen(
+          (List<int> chunk) {
+            if (earlyAbort || responseCompleter.isCompleted) {
+              stopSource();
+              return;
+            }
+            sent += chunk.length;
+            final report = onProgress;
+            if (report != null &&
+                sent - reportedAt >= kUploadProgressStepBytes) {
+              reportedAt = sent;
+              report(sent);
+            }
+            if (!controller.isClosed) {
+              controller.add(chunk);
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!controller.isClosed) {
+              controller.addError(error, stack);
+            }
+          },
+          onDone: () {
+            sourceSub = null;
+            if (!controller.isClosed) {
+              unawaited(controller.close().catchError((Object _) {}));
+            }
+          },
+          cancelOnError: true,
+        );
+      };
+      controller.onPause = () => sourceSub?.pause();
+      controller.onResume = () => sourceSub?.resume();
+      controller.onCancel = () {
+        final StreamSubscription<List<int>>? sub = sourceSub;
+        sourceSub = null;
+        return sub?.cancel();
+      };
+
+      Object? streamError;
+      StackTrace? streamStack;
+      final Completer<void> streamingDone = Completer<void>();
+      unawaited(
+        socket.addStream(controller.stream).then(
+          (_) {
+            if (!streamingDone.isCompleted) {
+              streamingDone.complete();
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            streamError = error;
+            streamStack = stack;
+            if (!streamingDone.isCompleted) {
+              streamingDone.complete();
+            }
+          },
+        ),
+      );
+
+      await Future.any<Object?>(<Future<Object?>>[
+        streamingDone.future,
+        responseCompleter.future.then<Object?>(
+          (_RawHttpResponse r) => r,
+          onError: (Object _) => null,
+        ),
+      ]);
+
+      _RawHttpResponse? response;
+      if (responseCompleter.isCompleted) {
+        try {
+          response = await responseCompleter.future;
+        } catch (_) {
+          // If the socket read errored before headers, fall through so a
+          // stream error or the response error is surfaced cleanly.
+        }
+      }
+
+      if (response == null && streamError != null) {
+        if (streamError is SocketException ||
+            streamError is HttpException ||
+            streamError is TlsException) {
+          try {
+            response = await responseCompleter.future
+                .timeout(const Duration(milliseconds: 500));
+          } catch (_) {
+            // No HTTP response arrived before the connection broke.
+          }
+        }
+        if (response == null) {
+          Error.throwWithStackTrace(streamError!, streamStack!);
+        }
+      }
+
+      if (response == null) {
+        if (!earlyAbort && sent == length) {
+          try {
+            await socket.flush();
+          } on Object catch (error, stack) {
+            try {
+              response = await responseCompleter.future
+                  .timeout(const Duration(milliseconds: 500));
+            } catch (_) {
+              Error.throwWithStackTrace(error, stack);
+            }
+          }
+        }
+        response ??= await responseCompleter.future;
+      }
+
+      if (response.statusCode != HttpStatus.ok) {
+        throw PeerHttpException(response.statusCode, 'put failed', response.body);
+      }
+      // The final call always lands, so a finished upload reads 100% even when
+      // the size is below one step.
+      onProgress?.call(length);
+      return length;
+    } finally {
+      stopSource();
+      _activeUploadSockets.remove(socket);
+      unawaited(socketSub.cancel().catchError((Object _) {}));
+      socket.destroy();
+    }
+  }
+
+  Future<Socket> _openUploadSocket() async {
+    const Duration timeout = Duration(seconds: 10);
+    if (scheme == ProtocolScheme.https) {
+      var verified = false;
+      final SecureSocket secure = await SecureSocket.connect(
+        host,
+        port,
+        context: certificate?.toSecurityContext(),
+        onBadCertificate: (X509Certificate cert) {
+          verified = true;
+          return _verifyPeer(cert, host, port);
+        },
+        timeout: timeout,
+      );
+      if (!verified) {
+        final X509Certificate? peerCert = secure.peerCertificate;
+        if (peerCert != null && !_verifyPeer(peerCert, host, port)) {
+          secure.destroy();
+          throw const HandshakeException('peer certificate rejected');
+        }
+      }
+      return secure;
+    }
+    return Socket.connect(host, port, timeout: timeout);
   }
 
   /// `POST /api/overhop/v1/text` — sends a native text message.
@@ -392,6 +610,10 @@ class PeerClient {
 
   /// Closes the underlying client and its connections.
   void close() {
+    for (final Socket socket in List<Socket>.of(_activeUploadSockets)) {
+      socket.destroy();
+    }
+    _activeUploadSockets.clear();
     _client.close(force: true);
   }
 
@@ -422,5 +644,260 @@ class PeerClient {
 
   void _log(String message) {
     onLog?.call(message);
+  }
+}
+
+class _RawHttpResponse {
+  const _RawHttpResponse(this.statusCode, this.body);
+
+  final int statusCode;
+  final String body;
+}
+
+/// Incremental HTTP/1.1 response parser for full-duplex [PeerClient.upload]
+/// streams. Supports `Content-Length`, `Transfer-Encoding: chunked`, and
+/// close-delimited bodies while notifying [onHeaders] the moment the response
+/// status line and headers arrive.
+class _Http11ResponseParser {
+  _Http11ResponseParser({
+    required this.onHeaders,
+    required this.onComplete,
+    required this.onError,
+  });
+
+  final void Function(int statusCode) onHeaders;
+  final void Function(_RawHttpResponse response) onComplete;
+  final void Function(Object error, StackTrace stack) onError;
+
+  final List<int> _buffer = <int>[];
+  final BytesBuilder _chunkedBody = BytesBuilder(copy: false);
+  bool _headersParsed = false;
+  bool _done = false;
+  int _statusCode = 0;
+  int? _contentLength;
+  bool _isChunked = false;
+  int _chunkCursor = 0;
+
+  void add(Uint8List data) {
+    if (_done || data.isEmpty) {
+      return;
+    }
+    _buffer.addAll(data);
+    _process();
+  }
+
+  void fail(Object error, StackTrace stack) {
+    if (_done) {
+      return;
+    }
+    if (_headersParsed && _statusCode != HttpStatus.ok) {
+      _completeWithCurrentBody();
+      return;
+    }
+    _done = true;
+    onError(error, stack);
+  }
+
+  void finish() {
+    if (_done) {
+      return;
+    }
+    if (!_headersParsed) {
+      _done = true;
+      onError(
+        const HttpException(
+          'Connection closed before response headers were received',
+        ),
+        StackTrace.current,
+      );
+      return;
+    }
+    if (_isChunked) {
+      _consumeChunks();
+      if (_done) {
+        return;
+      }
+      if (_statusCode != HttpStatus.ok) {
+        _completeWithCurrentBody();
+        return;
+      }
+      _done = true;
+      onError(
+        const HttpException('Connection closed before chunked body ended'),
+        StackTrace.current,
+      );
+      return;
+    }
+    final int? expected = _contentLength;
+    if (expected == null ||
+        _buffer.length >= expected ||
+        _statusCode != HttpStatus.ok) {
+      _completeWithCurrentBody();
+      return;
+    }
+    _done = true;
+    onError(
+      const HttpException(
+        'Connection closed before full response body was received',
+      ),
+      StackTrace.current,
+    );
+  }
+
+  void _process() {
+    while (!_headersParsed) {
+      final int headerEnd = _indexOfCrlfCrlf(_buffer);
+      if (headerEnd < 0) {
+        return;
+      }
+      final String headerText = latin1.decode(_buffer.sublist(0, headerEnd));
+      _buffer.removeRange(0, headerEnd + 4);
+      final List<String> lines = headerText.split('\r\n');
+      if (lines.isEmpty) {
+        _done = true;
+        onError(
+          const HttpException('Malformed HTTP response status line'),
+          StackTrace.current,
+        );
+        return;
+      }
+      final List<String> parts = lines.first.split(' ');
+      final int? status = parts.length >= 2 ? int.tryParse(parts[1]) : null;
+      if (status == null) {
+        _done = true;
+        onError(
+          HttpException('Malformed HTTP status line: ${lines.first}'),
+          StackTrace.current,
+        );
+        return;
+      }
+      // Skip 1xx interim responses (e.g. 100 Continue).
+      if (status >= 100 && status < 200 && status != 101) {
+        continue;
+      }
+      _statusCode = status;
+      for (int i = 1; i < lines.length; i++) {
+        final int colon = lines[i].indexOf(':');
+        if (colon <= 0) {
+          continue;
+        }
+        final String key = lines[i].substring(0, colon).trim().toLowerCase();
+        final String value = lines[i].substring(colon + 1).trim();
+        if (key == 'content-length') {
+          _contentLength = int.tryParse(value);
+        } else if (key == 'transfer-encoding' &&
+            value.toLowerCase().contains('chunked')) {
+          _isChunked = true;
+        }
+      }
+      _headersParsed = true;
+      onHeaders(_statusCode);
+    }
+
+    if (_isChunked) {
+      _consumeChunks();
+      return;
+    }
+    final int? expected = _contentLength;
+    if (expected != null && _buffer.length >= expected) {
+      _done = true;
+      final String body = utf8.decode(
+        _buffer.sublist(0, expected),
+        allowMalformed: true,
+      );
+      onComplete(_RawHttpResponse(_statusCode, body));
+    }
+  }
+
+  void _consumeChunks() {
+    while (!_done) {
+      final int lineEnd = _indexOfCrlf(_buffer, _chunkCursor);
+      if (lineEnd < 0) {
+        return;
+      }
+      final String sizeLine =
+          latin1.decode(_buffer.sublist(_chunkCursor, lineEnd));
+      final int semi = sizeLine.indexOf(';');
+      final String hex = (semi >= 0 ? sizeLine.substring(0, semi) : sizeLine)
+          .trim();
+      final int? chunkSize = int.tryParse(hex, radix: 16);
+      if (chunkSize == null || chunkSize < 0) {
+        _done = true;
+        onError(
+          HttpException('Malformed HTTP chunk size: $sizeLine'),
+          StackTrace.current,
+        );
+        return;
+      }
+      if (chunkSize == 0) {
+        final int afterZero = lineEnd + 2;
+        if (_buffer.length < afterZero + 2) {
+          return;
+        }
+        if (_buffer[afterZero] == 13 && _buffer[afterZero + 1] == 10) {
+          _done = true;
+          final String body = utf8.decode(
+            _chunkedBody.takeBytes(),
+            allowMalformed: true,
+          );
+          onComplete(_RawHttpResponse(_statusCode, body));
+          return;
+        }
+        final int trailerEnd = _indexOfCrlfCrlf(_buffer, afterZero);
+        if (trailerEnd < 0) {
+          return;
+        }
+        _done = true;
+        final String body = utf8.decode(
+          _chunkedBody.takeBytes(),
+          allowMalformed: true,
+        );
+        onComplete(_RawHttpResponse(_statusCode, body));
+        return;
+      }
+      final int dataStart = lineEnd + 2;
+      final int dataEnd = dataStart + chunkSize;
+      if (_buffer.length < dataEnd + 2) {
+        return;
+      }
+      _chunkedBody.add(_buffer.sublist(dataStart, dataEnd));
+      _chunkCursor = dataEnd + 2;
+      if (_chunkCursor > 4096) {
+        _buffer.removeRange(0, _chunkCursor);
+        _chunkCursor = 0;
+      }
+    }
+  }
+
+  void _completeWithCurrentBody() {
+    _done = true;
+    final List<int> bytes = _isChunked
+        ? _chunkedBody.takeBytes()
+        : (_contentLength != null && _buffer.length > _contentLength!
+            ? _buffer.sublist(0, _contentLength!)
+            : _buffer);
+    final String body = utf8.decode(bytes, allowMalformed: true);
+    onComplete(_RawHttpResponse(_statusCode, body));
+  }
+
+  static int _indexOfCrlf(List<int> bytes, [int start = 0]) {
+    for (int i = start; i + 1 < bytes.length; i++) {
+      if (bytes[i] == 13 && bytes[i + 1] == 10) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  static int _indexOfCrlfCrlf(List<int> bytes, [int start = 0]) {
+    for (int i = start; i + 3 < bytes.length; i++) {
+      if (bytes[i] == 13 &&
+          bytes[i + 1] == 10 &&
+          bytes[i + 2] == 13 &&
+          bytes[i + 3] == 10) {
+        return i;
+      }
+    }
+    return -1;
   }
 }

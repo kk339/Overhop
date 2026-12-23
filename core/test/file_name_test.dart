@@ -56,6 +56,56 @@ void main() {
       expect(sanitized.length, lessThanOrEqualTo(200));
       expect(sanitized.endsWith('.txt'), isTrue);
     });
+
+    test('strips trailing spaces and dots exposed by 200-char truncation', () {
+      final trailingSpacesAfterCut = '${'a' * 195}     ${'b' * 50}';
+      expect(sanitizeFileName(trailingSpacesAfterCut), 'a' * 195);
+
+      final trailingDotsAfterCut = '${'a' * 195}.....${'b' * 50}';
+      expect(sanitizeFileName(trailingDotsAfterCut), 'a' * 195);
+
+      final allSpacesBeforeCut = '${' ' * 200}${'b' * 50}';
+      expect(sanitizeFileName(allSpacesBeforeCut), 'unnamed');
+
+      final allSpacesBeforeCutWithExt = '${' ' * 200}${'b' * 50}.txt';
+      expect(sanitizeFileName(allSpacesBeforeCutWithExt), 'unnamed.txt');
+
+      final stemTrailingSpacesWithExt = '${'a' * 190}      ${'b' * 50}.txt';
+      expect(sanitizeFileName(stemTrailingSpacesWithExt), '${'a' * 190}.txt');
+    });
+
+    test('de-fangs Windows reserved names exposed after truncation', () {
+      expect(sanitizeFileName('CON${' ' * 200}x'), '_CON');
+      expect(sanitizeFileName('CON${' ' * 200}x.txt'), '_CON.txt');
+      expect(sanitizeFileName('nul${'.' * 200}x'), '_nul.x');
+      expect(sanitizeFileName('nul${'.' * 200}1234567890123'), '_nul');
+      expect(sanitizeFileName('CON   .txt'), '_CON   .txt');
+
+      final reservedAt200 = 'CON.${'a' * 196}';
+      final sanitized = sanitizeFileName(reservedAt200);
+      expect(sanitized.startsWith('_CON.'), isTrue);
+      expect(sanitized.length, lessThanOrEqualTo(200));
+    });
+  });
+
+  group('formatIndexedFileName', () {
+    test('keeps 200-char duplicate names bounded without trailing spaces/dots',
+        () {
+      final maxLenWithExt = '${'a' * 196}.txt';
+      final indexed = formatIndexedFileName(maxLenWithExt, 1);
+      expect(indexed.length, lessThanOrEqualTo(200));
+      expect(indexed.endsWith(' (1).txt'), isTrue);
+
+      final spacesBeforeCut = '${'a' * 190}    b.txt';
+      final indexedSpaces = formatIndexedFileName(spacesBeforeCut, 1);
+      expect(indexedSpaces.length, lessThanOrEqualTo(200));
+      expect(indexedSpaces, '${'a' * 190} (1).txt');
+
+      final noExt = 'a' * 200;
+      final indexedNoExt = formatIndexedFileName(noExt, 42);
+      expect(indexedNoExt.length, lessThanOrEqualTo(200));
+      expect(indexedNoExt.endsWith(' (42)'), isTrue);
+    });
   });
 
   group('resolveUniqueFile', () {
