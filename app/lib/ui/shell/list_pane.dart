@@ -420,12 +420,12 @@ class _ConversationsBodyState extends State<_ConversationsBody>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        mounted &&
-        widget.carded &&
-        context.deps.platform.isMobile) {
-      unawaited(_probeMobileClipboard());
-      _syncMobileProgressPoll(rebuild: true);
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(widget.home.refreshKeepAliveWarning());
+      if (widget.carded && context.deps.platform.isMobile) {
+        unawaited(_probeMobileClipboard());
+        _syncMobileProgressPoll(rebuild: true);
+      }
     }
   }
 
@@ -542,10 +542,8 @@ class _ConversationsBodyState extends State<_ConversationsBody>
 
   @override
   Widget build(BuildContext context) {
-    // `home.warning` (e.g. the Android multicast lock) is a discovery problem
-    // too, and the banner's retry re-runs `discovery.start()` — which retakes
-    // the lock — so it is folded in here as well as the rail indicator.
-    final String? error = widget.home.error ?? widget.home.warning;
+    final String? error = widget.home.error;
+    final String? warning = error == null ? widget.home.visibleWarning : null;
     final bool showSearch =
         !widget.collapsibleSearch || widget.controller.conversationSearchVisible;
     final bool isRealMobile = widget.carded && context.deps.platform.isMobile;
@@ -571,7 +569,14 @@ class _ConversationsBodyState extends State<_ConversationsBody>
         if (error != null)
           // E10 / A2-14: the persistent banner stays visible in the middle pane
           // (the left rail also shows its error dot, design §2.4).
-          ErrorBanner(message: error, onRetry: widget.home.retryDiscovery),
+          ErrorBanner(message: error, onRetry: widget.home.retryDiscovery)
+        else if (warning != null)
+          ErrorBanner(
+            message: warning,
+            retryLabel: widget.home.isNotificationWarning ? '去开启' : '重试',
+            onRetry: widget.home.retryDiscovery,
+            onDismiss: widget.home.dismissWarning,
+          ),
         if (showSearch) _searchField(context),
         Expanded(child: _list(context)),
       ],
@@ -781,10 +786,17 @@ class _ConversationsBodyState extends State<_ConversationsBody>
       // The `SingleChildScrollView` and `EmptyState.devices` used to be `const`;
       // the button needs a callback, so both lose it. Nothing else about the
       // empty state changes.
-      return SingleChildScrollView(
+      final bool mobileRefresh =
+          widget.carded && context.deps.platform.isMobile;
+      final Widget emptyScroll = SingleChildScrollView(
+        physics:
+            mobileRefresh ? const AlwaysScrollableScrollPhysics() : null,
         padding: const EdgeInsets.all(24),
         child: EmptyState.devices(footer: _emptyFooter(context)),
       );
+      return mobileRefresh
+          ? _wrapMobileRefresh(context, emptyScroll)
+          : emptyScroll;
     }
     final String query = widget.controller.conversationQuery.trim().toLowerCase();
     final List<PeerDevice> visible = <PeerDevice>[
@@ -984,10 +996,33 @@ class _ConversationsBodyState extends State<_ConversationsBody>
         );
       }
     }
-    return ListView(
-      padding: const EdgeInsets.only(top: 4, bottom: 16),
-      children: items,
+    return _wrapMobileRefresh(
+      context,
+      ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 4, bottom: 16),
+        children: items,
+      ),
     );
+  }
+
+  Widget _wrapMobileRefresh(BuildContext context, Widget child) {
+    final ThemeData theme = Theme.of(context);
+    return RefreshIndicator(
+      key: const ValueKey<String>('mobile-device-refresh-indicator'),
+      color: theme.colorScheme.primary,
+      backgroundColor: theme.colorScheme.surfaceContainerHigh,
+      onRefresh: _onPullToRefresh,
+      child: child,
+    );
+  }
+
+  Future<void> _onPullToRefresh() async {
+    unawaited(HapticFeedback.lightImpact());
+    await Future.wait<void>(<Future<void>>[
+      widget.home.rescan(),
+      Future<void>.delayed(const Duration(milliseconds: 350)),
+    ]);
   }
 
   bool _isReceivingFor(BuildContext context, PeerDevice device) {
@@ -1072,6 +1107,7 @@ class _ConversationsBodyState extends State<_ConversationsBody>
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final String? action = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: cardSurface(Theme.of(context)),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -1079,61 +1115,65 @@ class _ConversationsBodyState extends State<_ConversationsBody>
       builder: (BuildContext sheetContext) {
         final ThemeData theme = Theme.of(sheetContext);
         final Color accentFg = readableAccent(theme);
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurfaceVariant
-                          .withValues(alpha: 0.30),
-                      borderRadius: BorderRadius.circular(2),
+        final double maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.9;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurfaceVariant
+                            .withValues(alpha: 0.30),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 12),
-                  child: Text(
-                    '快捷发送给 ${device.alias}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 12),
+                    child: Text(
+                      '快捷发送给 ${device.alias}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                if (platform.supportsPickMedia)
+                  if (platform.supportsPickMedia)
+                    ListTile(
+                      key: const ValueKey<String>('quick-send-media'),
+                      leading: Icon(
+                        Icons.photo_library_outlined,
+                        color: accentFg,
+                      ),
+                      title: const Text('照片或视频'),
+                      subtitle: const Text('从系统相册选取'),
+                      shape: overhopSquircleShape(14),
+                      onTap: () => Navigator.of(sheetContext).pop('media'),
+                    ),
                   ListTile(
-                    key: const ValueKey<String>('quick-send-media'),
+                    key: const ValueKey<String>('quick-send-file'),
                     leading: Icon(
-                      Icons.photo_library_outlined,
+                      Icons.insert_drive_file_outlined,
                       color: accentFg,
                     ),
-                    title: const Text('照片或视频'),
-                    subtitle: const Text('从系统相册选取'),
+                    title: const Text('发送文件'),
+                    subtitle: const Text('文档、安装包或任意文件'),
                     shape: overhopSquircleShape(14),
-                    onTap: () => Navigator.of(sheetContext).pop('media'),
+                    onTap: () => Navigator.of(sheetContext).pop('file'),
                   ),
-                ListTile(
-                  key: const ValueKey<String>('quick-send-file'),
-                  leading: Icon(
-                    Icons.insert_drive_file_outlined,
-                    color: accentFg,
-                  ),
-                  title: const Text('发送文件'),
-                  subtitle: const Text('文档、安装包或任意文件'),
-                  shape: overhopSquircleShape(14),
-                  onTap: () => Navigator.of(sheetContext).pop('file'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );

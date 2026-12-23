@@ -24,6 +24,7 @@ class ErrorBanner extends StatelessWidget {
     this.onRetry,
     this.retryLabel = '重试',
     this.icon = Icons.error_outline_rounded,
+    this.onDismiss,
   });
 
   /// The human-readable error text.
@@ -37,6 +38,9 @@ class ErrorBanner extends StatelessWidget {
 
   /// The leading icon.
   final IconData icon;
+
+  /// Optional callback to dismiss the banner (omitted for hard errors).
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +91,25 @@ class ErrorBanner extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(retryLabel),
+                ),
+              ],
+              if (onDismiss != null) ...<Widget>[
+                const SizedBox(width: 2),
+                IconButton(
+                  key: const ValueKey<String>('error-banner-dismiss'),
+                  tooltip: '关闭提示',
+                  onPressed: onDismiss,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
+                  iconSize: 16,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ],

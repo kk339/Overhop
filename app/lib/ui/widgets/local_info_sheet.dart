@@ -165,15 +165,17 @@ class _LocalInfoSheetState extends State<LocalInfoSheet> {
     final ThemeData theme = Theme.of(context);
     final Color line = dividerColor(theme);
     final String? endpoint = _copyableEndpoint;
+    final double maxHeight = MediaQuery.sizeOf(context).height * 0.9;
     return Container(
       width: double.infinity,
+      constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: BoxDecoration(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         border: Border(top: BorderSide(color: line, width: 1)),
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Align(
             alignment: Alignment.topCenter,
@@ -300,6 +302,7 @@ Future<void> showLocalInfoSheet(
   final bool isDark = theme.brightness == Brightness.dark;
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     // Light mode keeps 0x24000000 (derived from the measured composite, pinned
     // by `local_info_sheet_test.dart`); dark mode uses a richer scrim.
     barrierColor: isDark ? const Color(0x66000000) : const Color(0x24000000),

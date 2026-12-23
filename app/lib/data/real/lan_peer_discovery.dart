@@ -175,7 +175,8 @@ _HostPort? _parseHostPort(String input) {
 /// contract (0.2.54): the live set of hand-typed addresses the 25 s heartbeat
 /// re-dials. It is a separate interface on purpose (see that file), so the
 /// `PeerDiscovery` port keeps the shape every implementation can honour.
-class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
+class LanPeerDiscovery
+    implements PeerDiscovery, ManualTargetsControl, KeepAliveWarningControl {
   /// Creates the adapter.
   ///
   /// [registrations] is `LanTransferService.registrations`: every live TCP
@@ -251,7 +252,9 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
           selfAlias: alias,
           selfFingerprint: certificate.fingerprint,
           selfPort: selfPort,
-        );
+        ) {
+    _keepAlive?.onWarningChanged = _notifyWarningChanged;
+  }
 
   final core.DeviceCertificate _certificate;
   final core.PeerRegistry _registry;
@@ -415,6 +418,40 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
       _egressWarning ??
       _keepAliveWarning ??
       _keepAlive?.warning;
+
+  @override
+  bool get isNotificationPermissionWarning =>
+      _multicastWarning == null &&
+      _egressWarning == null &&
+      _keepAliveWarning == null &&
+      (_keepAlive?.isNotificationPermissionWarning ?? false);
+
+  @override
+  Future<void> fixKeepAliveWarning() async {
+    if (_keepAlive != null && isNotificationPermissionWarning) {
+      await _keepAlive.requestNotificationPermission(
+        openSettingsIfDenied: true,
+      );
+    } else if (_multicastWarning != null) {
+      await _acquireMulticastLock();
+    } else if (_keepAlive != null) {
+      await _keepAlive.ensureRunning();
+    }
+    _notifyWarningChanged();
+  }
+
+  @override
+  Future<void> refreshKeepAliveWarning() async {
+    if (_keepAlive != null) {
+      await _keepAlive.refreshNotificationPermission();
+    }
+  }
+
+  void _notifyWarningChanged() {
+    if (!_disposed && !_events.isClosed) {
+      _events.add(const DiscoveryWarningChanged());
+    }
+  }
 
   /// Set when an **out-of-band** re-assertion of the keep-alive failed (0.2.54,
   /// see [ensureKeepAlive]). Folded into [multicastWarning] so the existing rail
@@ -1438,6 +1475,7 @@ class LanPeerDiscovery implements PeerDiscovery, ManualTargetsControl {
   /// Stops discovery (if running) and releases the event stream.
   Future<void> dispose() async {
     _disposed = true;
+    _keepAlive?.onWarningChanged = null;
     // The keep-alive shares the app's life, so it goes down with the adapter.
     await _keepAlive?.stop();
     await stop();

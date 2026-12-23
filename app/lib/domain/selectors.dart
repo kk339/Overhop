@@ -590,14 +590,25 @@ List<ConversationFileItem> buildConversationFiles({
 ///    `lastSeenAt`.
 ///
 /// Conversations with no device (`deviceFingerprint == null`) and archived
-/// conversations never reach the home list (Q8). The result is ordered
+/// conversations never reach the home list (Q8). An offline stored device whose
+/// fingerprint is in [archivedOnlyFingerprints] (it has only archived
+/// conversations and no active one) is also omitted from the home offline list
+/// so archiving an offline peer hides it into 「已归档」; if it comes back
+/// online or is unarchived, it reappears cleanly. The result is ordered
 /// online-first (by `lastSeenAt` descending), then offline (by
 /// `lastActivityAt` descending, `null` last) — the caller must **not** re-sort.
 List<PeerDevice> mergeDeviceCards({
   required List<DiscoveredPeer> online,
   required List<Conversation> conversations,
   required List<PeerDevice> devices,
+  Set<String> archivedOnlyFingerprints = const <String>{},
 }) {
+  final Set<String> archivedOnly = archivedOnlyFingerprints.isEmpty
+      ? const <String>{}
+      : (<String>{
+          for (final String fp in archivedOnlyFingerprints)
+            normalizeDeviceFingerprint(fp),
+        }..remove(''));
   final Map<String, _CardAcc> cards = <String, _CardAcc>{};
 
   // 1. Stored device rows (identity baseline).
@@ -661,7 +672,10 @@ List<PeerDevice> mergeDeviceCards({
 
   final List<_CardAcc> offlineCards = <_CardAcc>[
     for (final _CardAcc card in cards.values)
-      if (!card.isOnline) card,
+      if (!card.isOnline &&
+          !(card.conversationId == null &&
+              archivedOnly.contains(card.fingerprint)))
+        card,
   ]..sort((_CardAcc a, _CardAcc b) =>
       _byInstantDesc(a.lastActivityAt, b.lastActivityAt));
 

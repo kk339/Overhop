@@ -165,13 +165,13 @@ void main() {
     await tester.tap(find.text('归档会话'));
     await tester.pumpAndSettle();
 
-    // 这台设备有一条**存过的设备行**，所以它自己还在列表里；离开的是它的会话：
-    // 副标题从 `[文件] notes.txt` 退回「尚未传输过」，活跃会话也没了。
-    expect(find.widgetWithText(DeviceRow, 'Bob Phone'), findsOneWidget,
-        reason: '归档收起的是会话，不是设备——设备行由 devices 表撑着');
+    // 这台离线设备仅有的会话被归档后，应当从首页离线列表隐藏（移入「已归档」），
+    // 在线设备 Alice Laptop 保持留在列表中；会话本身保留在仓库里且标记已归档。
+    expect(find.widgetWithText(DeviceRow, 'Bob Phone'), findsNothing,
+        reason: '离线设备仅剩已归档会话时应从首页离线列表隐藏');
+    expect(find.widgetWithText(DeviceRow, 'Alice Laptop'), findsOneWidget);
     expect(find.textContaining('notes.txt'), findsNothing,
-        reason: '会话的预览不该再挂在这一行上');
-    expect(find.text(DeviceRow.neverTransferred), findsWidgets);
+        reason: '会话的预览不该再挂在首页上');
     expect(
         backend.repo
             .conversations(includeArchived: true)

@@ -277,9 +277,12 @@ class OutboxPump {
       PeerAppeared(:final DiscoveredPeer peer) => peer,
       PeerUpdated(:final DiscoveredPeer peer) => peer,
       PeerCameOnline(:final DiscoveredPeer peer) => peer,
-      // Offline, or the discovery layer failed: nothing can be sent now. A
-      // later online event will wake the queue — that is the whole design.
-      PeerWentOffline() || DiscoveryFailed() => null,
+      // Offline, failed, or warning change: nothing can be sent now. A later
+      // online event will wake the queue — that is the whole design.
+      PeerWentOffline() ||
+      DiscoveryFailed() ||
+      DiscoveryWarningChanged() =>
+        null,
     };
     if (peer == null || !peer.isOnline) {
       return;

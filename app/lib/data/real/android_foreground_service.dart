@@ -35,6 +35,11 @@ const MethodChannel _channel = MethodChannel('overhop/foreground_service');
 /// follow-up `status` read catch it — that is what keeps "起不来" visible.
 const Duration _kStartSettle = Duration(milliseconds: 400);
 
+/// The warning shown when Android notifications are denied/disabled while
+/// the foreground keep-alive service is running.
+const String kNotificationPermissionWarning =
+    '通知权限未授予：后台保活已开启但看不到通知，息屏后仍可能掉线';
+
 /// Starts/stops the Android foreground service and reports whether the
 /// background keep-alive is actually effective.
 class AndroidForegroundService {
@@ -43,14 +48,22 @@ class AndroidForegroundService {
   /// [onLog] receives every outcome (start / stop / failure / warning) so it
   /// lands in the on-device log file (`AppLog`).
   ///
+  /// [onWarningChanged] fires whenever [warning] changes value.
+  ///
   /// [enabled] overrides [isSupported]; it exists for tests, which run on a
   /// host that is not Android (the same seam `AndroidShareInbox(enabled:)`
   /// uses, so the two native adapters are testable the same way).
-  AndroidForegroundService({this.onLog, bool? enabled})
-      : _enabled = enabled ?? Platform.isAndroid;
+  AndroidForegroundService({
+    this.onLog,
+    this.onWarningChanged,
+    bool? enabled,
+  }) : _enabled = enabled ?? Platform.isAndroid;
 
   /// Optional diagnostics sink.
   final void Function(String message)? onLog;
+
+  /// Optional callback fired whenever [warning] changes.
+  void Function()? onWarningChanged;
 
   /// Whether the platform seam is live (see the [enabled] constructor flag).
   final bool _enabled;
@@ -67,6 +80,10 @@ class AndroidForegroundService {
   /// visible notice (POST_NOTIFICATIONS denied on Android 13+). Surfaced by the
   /// UI — never silent.
   String? get warning => _warning;
+
+  /// Whether [warning] is specifically the Android notification permission warning.
+  bool get isNotificationPermissionWarning =>
+      _warning == kNotificationPermissionWarning;
 
   /// Whether the service is currently up (best effort).
   bool get isStarted => _started;
@@ -86,6 +103,9 @@ class AndroidForegroundService {
         return;
       }
       _started = true;
+      if (_warning != null && _warning != kNotificationPermissionWarning) {
+        _setWarning(null);
+      }
       onLog?.call('foreground service started');
       unawaited(_verifyStarted());
       await _resolveNotificationWarning();
@@ -116,8 +136,10 @@ class AndroidForegroundService {
       return;
     }
     if (await _platformReportsRunning()) {
-      // It really is up; make our latch agree with reality again.
+      // It really is up; make our latch agree with reality again and refresh
+      // notification permission state (e.g. after returning from OS settings).
       _started = true;
+      await refreshNotificationPermission();
       return;
     }
     if (_started) {
@@ -175,6 +197,64 @@ class AndroidForegroundService {
     }
   }
 
+  /// Re-checks whether notifications are currently enabled/granted and updates
+  /// [warning] accordingly.
+  Future<bool> refreshNotificationPermission() async {
+    if (!isSupported) {
+      return true;
+    }
+    try {
+      final bool granted =
+          await _channel.invokeMethod<bool>('notificationPermission') ?? false;
+      if (granted) {
+        if (_warning == kNotificationPermissionWarning) {
+          _setWarning(null);
+        }
+        return true;
+      }
+      if (_started && _warning == null) {
+        _setWarning(kNotificationPermissionWarning);
+      }
+      return false;
+    } on Object {
+      return _warning != kNotificationPermissionWarning;
+    }
+  }
+
+  /// Requests Android notification permission, awaiting the user's decision.
+  ///
+  /// When [openSettingsIfDenied] is `true` and the permission is permanently
+  /// denied or OS-level notifications are toggled off, the host opens the
+  /// system notification settings page.
+  Future<bool> requestNotificationPermission({
+    bool openSettingsIfDenied = true,
+  }) async {
+    if (!isSupported) {
+      return true;
+    }
+    try {
+      final bool? requested = await _channel.invokeMethod<bool>(
+        'requestNotificationPermission',
+        <String, Object?>{'openSettingsIfDenied': openSettingsIfDenied},
+      );
+      final bool granted = requested ??
+          (await _channel.invokeMethod<bool>('notificationPermission') ??
+              false);
+      if (granted) {
+        if (_warning == kNotificationPermissionWarning) {
+          _setWarning(null);
+        }
+        return true;
+      }
+      if (_started) {
+        _setWarning(kNotificationPermissionWarning);
+      }
+      return false;
+    } on Object {
+      return _warning != kNotificationPermissionWarning;
+    }
+  }
+
   /// Ensures POST_NOTIFICATIONS is asked for, then records a warning when the
   /// notice cannot be shown.
   ///
@@ -186,25 +266,29 @@ class AndroidForegroundService {
       final bool granted =
           await _channel.invokeMethod<bool>('notificationPermission') ?? false;
       if (granted) {
-        _warning = null;
+        if (_warning == kNotificationPermissionWarning) {
+          _setWarning(null);
+        }
         return;
       }
-      // Ask once; the user's answer arrives whenever it arrives (non-blocking).
-      await _channel.invokeMethod<bool>('requestNotificationPermission');
-      final bool afterRequest =
-          await _channel.invokeMethod<bool>('notificationPermission') ?? false;
-      if (afterRequest) {
-        _warning = null;
-      } else {
-        _warn('通知权限未授予：后台保活已开启但看不到通知，息屏后仍可能掉线');
-      }
+      // Ask once and await the user's real choice in Android's dialog; do NOT
+      // jump straight to system settings on startup.
+      await requestNotificationPermission(openSettingsIfDenied: false);
     } on Object {
       // The service is up; a permission probe failing must not become an error.
     }
   }
 
-  void _warn(String message) {
+  void _warn(String message) => _setWarning(message);
+
+  void _setWarning(String? message) {
+    if (_warning == message) {
+      return;
+    }
     _warning = message;
-    onLog?.call(message);
+    if (message != null) {
+      onLog?.call(message);
+    }
+    onWarningChanged?.call();
   }
 }

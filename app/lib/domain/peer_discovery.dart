@@ -59,6 +59,26 @@ final class DiscoveryFailed extends DiscoveryEvent {
   final String message;
 }
 
+/// A platform keep-alive or multicast warning changed (e.g. Android
+/// notification permission was granted or denied).
+final class DiscoveryWarningChanged extends DiscoveryEvent {
+  /// Creates the event.
+  const DiscoveryWarningChanged();
+}
+
+/// Optional capability on [PeerDiscovery] for platform keep-alive warnings
+/// (e.g. Android POST_NOTIFICATIONS).
+abstract interface class KeepAliveWarningControl {
+  /// Whether the active warning is the Android notification permission warning.
+  bool get isNotificationPermissionWarning;
+
+  /// Attempts to resolve the active keep-alive or multicast warning.
+  Future<void> fixKeepAliveWarning();
+
+  /// Re-checks platform keep-alive warning state (e.g. on app resume).
+  Future<void> refreshKeepAliveWarning();
+}
+
 /// The outcome of one **manual** probe — "I typed this IP in, did anything
 /// answer?" (0.2.54).
 ///

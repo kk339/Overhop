@@ -20,9 +20,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Parcelable
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
@@ -249,6 +251,13 @@ class MainActivity : FlutterActivity() {
     private var pendingNotificationPeer: String? = null
     private var notificationsChannel: MethodChannel? = null
 
+    // ── notification permission request ─────────────────────────────────────
+    private var pendingNotificationPermission: MethodChannel.Result? = null
+    private var pendingNotificationOpenSettingsFallback: Boolean = false
+    private var notificationRequestStartMs: Long = 0L
+    private val prefsName = "overhop_prefs"
+    private val keyAskedPostNotifications = "asked_post_notifications"
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -302,9 +311,11 @@ class MainActivity : FlutterActivity() {
                     )
                     "notificationPermission" -> result.success(notificationGranted())
                     "requestNotificationPermission" -> {
-                        requestNotificationPermission()
-                        result.success(notificationGranted())
+                        val openSettingsIfDenied =
+                            call.argument<Boolean>("openSettingsIfDenied") ?: false
+                        handleRequestNotificationPermission(openSettingsIfDenied, result)
                     }
+                    "openNotificationSettings" -> result.success(openNotificationSettings())
                     else -> result.notImplemented()
                 }
             }
@@ -706,30 +717,121 @@ class MainActivity : FlutterActivity() {
     /**
      * Whether the "Overhop is running" notice can be shown.
      *
-     * `true` below Android 13 (no runtime permission exists). A `false` does not
-     * stop the keep-alive — the service still runs, the notice is merely
-     * invisible — so the caller only softens the message, never the function.
+     * Checks both OS-level notification enablement ([NotificationManager.areNotificationsEnabled])
+     * and the Android 13+ [Manifest.permission.POST_NOTIFICATIONS] runtime grant.
      */
     private fun notificationGranted(): Boolean {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val enabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            nm?.areNotificationsEnabled() ?: true
+        } else {
+            true
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return true
+            return enabled
         }
         return checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
+            PackageManager.PERMISSION_GRANTED && enabled
     }
 
-    /** Asks for POST_NOTIFICATIONS on Android 13+, if not already granted. */
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return
+    /** Opens this app's system notification settings (falling back to app details). */
+    private fun openNotificationSettings(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                    startActivity(intent)
+                    return true
+                } catch (_: ActivityNotFoundException) {
+                    // Fall through to app details settings.
+                }
+            }
+            val detailsIntent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            )
+            startActivity(detailsIntent)
+            true
+        } catch (error: Exception) {
+            Log.i(
+                logTag,
+                "openNotificationSettings failed: ${error.message ?: error.javaClass.simpleName}",
+            )
+            false
         }
+    }
+
+    /**
+     * Requests POST_NOTIFICATIONS on Android 13+ and awaits [onRequestPermissionsResult].
+     *
+     * When notifications are disabled at the OS level or permanently denied ("Don't ask again"),
+     * optionally opens the system notification settings if [openSettingsIfDenied] is true.
+     */
+    private fun handleRequestNotificationPermission(
+        openSettingsIfDenied: Boolean,
+        result: MethodChannel.Result,
+    ) {
         if (notificationGranted()) {
+            result.success(true)
             return
         }
-        requestPermissions(
-            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-            notificationPermissionRequest,
-        )
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            if (openSettingsIfDenied) {
+                openNotificationSettings()
+            }
+            result.success(false)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            // Runtime permission is granted, but OS-level app notifications are toggled off.
+            if (openSettingsIfDenied) {
+                openNotificationSettings()
+            }
+            result.success(false)
+            return
+        }
+        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val askedBefore = prefs.getBoolean(keyAskedPostNotifications, false)
+        if (askedBefore &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            // Permanently denied / "Don't ask again" — Android won't show the dialog.
+            if (openSettingsIfDenied) {
+                openNotificationSettings()
+            }
+            result.success(false)
+            return
+        }
+        pendingNotificationPermission?.let { previous ->
+            pendingNotificationPermission = null
+            pendingNotificationOpenSettingsFallback = false
+            previous.success(notificationGranted())
+        }
+        prefs.edit().putBoolean(keyAskedPostNotifications, true).apply()
+        pendingNotificationPermission = result
+        pendingNotificationOpenSettingsFallback = openSettingsIfDenied
+        notificationRequestStartMs = SystemClock.elapsedRealtime()
+        try {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                notificationPermissionRequest,
+            )
+        } catch (error: Exception) {
+            pendingNotificationPermission = null
+            pendingNotificationOpenSettingsFallback = false
+            Log.i(
+                logTag,
+                "requestNotificationPermission failed: ${error.message ?: error.javaClass.simpleName}",
+            )
+            if (openSettingsIfDenied) {
+                openNotificationSettings()
+            }
+            result.success(notificationGranted())
+        }
     }
 
     // ── share sheet (M5 §E) ─────────────────────────────────────────────────
@@ -2353,6 +2455,24 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == notificationPermissionRequest) {
+            val granted = notificationGranted()
+            val pending = pendingNotificationPermission
+            pendingNotificationPermission = null
+            val openFallback = pendingNotificationOpenSettingsFallback
+            pendingNotificationOpenSettingsFallback = false
+            val elapsed = SystemClock.elapsedRealtime() - notificationRequestStartMs
+            if (!granted &&
+                openFallback &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) &&
+                elapsed < 400L
+            ) {
+                openNotificationSettings()
+            }
+            pending?.success(granted)
+            return
+        }
         if (requestCode != qrCameraPermissionRequest) {
             return
         }
@@ -2368,6 +2488,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingNotificationPermission = null
+        pendingNotificationOpenSettingsFallback = false
         pendingQrScan = null
         releaseLock()
         super.onDestroy()

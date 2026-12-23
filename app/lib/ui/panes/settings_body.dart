@@ -857,6 +857,7 @@ class _SettingsBodyState extends State<SettingsBody> {
     final bool isDefault = isDefaultDownloadsSubdirectory(subdirectory);
     final String? choice = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: cardSurface(theme),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -864,65 +865,69 @@ class _SettingsBodyState extends State<SettingsBody> {
       // The sheet is about this one row; it must not outlive a module switch.
       builder: (BuildContext sheetContext) {
         final ThemeData sheetTheme = Theme.of(sheetContext);
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: sheetTheme.colorScheme.onSurfaceVariant
-                          .withValues(alpha: 0.30),
-                      borderRadius: BorderRadius.circular(2),
+        final double maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.9;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: sheetTheme.colorScheme.onSurfaceVariant
+                            .withValues(alpha: 0.30),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '文件保存位置',
-                    style: sheetTheme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      '文件保存位置',
+                      style: sheetTheme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                _saveLocationOption(
-                  sheetTheme,
-                  icon: Icons.folder_open_outlined,
-                  title: '打开文件夹',
-                  subtitle: downloadsFolderLabel(subdirectory),
-                  onTap: () => Navigator.of(sheetContext).pop('open'),
-                ),
-                const SizedBox(height: 8),
-                _saveLocationOption(
-                  sheetTheme,
-                  icon: Icons.drive_file_move_outline,
-                  title: '选择文件夹',
-                  subtitle: '只能选「下载」里的文件夹',
-                  onTap: () => Navigator.of(sheetContext).pop('pick'),
-                ),
-                if (!isDefault) ...<Widget>[
+                  const SizedBox(height: 12),
+                  _saveLocationOption(
+                    sheetTheme,
+                    icon: Icons.folder_open_outlined,
+                    title: '打开文件夹',
+                    subtitle: downloadsFolderLabel(subdirectory),
+                    onTap: () => Navigator.of(sheetContext).pop('open'),
+                  ),
                   const SizedBox(height: 8),
                   _saveLocationOption(
                     sheetTheme,
-                    icon: Icons.restart_alt,
-                    title: '恢复默认',
-                    subtitle: downloadsFolderLabel(
-                      kOverhopDownloadsSubdirectory,
-                    ),
-                    onTap: () => Navigator.of(sheetContext).pop('reset'),
+                    icon: Icons.drive_file_move_outline,
+                    title: '选择文件夹',
+                    subtitle: '只能选「下载」里的文件夹',
+                    onTap: () => Navigator.of(sheetContext).pop('pick'),
                   ),
+                  if (!isDefault) ...<Widget>[
+                    const SizedBox(height: 8),
+                    _saveLocationOption(
+                      sheetTheme,
+                      icon: Icons.restart_alt,
+                      title: '恢复默认',
+                      subtitle: downloadsFolderLabel(
+                        kOverhopDownloadsSubdirectory,
+                      ),
+                      onTap: () => Navigator.of(sheetContext).pop('reset'),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         );

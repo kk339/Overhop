@@ -449,6 +449,15 @@ class _ConversationThreadState extends State<ConversationThread>
   String? _highlightedMessageId;
   int _highlightToken = 0;
 
+  /// Desktop keyboard shortcut anchor so `Esc` exits multi-select even after
+  /// the composer `TextField` unmounts. `skipTraversal: true` keeps Tab order
+  /// untouched while allowing programmatic focus when entering selection mode.
+  final FocusNode _threadFocusNode = FocusNode(
+    debugLabel: 'conversation-thread',
+    skipTraversal: true,
+  );
+  bool _wasSelecting = false;
+
   @override
   void initState() {
     super.initState();
@@ -458,6 +467,10 @@ class _ConversationThreadState extends State<ConversationThread>
     // mounts this State. [_restoreDraft] computes the derived flags itself and
     // the first `build` reads them straight after.
     _restoreDraft();
+    _wasSelecting = widget.controller.selecting;
+    if (_wasSelecting) {
+      _scheduleThreadFocusForSelection();
+    }
     _composerController.addListener(_onComposerChanged);
     widget.controller.addListener(_onThreadChanged);
     // The thread can be mounted onto a controller that is **already** carrying a
@@ -514,6 +527,10 @@ class _ConversationThreadState extends State<ConversationThread>
     oldWidget.controller.removeListener(_onThreadChanged);
     widget.controller.addListener(_onThreadChanged);
     widget.controller.syncProgressTicker();
+    _wasSelecting = widget.controller.selecting;
+    if (_wasSelecting) {
+      _scheduleThreadFocusForSelection();
+    }
     // A different controller means a different conversation (0.2.27): the
     // composer must answer with **that** conversation's draft. Detached first so
     // the swap does not look like a keystroke (and does not `setState` mid-build).
@@ -539,6 +556,7 @@ class _ConversationThreadState extends State<ConversationThread>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onThreadChanged);
+    _threadFocusNode.dispose();
     _scroll.dispose();
     unawaited(_pickProgressSub?.cancel());
     unawaited(_inboundSub?.cancel());
@@ -565,6 +583,11 @@ class _ConversationThreadState extends State<ConversationThread>
     // also be a new message: the reveal must be in flight before that branch
     // decides whether to scroll.
     _consumeRevealRequest();
+    final bool selecting = widget.controller.selecting;
+    if (selecting && !_wasSelecting) {
+      _scheduleThreadFocusForSelection();
+    }
+    _wasSelecting = selecting;
     final int count = widget.controller.messages.valueOrNull?.length ?? 0;
     if (count != _lastMessageCount) {
       _lastMessageCount = count;
@@ -1080,7 +1103,9 @@ class _ConversationThreadState extends State<ConversationThread>
       return body;
     }
     return Focus(
-      canRequestFocus: false,
+      focusNode: _threadFocusNode,
+      canRequestFocus: true,
+      skipTraversal: true,
       onKeyEvent: _handleThreadKey,
       child: DropTarget(
         onDragEntered: (DropEventDetails _) => _setDragging(true),
@@ -1096,6 +1121,24 @@ class _ConversationThreadState extends State<ConversationThread>
     );
   }
 
+  /// Gives the desktop thread focus after the current frame when entering (or
+  /// returning to) multi-select mode so pressing `Esc` exits selection even
+  /// though the composer `TextField` has unmounted.
+  void _scheduleThreadFocusForSelection() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !widget.controller.selecting ||
+          context.deps.platform.isMobile) {
+        return;
+      }
+      final ModalRoute<Object?>? route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) {
+        return;
+      }
+      _threadFocusNode.requestFocus();
+    });
+  }
+
   /// Desktop thread-wide shortcuts:
   /// * `Esc` exits multi-select mode;
   /// * `Ctrl+V` / `Cmd+V` probes the OS clipboard for copied files or a
@@ -1103,6 +1146,10 @@ class _ConversationThreadState extends State<ConversationThread>
   ///   composer without blocking ordinary text paste.
   KeyEventResult _handleThreadKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final ModalRoute<Object?>? route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape &&
@@ -3135,7 +3182,13 @@ class _ConversationThreadState extends State<ConversationThread>
       return;
     }
     final List<PeerDevice> targets = await showForwardTargetPicker(context);
-    if (targets.isEmpty || !mounted) {
+    if (!mounted) {
+      return;
+    }
+    if (targets.isEmpty) {
+      if (widget.controller.selecting) {
+        _scheduleThreadFocusForSelection();
+      }
       return;
     }
     final ForwardBatchReport report =
@@ -3144,6 +3197,9 @@ class _ConversationThreadState extends State<ConversationThread>
       return;
     }
     _toast(report.notice);
+    if (widget.controller.selecting) {
+      _scheduleThreadFocusForSelection();
+    }
   }
 
   /// 转发到… for **one** message, straight from its own menu (0.2.46).

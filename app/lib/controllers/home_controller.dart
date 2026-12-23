@@ -68,6 +68,9 @@ class HomeController extends ChangeNotifier {
     final PeerDiscovery port = discovery;
     _manualTargets =
         port is ManualTargetsControl ? port as ManualTargetsControl : null;
+    _keepAliveWarning = port is KeepAliveWarningControl
+        ? port as KeepAliveWarningControl
+        : null;
   }
 
   final SessionRepository _repo;
@@ -79,14 +82,20 @@ class HomeController extends ChangeNotifier {
   /// (the fake in a plain controller test, the Web stub).
   ManualTargetsControl? _manualTargets;
 
+  /// Optional platform keep-alive warning controls (e.g. Android notification
+  /// permission), or `null` on platforms/fakes without them.
+  KeepAliveWarningControl? _keepAliveWarning;
+
   StreamSubscription<RepoEvent>? _repoSub;
   StreamSubscription<DiscoveryEvent>? _discoverySub;
   StreamSubscription<UploadRejected>? _rejectedSub;
   bool _started = false;
+  bool _retryingDiscovery = false;
   bool _disposed = false;
 
   AsyncValue<List<PeerDevice>> _cards = const Loading<List<PeerDevice>>();
   String? _error;
+  String? _dismissedWarning;
   UploadRejected? _transferNotice;
 
   /// The merged device cards. `Loading` until [init] has run once — a page can
@@ -108,9 +117,42 @@ class HomeController extends ChangeNotifier {
   /// A warning that discovery is degraded on this platform, or `null`.
   ///
   /// Currently the Android multicast lock failing to be taken (discovery may
-  /// miss peers). Read live from the discovery port, so the rail's
-  /// always-visible indicator surfaces it — never silently dropped.
+  /// miss peers) or the background keep-alive notification permission being
+  /// absent. Read live from the discovery port.
   String? get warning => _discovery.multicastWarning;
+
+  /// The active [warning] unless the user dismissed it for this session.
+  String? get visibleWarning {
+    final String? w = warning;
+    if (w == null || w == _dismissedWarning) {
+      return null;
+    }
+    return w;
+  }
+
+  /// Whether the visible banner is specifically the Android notification
+  /// permission warning (which uses the 「去开启」 action label).
+  bool get isNotificationWarning =>
+      _error == null &&
+      visibleWarning != null &&
+      (_keepAliveWarning?.isNotificationPermissionWarning ?? false);
+
+  /// Dismisses the current [warning] banner for the rest of this session.
+  void dismissWarning() {
+    final String? w = warning;
+    if (w == null || _dismissedWarning == w) {
+      return;
+    }
+    _dismissedWarning = w;
+    _notify();
+  }
+
+  /// Re-checks platform keep-alive warning state (e.g. when returning from
+  /// Android notification settings).
+  Future<void> refreshKeepAliveWarning() async {
+    await _keepAliveWarning?.refreshKeepAliveWarning();
+    _reload();
+  }
 
   /// The live discovery status (phase / self alias / self port).
   DiscoveryStatus get discoveryStatus => _discovery.status;
@@ -153,10 +195,35 @@ class HomeController extends ChangeNotifier {
     _error = status.phase == DiscoveryPhase.failed
         ? (status.errorMessage ?? '设备发现启动失败')
         : null;
+    if (warning == null) {
+      _dismissedWarning = null;
+    }
+    final List<Conversation> allConversations =
+        _repo.conversations(includeArchived: true);
+    final List<Conversation> activeConversations = <Conversation>[];
+    final Set<String> activeFingerprints = <String>{};
+    final Set<String> archivedFingerprints = <String>{};
+    for (final Conversation conversation in allConversations) {
+      final String? rawFp = conversation.deviceFingerprint;
+      final String fp = rawFp == null ? '' : normalizeDeviceFingerprint(rawFp);
+      if (conversation.isArchived) {
+        if (fp.isNotEmpty) {
+          archivedFingerprints.add(fp);
+        }
+      } else {
+        activeConversations.add(conversation);
+        if (fp.isNotEmpty) {
+          activeFingerprints.add(fp);
+        }
+      }
+    }
+    final Set<String> archivedOnlyFingerprints =
+        archivedFingerprints.difference(activeFingerprints);
     final List<PeerDevice> merged = mergeDeviceCards(
       online: _discovery.online,
-      conversations: _repo.conversations(),
+      conversations: activeConversations,
       devices: _repo.devices(),
+      archivedOnlyFingerprints: archivedOnlyFingerprints,
     );
     _cards = Data<List<PeerDevice>>(
       <PeerDevice>[
@@ -321,10 +388,30 @@ class HomeController extends ChangeNotifier {
     return null;
   }
 
-  /// Retries a failed discovery startup (E10 / A2-14's retry action).
+  /// Retries a failed discovery startup (E10 / A2-14's retry action), or
+  /// attempts to resolve an active platform keep-alive/multicast warning.
   Future<void> retryDiscovery() async {
-    await _discovery.start();
-    _reload();
+    if (_retryingDiscovery || _disposed) {
+      return;
+    }
+    _retryingDiscovery = true;
+    try {
+      if (_error != null) {
+        await _discovery.start();
+        _reload();
+        return;
+      }
+      if (warning != null && _keepAliveWarning != null) {
+        _dismissedWarning = null;
+        await _keepAliveWarning!.fixKeepAliveWarning();
+        _reload();
+        return;
+      }
+      await _discovery.start();
+      _reload();
+    } finally {
+      _retryingDiscovery = false;
+    }
   }
 
   /// Dismisses the current error banner.

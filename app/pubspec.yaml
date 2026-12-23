@@ -3,7 +3,7 @@ description: >-
   Overhop session UI: devices as long-lived conversations, files as messages.
   A Flutter app sitting on overhop_core (discovery + transfer) and
   overhop_store (session data layer), never depending on overhop_cli.
-version: 0.3.0+80
+version: 0.3.1+81
 publish_to: none
 
 environment:

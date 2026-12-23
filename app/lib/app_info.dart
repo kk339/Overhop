@@ -52,4 +52,4 @@ const String kBrandMarkAssetHiRes = 'assets/brand/mark@2x.png';
 /// Kept in step with `pubspec.yaml`'s `version:` by the guard test; overridable
 /// at build time with `--dart-define=APP_VERSION=<value>`.
 const String kAppVersion =
-    String.fromEnvironment('APP_VERSION', defaultValue: '0.3.0');
+    String.fromEnvironment('APP_VERSION', defaultValue: '0.3.1');
