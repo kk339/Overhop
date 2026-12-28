@@ -909,7 +909,7 @@ class PeerServer {
 
   String _canonicalTargetKey(String path) {
     final String normalized = p.normalize(File(path).absolute.path);
-    return (Platform.isWindows || Platform.isMacOS)
+    return (Platform.isWindows || Platform.isMacOS || Platform.isIOS)
         ? normalized.toLowerCase()
         : normalized;
   }

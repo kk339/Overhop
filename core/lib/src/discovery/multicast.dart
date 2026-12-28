@@ -429,11 +429,7 @@ class MulticastDiscovery {
       if (!hasIpv4) {
         continue;
       }
-      try {
-        socket.joinMulticast(group, interface);
-        _joinedInterfaces.add(interface.name);
-        joined++;
-      } on OSError catch (error) {
+      void handleJoinFailure(Object error) {
         switch (classifyJoinError(error)) {
           case MulticastJoinOutcome.alreadyMember:
             // We are (still) a member, so the OS refuses the duplicate. This is
@@ -454,6 +450,18 @@ class MulticastDiscovery {
                 'failed: $error');
         }
       }
+
+      try {
+        socket.joinMulticast(group, interface);
+        _joinedInterfaces.add(interface.name);
+        joined++;
+      } on OSError catch (error) {
+        handleJoinFailure(error);
+      } on SocketException catch (error) {
+        // Unsigned iOS IPAs without com.apple.developer.networking.multicast
+        // throw SocketException here; log and keep broadcast/manual/QR alive.
+        handleJoinFailure(error);
+      }
     }
     // One line per join instead of one per interface: the interfaces that could
     // not be joined are still visible, and a real failure is no longer buried.
@@ -467,6 +475,10 @@ class MulticastDiscovery {
         _log('joined ${group.address} on the OS default interface');
       } on OSError catch (error) {
         // The last resort failed for real: never silenced.
+        _log('joinMulticast ${group.address} failed: $error');
+      } on SocketException catch (error) {
+        // Last-resort multicast join denied (e.g. iOS without multicast
+        // entitlement): log cleanly and keep running other discovery legs.
         _log('joinMulticast ${group.address} failed: $error');
       }
     }
@@ -779,8 +791,11 @@ enum MulticastJoinOutcome {
 /// the word `failed` with the one case that matters, and were logged on every
 /// re-join — which is how a real failure gets buried.
 MulticastJoinOutcome classifyJoinError(Object error) {
-  final int? code = error is OSError ? error.errorCode : null;
-  final String message = error is OSError ? error.message : '$error';
+  final OSError? osError = error is OSError
+      ? error
+      : (error is SocketException ? error.osError : null);
+  final int? code = osError?.errorCode;
+  final String message = osError != null ? osError.message : '$error';
   final String lower = message.toLowerCase();
   if (code == 98 ||
       code == 10048 ||
@@ -801,11 +816,11 @@ const int _ipProtoIp = 0;
 
 /// The `IP_MULTICAST_IF` optname, which differs per platform.
 ///
-/// Windows and the BSD family (incl. macOS) use `9`; the Linux kernel family
-/// (incl. Android) uses `32`. (Winsock `ws2tcpip.h` / BSD `netinet/in.h` = 9;
-/// Linux `linux/in.h` = 32.)
+/// Windows and the BSD/Darwin family (incl. macOS and iOS) use `9`; the Linux
+/// kernel family (incl. Android) uses `32`. (Winsock `ws2tcpip.h` / BSD
+/// `netinet/in.h` = 9; Linux `linux/in.h` = 32.)
 int _ipMulticastIfOption() {
-  if (Platform.isWindows || Platform.isMacOS) {
+  if (Platform.isWindows || Platform.isMacOS || Platform.isIOS) {
     return 9;
   }
   return 32;

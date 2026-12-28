@@ -324,7 +324,7 @@ class FakePlatformPorts implements PlatformPorts {
     openDownloadsFolderSubdirectories.add(subdirectory);
     openDownloadsFolderTreeUris.add(treeUri);
     onOpenDownloadsFolder?.call();
-    if (!_supportsViewInDownloads) {
+    if (!_supportsViewInDownloads && !_mobile) {
       return ViewInDownloadsOutcome.unsupported;
     }
     return viewInDownloadsOutcome;

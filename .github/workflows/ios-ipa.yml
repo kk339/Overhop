@@ -1,0 +1,75 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-ipa:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Read app version
+        id: ver
+        run: |
+          VERSION=$(grep -E '^version:' app/pubspec.yaml | head -n1 | awk '{print $2}' | cut -d'+' -f1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building Overhop iOS Unsigned IPA v$VERSION"
+
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build iOS Release (no codesign)
+        working-directory: app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        working-directory: app
+        run: |
+          IPA_NAME="Overhop-${{ steps.ver.outputs.version }}-ios-unsigned.ipa"
+          rm -rf build/ios/ipa
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          (cd build/ios/ipa && zip -r -y "$IPA_NAME" Payload)
+          (cd build/ios/ipa && shasum -a 256 "$IPA_NAME" > SHA256SUMS-ios.txt)
+          ls -lh "build/ios/ipa/$IPA_NAME"
+          cat build/ios/ipa/SHA256SUMS-ios.txt
+
+      - name: Upload Unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Overhop-${{ steps.ver.outputs.version }}-ios-unsigned-ipa
+          path: |
+            app/build/ios/ipa/Overhop-${{ steps.ver.outputs.version }}-ios-unsigned.ipa
+            app/build/ios/ipa/SHA256SUMS-ios.txt
+          retention-days: 30
+
+      - name: Attach Unsigned IPA to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            "app/build/ios/ipa/Overhop-${{ steps.ver.outputs.version }}-ios-unsigned.ipa" \
+            --clobber

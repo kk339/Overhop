@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:overhop_app/app_info.dart';
 import 'package:overhop_app/data/fake/scenarios.dart';
+import 'package:overhop_app/domain/platform_ports.dart'
+    show ViewInDownloadsOutcome;
 import 'package:overhop_app/ui/panes/settings_body.dart';
 import 'package:overhop_app/ui/shell/shell_module.dart';
 import 'package:overhop_app/ui/theme.dart';
@@ -265,5 +267,48 @@ void main() {
       expect(find.text(label), findsNothing,
           reason: '$label is deliberately not built; a dead row is worse');
     }
+  });
+
+  testWidgets(
+      'iOS phone (isMobile && !supportsViewInDownloads): 文件保存位置 points to '
+      'Files app, opens Documents folder on tap, and falls back to hint toast',
+      (WidgetTester tester) async {
+    useSurfaceSize(tester, const Size(600, 800));
+    final FakeBackend backend = Scenarios.e16SelectionSync();
+    addTearDown(backend.dispose);
+    backend.platform.setMobile(true);
+    backend.platform.setSupportsViewInDownloads(false);
+    backend.platform.viewInDownloadsOutcome = ViewInDownloadsOutcome.opened;
+
+    await pumpShell(
+      tester,
+      initialModule: ShellModule.settings,
+      backend: backend,
+      settle: true,
+    );
+
+    expect(find.text('文件保存位置'), findsOneWidget);
+    expect(find.text('文件 / 我的 iPhone / Overhop'), findsOneWidget);
+    expect(find.text('在系统「文件」App 中查看收到的文件'), findsOneWidget);
+    expect(find.text('点一下选择文件夹'), findsNothing);
+    expect(find.text('下载 / Overhop'), findsNothing);
+
+    // Tapping invokes openDownloadsFolder directly (no Android picker sheet)
+    // and stays silent on `opened`.
+    await tester.tap(find.text('文件保存位置'));
+    await tester.pumpAndSettle();
+    expect(backend.platform.openDownloadsFolderCalls, 1);
+    expect(find.text('选择文件夹'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+
+    // On `noApp` / `unsupported`, displays a helpful hint toast.
+    backend.platform.viewInDownloadsOutcome = ViewInDownloadsOutcome.noApp;
+    await tester.tap(find.text('文件保存位置'));
+    await tester.pumpAndSettle();
+    expect(backend.platform.openDownloadsFolderCalls, 2);
+    expect(
+      find.text('请在系统「文件」App → 我的 iPhone → Overhop 中查看'),
+      findsOneWidget,
+    );
   });
 }

@@ -1,4 +1,4 @@
-/// Native Android QR scanner adapter over MethodChannel `overhop/qr_scanner`.
+/// Native Android/iOS QR scanner adapter over MethodChannel `overhop/qr_scanner`.
 ///
 /// **Layering:** `data/real/**` — only wired by `bootstrap/create_deps_native.dart`.
 library;
@@ -9,22 +9,22 @@ import 'package:flutter/services.dart';
 
 import '../../domain/qr_scanner.dart';
 
-/// MethodChannel name shared with the Android host implementation.
+/// MethodChannel name shared with the Android/iOS host implementations.
 const String kQrScannerChannelName = 'overhop/qr_scanner';
 
 /// Method name invoked on [kQrScannerChannelName].
 const String kScanQrCodeMethod = 'scanQrCode';
 
-/// Android-backed [QrScannerPort].
+/// Mobile-backed [QrScannerPort] (Android & iOS).
 class NativeQrScanner implements QrScannerPort {
   /// Creates the scanner adapter.
   ///
   /// [enabled] overrides [isSupported] for desktop VM unit tests; defaults to
-  /// `Platform.isAndroid`.
+  /// `Platform.isAndroid || Platform.isIOS`.
   NativeQrScanner({
     bool? enabled,
     MethodChannel? channel,
-  })  : _enabled = enabled ?? Platform.isAndroid,
+  })  : _enabled = enabled ?? (Platform.isAndroid || Platform.isIOS),
         _channel = channel ?? const MethodChannel(kQrScannerChannelName);
 
   final bool _enabled;

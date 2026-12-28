@@ -33,8 +33,8 @@ class AndroidFileActions {
   /// Creates the bridge.
   const AndroidFileActions();
 
-  /// Whether this bridge applies here (Android only).
-  bool get isSupported => Platform.isAndroid;
+  /// Whether this bridge applies here (Android and iOS).
+  bool get isSupported => Platform.isAndroid || Platform.isIOS;
 
   /// Hands [path] to the system's default viewer / player (ACTION_VIEW).
   Future<void> open(String path) => _invoke('open', path);
@@ -84,23 +84,43 @@ class AndroidFileActions {
 
   /// Opens the folder **without** naming a file (0.2.26).
   ///
-  /// The settings row 「文件保存位置」 names a directory and nothing else, so no
-  /// path is sent at all — the `path` key is simply omitted from the arguments
-  /// (not set to an empty string, not to a synthesised file name). The native
-  /// side treats it as optional and only uses it for its log line; see
-  /// `MainActivity.viewInDownloads`.
+  /// On Android, opens the public Downloads collection via `viewInDownloads`;
+  /// on iOS, opens the app's Documents folder in the system 「文件」App via
+  /// `openIosDocumentsFolder`.
   Future<ViewInDownloadsOutcome> openDownloadsFolder({
     String? subdirectory,
     String? treeUri,
-  }) =>
-      _openDownloads(
-        path: null,
-        subdirectory: subdirectory,
-        treeUri: treeUri,
+  }) {
+    if (Platform.isIOS) {
+      return openIosDocumentsFolder();
+    }
+    return _openDownloads(
+      path: null,
+      subdirectory: subdirectory,
+      treeUri: treeUri,
+    );
+  }
+
+  /// Opens the app's Documents directory in the iOS 「文件」App.
+  Future<ViewInDownloadsOutcome> openIosDocumentsFolder() async {
+    if (!Platform.isIOS) {
+      return ViewInDownloadsOutcome.unsupported;
+    }
+    final Map<Object?, Object?>? reply;
+    try {
+      reply = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'openIosDocumentsFolder',
       );
+    } on MissingPluginException {
+      return ViewInDownloadsOutcome.failed;
+    } on PlatformException {
+      return ViewInDownloadsOutcome.failed;
+    }
+    return parseViewInDownloadsReply(reply);
+  }
 
   /// The one native call behind both [viewInDownloads] and
-  /// [openDownloadsFolder].
+  /// [openDownloadsFolder] on Android.
   ///
   /// [subdirectory] and [treeUri] travel **per call** instead of being
   /// remembered in Kotlin, so stateless native + a value on every call cannot
@@ -110,7 +130,7 @@ class AndroidFileActions {
     String? subdirectory,
     String? treeUri,
   }) async {
-    if (!isSupported) {
+    if (!Platform.isAndroid) {
       return ViewInDownloadsOutcome.unsupported;
     }
     final Map<Object?, Object?>? reply;
@@ -179,7 +199,7 @@ class AndroidFileActions {
   /// Invokes a path-taking method, mapping "no bridge" to an honest error.
   Future<void> _invoke(String method, String path) async {
     if (!isSupported) {
-      throw UnsupportedError('文件操作仅支持安卓：${Platform.operatingSystem}');
+      throw UnsupportedError('文件操作仅支持移动端：${Platform.operatingSystem}');
     }
     try {
       await _channel.invokeMethod<void>(
@@ -187,7 +207,7 @@ class AndroidFileActions {
         <String, Object?>{'path': path},
       );
     } on MissingPluginException {
-      throw UnsupportedError('安卓文件操作的桥不可用');
+      throw UnsupportedError('移动端文件操作的桥不可用');
     }
   }
 }

@@ -330,6 +330,8 @@ class _SettingsBodyState extends State<SettingsBody> {
   List<Widget> _phoneBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppSettings? settings = widget.controller.settings.valueOrNull;
+    final bool canPickDownloadsFolder =
+        context.deps.platform.supportsViewInDownloads;
     return <Widget>[
       // Card 1 — settings. The receive switch is the third row: it is a
       // `SwitchListTile` already (its own 「接收模式」 label + explanation), so it
@@ -406,15 +408,19 @@ class _SettingsBodyState extends State<SettingsBody> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                receivedFolderLabel(
-                  subdirectory: settings?.receivedSubdirectory,
-                  treeUri: settings?.receivedTreeUri,
-                ),
+                canPickDownloadsFolder
+                    ? receivedFolderLabel(
+                        subdirectory: settings?.receivedSubdirectory,
+                        treeUri: settings?.receivedTreeUri,
+                      )
+                    : '文件 / 我的 iPhone / Overhop',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
               Text(
-                '点一下选择文件夹',
+                canPickDownloadsFolder
+                    ? '点一下选择文件夹'
+                    : '在系统「文件」App 中查看收到的文件',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant
                       .withValues(alpha: 0.78),
@@ -422,7 +428,11 @@ class _SettingsBodyState extends State<SettingsBody> {
               ),
             ],
           ),
-          onTap: () => unawaited(_showSaveLocationMenu(context)),
+          onTap: () => unawaited(
+            canPickDownloadsFolder
+                ? _showSaveLocationMenu(context)
+                : _openIosDocumentsFolder(context),
+          ),
         ),
         _cardDivider(theme),
         AcceptToggle(
@@ -1091,6 +1101,29 @@ class _SettingsBodyState extends State<SettingsBody> {
           ClipboardData(text: fallbackPath),
         );
         showTransientNoticeOn(messenger, '打开文件夹失败，路径已复制到剪贴板');
+    }
+  }
+
+  /// iOS 「文件保存位置」: open the app's Documents directory in the system
+  /// 「文件」App, falling back gracefully to an actionable hint when unavailable.
+  Future<void> _openIosDocumentsFolder(BuildContext context) async {
+    final PlatformPorts platform = context.deps.platform;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final ViewInDownloadsOutcome outcome = await platform.openDownloadsFolder();
+    if (!mounted) {
+      return;
+    }
+    switch (outcome) {
+      case ViewInDownloadsOutcome.opened:
+        return;
+      case ViewInDownloadsOutcome.noApp:
+      case ViewInDownloadsOutcome.noDirectory:
+      case ViewInDownloadsOutcome.unsupported:
+      case ViewInDownloadsOutcome.failed:
+        showTransientNoticeOn(
+          messenger,
+          '请在系统「文件」App → 我的 iPhone → Overhop 中查看',
+        );
     }
   }
 

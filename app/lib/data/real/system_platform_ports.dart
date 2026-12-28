@@ -646,10 +646,10 @@ class SystemPlatformPorts implements PlatformPorts {
   }
 
   /// Android only (0.2.24): the folder a received file was published into can be
-  /// opened with `DocumentsContract`, which has no desktop equivalent —
-  /// `revealInFolder` already lands on the file there.
+  /// opened with `DocumentsContract`, which has no desktop or iOS equivalent —
+  /// desktop uses `revealInFolder`, and iOS saves directly into Documents.
   @override
-  bool get supportsViewInDownloads => _androidFileActions.isSupported;
+  bool get supportsViewInDownloads => Platform.isAndroid;
 
   @override
   Future<ViewInDownloadsOutcome> viewInDownloads(
@@ -667,11 +667,15 @@ class SystemPlatformPorts implements PlatformPorts {
   Future<ViewInDownloadsOutcome> openDownloadsFolder({
     String? subdirectory,
     String? treeUri,
-  }) =>
-      _androidFileActions.openDownloadsFolder(
-        subdirectory: subdirectory,
-        treeUri: treeUri,
-      );
+  }) {
+    if (Platform.isIOS) {
+      return _androidFileActions.openIosDocumentsFolder();
+    }
+    return _androidFileActions.openDownloadsFolder(
+      subdirectory: subdirectory,
+      treeUri: treeUri,
+    );
+  }
 
   /// `explorer` is a Windows program, so opening/revealing a file is a
   /// Windows-only capability here. On another OS the failure is made explicit

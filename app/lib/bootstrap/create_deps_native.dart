@@ -86,6 +86,8 @@ Future<AppDeps> createAppDeps() async {
     }
   }
 
+  final String defaultSaveDirectory =
+      await _defaultSaveDirectory(overhopDirectory);
   final config = AppConfig(
     tcpPort: kDefaultPort,
     udpPort: kDefaultPort,
@@ -97,12 +99,15 @@ Future<AppDeps> createAppDeps() async {
     // On Android this is `/data/user/0/<pkg>/files/overhop/received`, which the
     // file manager cannot open — which is why 0.2.19 added the publish step
     // below: verified bytes are copied to `Download/Overhop` and the private
-    // copy is dropped. So on a phone the setting that matters is the platform's
+    // copy is dropped. So on Android the setting that matters is the platform's
     // Downloads collection, and `saveDirectory` is only a staging area (the
     // settings page therefore no longer offers it for editing — 0.2.23).
+    // On iOS this is the app's Documents directory (`UIFileSharingEnabled` +
+    // `LSSupportsOpeningDocumentsInPlace`), so received files appear directly
+    // in the system 「文件」App → 我的 iPhone → Overhop with zero copying.
     // On desktop this IS the destination, and it stays editable, now taking
     // effect immediately (`LanTransferService.setSaveDirectory`).
-    defaultSaveDirectory: p.join(overhopDirectory, 'received'),
+    defaultSaveDirectory: defaultSaveDirectory,
     settingsPath: p.join(overhopDirectory, 'settings.json'),
   );
 
@@ -514,6 +519,19 @@ void migrateLegacyDataDirectory({
   } on Object {
     // Best-effort: never abort startup if DB file migration fails.
   }
+}
+
+/// The default directory where received files are saved.
+///
+/// On iOS, using `getApplicationDocumentsDirectory()` (paired with
+/// `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace` in `Info.plist`)
+/// places every received file straight into 「文件」App → 我的 iPhone → Overhop
+/// with zero copying and zero extra permissions.
+Future<String> _defaultSaveDirectory(String overhopDirectory) async {
+  if (Platform.isIOS) {
+    return (await getApplicationDocumentsDirectory()).path;
+  }
+  return p.join(overhopDirectory, 'received');
 }
 
 /// The base application-data directory for this user, paired with its legacy
