@@ -11,11 +11,10 @@
 /// picking goes through the streaming bridge in `android_file_picker.dart`
 /// (64 KiB chunks + progress); every desktop OS keeps `file_selector` unchanged.
 ///
-/// Open/reveal use `Process.run('explorer', …)` instead of a plugin (spec
-/// §1.6a) — it is enough on Windows and keeps the dependency surface minimal.
-/// That shell is **Windows-only**; on any other OS the call fails with a clear
-/// message (opening a received file on mobile needs a platform Intent, which is
-/// not wired yet — see the note in [openFile]).
+/// Open/reveal use `Process.run('explorer', …)` on Windows and
+/// `Process.run('open', …)` on macOS instead of a plugin (spec §1.6a), keeping
+/// the dependency surface minimal. On other OSes the call fails with a clear
+/// message (Android opens received files through `AndroidFileActions`).
 ///
 /// Settings live in a small JSON file under the app's data directory (spec
 /// §8.2 — `%LOCALAPPDATA%\lanlink` on Windows, the app-support directory on
@@ -143,6 +142,33 @@ const int kAcceptByDefaultMigrationVersion = 2;
 /// would catch a regression here.
 Future<String> _hashFileOnWorkerIsolate(String path) =>
     Isolate.run<String>(() => sha256FileHex(File(path)));
+
+/// Resolves the OS shell command used by [SystemPlatformPorts.openFile] on
+/// supported desktop platforms (`windows` and `macos`), or `null` elsewhere.
+({String executable, List<String> arguments})? resolveDesktopOpenCommand({
+  required String operatingSystem,
+  required String path,
+}) =>
+    switch (operatingSystem) {
+      'windows' => (executable: 'explorer', arguments: <String>[path]),
+      'macos' => (executable: 'open', arguments: <String>[path]),
+      _ => null,
+    };
+
+/// Resolves the OS shell command used by [SystemPlatformPorts.revealInFolder]
+/// on supported desktop platforms (`windows` and `macos`), or `null` elsewhere.
+({String executable, List<String> arguments})? resolveDesktopRevealCommand({
+  required String operatingSystem,
+  required String path,
+}) =>
+    switch (operatingSystem) {
+      'windows' => (
+          executable: 'explorer',
+          arguments: <String>['/select,', path],
+        ),
+      'macos' => (executable: 'open', arguments: <String>['-R', path]),
+      _ => null,
+    };
 
 /// [PlatformPorts] backed by `file_selector`, `dart:io` and a settings file.
 class SystemPlatformPorts implements PlatformPorts {
@@ -406,7 +432,7 @@ class SystemPlatformPorts implements PlatformPorts {
 
   @override
   Future<Uint8List?> readVideoThumbnail(String path, {int? maxBytes}) async {
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isMacOS) {
       try {
         return await _thumbnailChannel.invokeMethod<Uint8List>(
           'videoFrame',
@@ -425,9 +451,9 @@ class SystemPlatformPorts implements PlatformPorts {
 
   /// The runner's video-frame channel (docs/19 §9.5).
   ///
-  /// Windows answers it with the **shell thumbnail** of the file — the same image
-  /// Explorer shows — so the desktop can display what a video looks like without
-  /// bundling a decoder. Registered in `windows/runner/thumbnail_channel.cpp`.
+  /// Windows answers it with the **shell thumbnail** of the file (registered in
+  /// `windows/runner/thumbnail_channel.cpp`); macOS extracts a frame via
+  /// `AVAssetImageGenerator` (registered in `macos/Runner/MainFlutterWindow.swift`).
   static const MethodChannel _thumbnailChannel =
       MethodChannel('overhop/thumbnail');
 
@@ -496,7 +522,7 @@ class SystemPlatformPorts implements PlatformPorts {
 
   @override
   Future<List<String>> readClipboardFiles() async {
-    if (!Platform.isWindows) {
+    if (!Platform.isWindows && !Platform.isMacOS) {
       return const <String>[];
     }
     try {
@@ -629,20 +655,29 @@ class SystemPlatformPorts implements PlatformPorts {
 
   @override
   Future<void> openFile(String path) async {
-    // Android: hand the file to the system viewer / player (ACTION_VIEW). The
-    // desktop shell below is Windows-only.
+    // Android: hand the file to the system viewer / player (ACTION_VIEW).
     if (_androidFileActions.isSupported) {
       await _androidFileActions.open(path);
       return;
     }
     _requireDesktopShell();
-    await Process.run('explorer', <String>[path]);
+    final ({String executable, List<String> arguments}) command =
+        resolveDesktopOpenCommand(
+      operatingSystem: Platform.operatingSystem,
+      path: path,
+    )!;
+    await Process.run(command.executable, command.arguments);
   }
 
   @override
   Future<void> revealInFolder(String path) async {
     _requireDesktopShell();
-    await Process.run('explorer', <String>['/select,', path]);
+    final ({String executable, List<String> arguments}) command =
+        resolveDesktopRevealCommand(
+      operatingSystem: Platform.operatingSystem,
+      path: path,
+    )!;
+    await Process.run(command.executable, command.arguments);
   }
 
   /// Android only (0.2.24): the folder a received file was published into can be
@@ -677,15 +712,15 @@ class SystemPlatformPorts implements PlatformPorts {
     );
   }
 
-  /// `explorer` is a Windows program, so opening/revealing a file is a
-  /// Windows-only capability here. On another OS the failure is made explicit
-  /// (rather than a cryptic `ProcessException: executable not found`). Mobile
-  /// needs a platform Intent / a plugin; that is a known gap, not wired yet.
+  /// `explorer` (Windows) and `open` (macOS) are desktop shell utilities. On
+  /// another OS the failure is made explicit (rather than a cryptic
+  /// `ProcessException: executable not found`).
   void _requireDesktopShell() {
-    if (!Platform.isWindows) {
+    if (!Platform.isWindows && !Platform.isMacOS) {
       throw UnsupportedError(
-        'openFile / revealInFolder use the Windows shell (explorer), which is '
-        'not available on ${Platform.operatingSystem}',
+        'openFile / revealInFolder require the Windows (explorer) or macOS '
+        '(open) desktop shell, which is not available on '
+        '${Platform.operatingSystem}',
       );
     }
   }

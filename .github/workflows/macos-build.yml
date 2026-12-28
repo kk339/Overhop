@@ -1,0 +1,85 @@
+name: Build macOS App
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-app:
+    name: Build macOS App
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Read app version
+        id: ver
+        run: |
+          VERSION=$(grep -E '^version:' app/pubspec.yaml | head -n1 | awk '{print $2}' | cut -d'+' -f1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building Overhop macOS App v$VERSION"
+
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build macOS Release
+        working-directory: app
+        run: flutter build macos --release
+
+      - name: Package macOS App ZIP
+        working-directory: app
+        run: |
+          ZIP_NAME="Overhop-${{ steps.ver.outputs.version }}-macos.zip"
+          PRODUCTS_DIR="build/macos/Build/Products/Release"
+          DIST_DIR="build/macos/dist"
+          rm -rf "$DIST_DIR"
+          mkdir -p "$DIST_DIR"
+          if [ -d "$PRODUCTS_DIR/Overhop.app" ]; then
+            cp -R "$PRODUCTS_DIR/Overhop.app" "$DIST_DIR/Overhop.app"
+          elif [ -d "$PRODUCTS_DIR/Runner.app" ]; then
+            cp -R "$PRODUCTS_DIR/Runner.app" "$DIST_DIR/Overhop.app"
+          else
+            echo "ERROR: Built .app bundle not found in $PRODUCTS_DIR"
+            ls -la "$PRODUCTS_DIR" || true
+            exit 1
+          fi
+          (cd "$DIST_DIR" && ditto -c -k --sequesterRsrc --keepParent Overhop.app "$ZIP_NAME")
+          (cd "$DIST_DIR" && shasum -a 256 "$ZIP_NAME" > SHA256SUMS-macos.txt)
+          ls -lh "$DIST_DIR/$ZIP_NAME"
+          cat "$DIST_DIR/SHA256SUMS-macos.txt"
+
+      - name: Upload macOS App artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Overhop-${{ steps.ver.outputs.version }}-macos
+          path: |
+            app/build/macos/dist/Overhop-${{ steps.ver.outputs.version }}-macos.zip
+            app/build/macos/dist/SHA256SUMS-macos.txt
+          retention-days: 30
+
+      - name: Attach macOS App to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            "app/build/macos/dist/Overhop-${{ steps.ver.outputs.version }}-macos.zip" \
+            --clobber

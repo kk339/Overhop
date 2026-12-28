@@ -521,17 +521,64 @@ void migrateLegacyDataDirectory({
   }
 }
 
-/// The default directory where received files are saved.
-///
-/// On iOS, using `getApplicationDocumentsDirectory()` (paired with
-/// `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace` in `Info.plist`)
-/// places every received file straight into 「文件」App → 我的 iPhone → Overhop
-/// with zero copying and zero extra permissions.
-Future<String> _defaultSaveDirectory(String overhopDirectory) async {
-  if (Platform.isIOS) {
-    return (await getApplicationDocumentsDirectory()).path;
+/// Pure helper that picks the default save directory for a given OS and
+/// platform directory paths.
+String resolveDefaultSaveDirectory({
+  required String operatingSystem,
+  required String overhopDirectory,
+  String? iosDocumentsPath,
+  String? macosDownloadsPath,
+}) {
+  if (operatingSystem == 'ios' &&
+      iosDocumentsPath != null &&
+      iosDocumentsPath.isNotEmpty) {
+    return iosDocumentsPath;
+  }
+  if (operatingSystem == 'macos' &&
+      macosDownloadsPath != null &&
+      macosDownloadsPath.isNotEmpty) {
+    return p.join(macosDownloadsPath, 'Overhop');
   }
   return p.join(overhopDirectory, 'received');
+}
+
+/// The default directory where received files are saved.
+///
+/// * **iOS**: `getApplicationDocumentsDirectory()` (paired with
+///   `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace` in
+///   `Info.plist`) places every received file straight into 「文件」App →
+///   我的 iPhone → Overhop with zero copying and zero extra permissions.
+/// * **macOS**: `~/Downloads/Overhop` via `getDownloadsDirectory()`, falling
+///   back to `<overhopDirectory>/received` if the Downloads path cannot be
+///   resolved.
+/// * **Windows / Android / other**: `<overhopDirectory>/received`.
+Future<String> _defaultSaveDirectory(String overhopDirectory) async {
+  if (Platform.isIOS) {
+    final String docs = (await getApplicationDocumentsDirectory()).path;
+    return resolveDefaultSaveDirectory(
+      operatingSystem: 'ios',
+      overhopDirectory: overhopDirectory,
+      iosDocumentsPath: docs,
+    );
+  }
+  if (Platform.isMacOS) {
+    String? downloadsPath;
+    try {
+      final Directory? downloads = await getDownloadsDirectory();
+      downloadsPath = downloads?.path;
+    } on Object {
+      downloadsPath = null;
+    }
+    return resolveDefaultSaveDirectory(
+      operatingSystem: 'macos',
+      overhopDirectory: overhopDirectory,
+      macosDownloadsPath: downloadsPath,
+    );
+  }
+  return resolveDefaultSaveDirectory(
+    operatingSystem: Platform.operatingSystem,
+    overhopDirectory: overhopDirectory,
+  );
 }
 
 /// The base application-data directory for this user, paired with its legacy
