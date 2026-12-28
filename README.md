@@ -6,11 +6,11 @@
 
 <p align="center">
   <b>局域网「会话式」文件与消息互传工具</b><br>
-  设备即长期会话，文件即消息 —— 零账号、零云端、零中转，Windows 与 Android 开箱直传。
+  设备即长期会话，文件即消息 —— 零账号、零云端、零中转，Windows / macOS / Android / iOS 局域网直传。
 </p>
 
 <p align="center">
-  A local-first LAN file &amp; message transfer app for Windows and Android.<br>
+  A local-first LAN file &amp; message transfer app for Windows, macOS, Android, and iOS.<br>
   Long-lived per-device conversations instead of one-shot file drops — no account, no cloud, no relay.
 </p>
 
@@ -49,16 +49,16 @@
 
 - **设备即会话，文件即消息**
   按设备保留完整的图文与文件时间线，而不是发完即忘的一次性弹窗。支持单文件、多选聚合与整文件夹（完整保留目录结构），可随时回溯历史、按类型筛选最近文件、一键定位原消息或批量转发。
-- **高速并发与断点续传**
-  长连接复用配合多文件受控并发，批量传图与文件夹无需反复握手排队；大文件中断后支持从断点续传，落盘前自动校验完整性；收发双方实时显示进度、速率与剩余时间，接收端传错可随时一键取消。
+- **高速并发、超大文件与断点续传**
+  长连接复用配合多文件受控并发，批量传图与整文件夹（单批支持至 **2,000 个文件**）无需反复握手排队；单文件上限达 **1 TiB**，40 GB / 100 GB 超大文件与多文件批次秒开传、同盘原子落盘、断线自动保留断点续传；常规中小文件保留完整端到端 SHA-256 校验；收发双方实时显示进度、速率与剩余时间，接收端传错可随时一键取消。
 - **自动发现 + 扫一扫秒连**
-  同一 Wi-Fi 下自动发现附近在线设备；在路由器隔离或广播受限的网络下，用手机首页「扫一扫」扫描电脑二维码即可直连进会话（原生内置扫码，无需谷歌服务框架），亦支持手动保存常用 IP。
+  同一 Wi-Fi 下自动发现附近在线设备；在路由器隔离或广播受限的网络下，用手机首页「扫一扫」扫描电脑二维码即可直连进会话（Android 与 iOS 均为原生内置扫码，无需谷歌服务框架），亦支持手动保存常用 IP。
 - **应用内全屏看图画廊**
   聊天图片、设备相册墙与最近文件均支持全屏沉浸浏览，支持双指缩放、双击放大、滑动翻图、下拉关闭以及桌面键盘 `← / → / Esc` 快捷操作。
-- **原生级 Windows 桌面体验**
-  支持拖拽文件到设备行直发、拖出气泡文件到资源管理器、`Ctrl+V` 直接粘贴剪贴板截图或文件发送；关闭窗口可常驻右下角系统托盘，后台收到消息弹出系统通知，点击直达对应会话。
-- **顺手的 Android 移动端体验**
-  支持系统「分享」菜单直接发送文件、沉浸式会话页与两行快捷输入栏（照片 / 文件 / 文件夹一步直达）、前台保活与后台收件通知，收到文件自动保存至系统公共下载目录 `Download/Overhop`。
+- **原生级桌面体验（Windows / macOS）**
+  支持拖拽文件到设备行直发、`Ctrl+V` / `Cmd+V` 连续粘贴多张剪贴板截图或文件（缩略图托盘一键图文同发）、视频缩略图预览与系统文件管理器选中定位；Windows 端额外支持气泡文件直接拖出至资源管理器、系统托盘常驻与后台收件通知。
+- **顺手的移动端体验（Android / iOS）**
+  沉浸式会话页与两行快捷输入栏（照片 / 文件 / 文件夹一步直达）、下拉刷新与一键扫码直连。Android 支持系统「分享」直发、前台保活与后台收件通知，并可自由切换保存位置（默认 `Download/Overhop`，亦支持通过系统 SAF 选择任意自定义文件夹）；iOS 收到的文件直接保存在系统「文件 → 我的 iPhone → Overhop」。
 - **深浅双主题与完全本地化**
   支持跟随系统 / 浅色 / 深色模式与多套强调色；所有传输走局域网 TLS 加密直连，不依赖任何云端服务器或账号体系。
 
@@ -66,12 +66,20 @@
 
 ## 下载即用
 
-前往 [**Releases**](https://github.com/kk339/Overhop/releases/latest) 获取最新预编译包（支持 **Windows 10/11 x64** 与 **Android 7.0+**）：
+前往 [**Releases**](https://github.com/kk339/Overhop/releases/latest) 获取最新预编译包（支持 **Windows 10/11 x64**、**Android 7.0+**，以及实验性 **macOS 12+** 与 **iOS 15+**）：
 
-- **Windows**：完整解压压缩包后运行 `Overhop.exe`（请保持 exe 与同目录 `data/` 及 `.dll` 在一起）。首次启动若出现 SmartScreen 或防火墙提示，选择放行「专用网络」即可。
-- **Android**：直接安装 APK，首次安装按系统提示允许「未知来源」即可。两端处于同一 Wi-Fi 后自动发现；若未自动出现，点手机首页右上角 **扫一扫** 扫描电脑二维码即可秒连。
+- **Windows**：完整解压 `Overhop-*-windows-x64.zip` 后运行 `Overhop.exe`（请保持 exe 与同目录 `data/` 及 `.dll` 在一起）。首次启动若出现 SmartScreen 或防火墙提示，选择放行「专用网络」即可。
+- **Android**：直接安装 `Overhop-*-android.apk`，支持覆盖升级旧版。两端处于同一 Wi-Fi 后自动发现；若未自动出现，点手机首页右上角 **扫一扫** 扫描电脑二维码即可秒连。
+- **macOS（实验性）**：解压 `Overhop-*-macos.zip` 后将 `Overhop.app` 拖入「应用程序」文件夹。因开源版本未购买苹果开发者公证签名，首次打开若系统提示「无法验证开发者」或「已损坏」，在终端执行一行解除隔离属性即可正常运行：
+  ```bash
+  xattr -cr /Applications/Overhop.app
+  ```
+  默认保存至 `下载 / Overhop`（可在设置中自由修改）。
+- **iOS（实验性）**：提供未签名安装包 `Overhop-*-ios-unsigned.ipa`，需通过 TrollStore / AltStore / SideStore 等工具自行签名安装。收到的文件直接保存在系统「文件 → 我的 iPhone → Overhop」；因未签名应用无苹果组播特权，若设备列表未自动出现，请直接使用右上角 **扫一扫** 或手动填 IP 连接。
 
-> **局域网使用提示**：Overhop 专为自己可控的家庭/个人局域网设计，默认开启自动接收。在公司、宿舍或公共 Wi-Fi 等共享网络环境下，建议在设置或系统托盘中临时关闭「接收模式」。
+> **安全与使用提示**：
+> - 本仓库 GitHub Releases 为 Overhop 唯一官方发布渠道，请勿轻信第三方渠道提供的二次打包或代签版本。
+> - Overhop 专为自己可控的家庭/个人局域网设计，默认开启自动接收。在公司、宿舍或公共 Wi-Fi 等共享网络环境下，建议在设置或系统托盘中临时关闭「接收模式」。
 
 ---
 
@@ -101,10 +109,16 @@ cd app && flutter pub get && flutter build windows --release
 # Android（无 app/android/key.properties 时自动回落至本机 debug 签名）
 cd app && flutter pub get && flutter build apk --release
 
+# macOS（需 macOS + Xcode）
+cd app && flutter pub get && flutter build macos --release
+
+# iOS 未签名 IPA（需 macOS + Xcode，或由 GitHub Actions 自动构建）
+cd app && flutter pub get && flutter build ios --release --no-codesign
+
 # 命令行工具
 cd cli && dart pub get && dart run bin/overhop.dart --help
 
-# 全仓静态检查与测试（1,621 条）
+# 全仓静态检查与测试（1,690+ 条）
 cd core  && dart analyze && dart test
 cd store && dart analyze && dart test
 cd cli   && dart analyze && dart test
@@ -127,7 +141,7 @@ cd app   && dart analyze lib test && flutter test
 core/    纯 Dart（零 Flutter 依赖）：overhop/v1 协议、发现层、TLS、长连接池、断点续传、Isolate SHA-256 校验
 store/   纯 Dart（零 Flutter 依赖）：SQLite 会话/文件/传输存储、幂等消息 ID、状态机
 cli/     纯 Dart：命令行客户端（discover / announce / send / history）
-app/     Flutter：桌面三栏 & 手机沉浸双级界面、Win32 原生托盘/拖出/剪贴板/缩略图、Android Camera2+ZXing 扫码/通知/MediaStore
+app/     Flutter：桌面三栏 & 手机沉浸双级界面、Win32/AppKit 剪贴板与缩略图、Android Camera2+ZXing 扫码/SAF/通知、iOS AVCaptureSession 扫码与文件共享
 ```
 
 单向依赖：`app → core + store`、`cli → core + store`、`store → core`。
