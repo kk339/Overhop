@@ -130,9 +130,9 @@ const String kFrameFinish = 'finish';
 /// Unified error body for any non-2xx response.
 const String kFrameError = 'error';
 
-/// Default cap on an accepted file size: 10 GiB (M2). A larger declared file is
+/// Default cap on an accepted file size: 1 TiB. A larger declared file is
 /// answered `413 Payload Too Large`.
-const int kDefaultMaxUploadBytes = 10 * 1024 * 1024 * 1024;
+const int kDefaultMaxUploadBytes = 1024 * 1024 * 1024 * 1024;
 
 /// Default cap on concurrently open upload sessions (M2). Bounds the server's
 /// per-session memory; the next `prepare` past it is answered

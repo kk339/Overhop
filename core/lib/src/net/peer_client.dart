@@ -405,6 +405,10 @@ class PeerClient {
           },
           onDone: () {
             sourceSub = null;
+            if (!earlyAbort && sent == length && reportedAt < length) {
+              reportedAt = length;
+              onProgress?.call(length);
+            }
             if (!controller.isClosed) {
               unawaited(controller.close().catchError((Object _) {}));
             }
@@ -494,8 +498,12 @@ class PeerClient {
         throw PeerHttpException(response.statusCode, 'put failed', response.body);
       }
       // The final call always lands, so a finished upload reads 100% even when
-      // the size is below one step.
-      onProgress?.call(length);
+      // the size is below one step (or empty). Avoid double-reporting when
+      // `onDone` already emitted `length` at body-stream completion.
+      if (reportedAt < length || (length == 0 && offset == 0)) {
+        reportedAt = length;
+        onProgress?.call(length);
+      }
       return length;
     } finally {
       stopSource();

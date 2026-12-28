@@ -144,8 +144,9 @@ const int kDefaultMinResumeBytes = 256 * 1024;
 /// Default TTL for preserved partial uploads before automatic eviction.
 const Duration kDefaultPartialTtl = Duration(hours: 24);
 
-/// Default upper bound on total disk space used by preserved `.part` files.
-const int kDefaultMaxPartialCacheBytes = 2 * 1024 * 1024 * 1024;
+/// Default upper bound on total disk space used by preserved `.part` files
+/// (64 GiB).
+const int kDefaultMaxPartialCacheBytes = 64 * 1024 * 1024 * 1024;
 
 /// A minimal but faithful Overhop HTTPS server for discovery and transfer.
 class PeerServer {
@@ -224,7 +225,7 @@ class PeerServer {
   bool acceptUploads;
 
   /// Maximum accepted file size in bytes; a larger declared file is answered
-  /// `413 Payload Too Large`. Defaults to 10 GiB.
+  /// `413 Payload Too Large`. Defaults to 1 TiB.
   final int maxUploadBytes;
 
   /// Maximum number of concurrent upload sessions; once reached, a new
@@ -1539,17 +1540,28 @@ class PeerServer {
         return;
       }
 
+      final declaredSha = meta.sha256;
+      final bool hasDeclaredSha =
+          declaredSha != null && declaredSha.isNotEmpty;
+
       String receivedSha;
       if (hash != null) {
         try {
           receivedSha = await hash.finish();
         } on HashDigestUnavailable catch (error) {
-          final File fileToHash = resumable ? partFile! : target;
-          _log('${error.reason} - re-hashing ${fileToHash.path} from disk');
-          receivedSha = await _sha256FileOnIsolate(fileToHash.path);
+          if (hasDeclaredSha) {
+            final File fileToHash = resumable ? partFile! : target;
+            _log('${error.reason} - re-hashing ${fileToHash.path} from disk');
+            receivedSha = await _sha256FileOnIsolate(fileToHash.path);
+          } else {
+            _log('${error.reason} - no declared sha256, skipping disk re-hash');
+            receivedSha = '';
+          }
         }
-      } else {
+      } else if (hasDeclaredSha) {
         receivedSha = await _sha256FileOnIsolate(partFile!.path);
+      } else {
+        receivedSha = '';
       }
 
       if (session.isCanceled) {
@@ -1566,10 +1578,7 @@ class PeerServer {
         return;
       }
 
-      final declaredSha = meta.sha256;
-      if (declaredSha != null &&
-          declaredSha.isNotEmpty &&
-          !fingerprintsEqual(declaredSha, receivedSha)) {
+      if (hasDeclaredSha && !fingerprintsEqual(declaredSha, receivedSha)) {
         if (resumable) {
           await _deleteQuietly(partFile!);
           await _deleteQuietly(metaFile!);
@@ -2165,27 +2174,74 @@ class PeerServer {
     await _evictRetainedOverCap(entries);
   }
 
-  Future<void> _evictRetainedOverCap(List<_PartialEntry> entries) async {
+  /// Pure eviction policy used by [_evictRetainedOverCap].
+  ///
+  /// Returns partial keys to evict in oldest-first order. When
+  /// [maxPartialCacheBytes] is at least [kDefaultMaxPartialCacheBytes], at
+  /// least the single newest non-expired partial is always preserved even if it
+  /// alone exceeds [maxPartialCacheBytes] (e.g. an interrupted 80 GiB partial);
+  /// older partials are still evicted once more than one partial exists.
+  /// Explicit smaller caps keep strict cap eviction.
+  static List<String> selectPartialKeysToEvict(
+    List<({String key, int size, DateTime updatedAt})> entries, {
+    required int maxPartialCacheBytes,
+    Set<String> activeKeys = const <String>{},
+  }) {
     var totalBytes = 0;
-    for (final _PartialEntry entry in entries) {
+    for (final entry in entries) {
       totalBytes += entry.size;
     }
     if (totalBytes <= maxPartialCacheBytes) {
-      return;
+      return const <String>[];
     }
-    entries.sort(
-      (_PartialEntry a, _PartialEntry b) => a.updatedAt.compareTo(b.updatedAt),
-    );
-    for (final _PartialEntry entry in entries) {
+    final bool preserveNewest =
+        maxPartialCacheBytes >= kDefaultMaxPartialCacheBytes;
+    if (preserveNewest && entries.length <= 1) {
+      return const <String>[];
+    }
+    final List<({String key, int size, DateTime updatedAt})> sorted =
+        List<({String key, int size, DateTime updatedAt})>.of(entries)
+          ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
+    final List<String> evict = <String>[];
+    for (int i = 0; i < sorted.length; i++) {
       if (totalBytes <= maxPartialCacheBytes) {
         break;
       }
-      if (_activePartialKeys.contains(entry.key)) {
+      if (preserveNewest && i == sorted.length - 1) {
+        break;
+      }
+      final entry = sorted[i];
+      if (activeKeys.contains(entry.key)) {
+        continue;
+      }
+      evict.add(entry.key);
+      totalBytes -= entry.size;
+    }
+    return evict;
+  }
+
+  Future<void> _evictRetainedOverCap(List<_PartialEntry> entries) async {
+    final List<String> toEvict = selectPartialKeysToEvict(
+      <({String key, int size, DateTime updatedAt})>[
+        for (final _PartialEntry entry in entries)
+          (key: entry.key, size: entry.size, updatedAt: entry.updatedAt),
+      ],
+      maxPartialCacheBytes: maxPartialCacheBytes,
+      activeKeys: _activePartialKeys,
+    );
+    if (toEvict.isEmpty) {
+      return;
+    }
+    final Map<String, _PartialEntry> byKey = <String, _PartialEntry>{
+      for (final _PartialEntry entry in entries) entry.key: entry,
+    };
+    for (final String key in toEvict) {
+      final _PartialEntry? entry = byKey[key];
+      if (entry == null) {
         continue;
       }
       await _deleteQuietly(entry.partFile);
       await _deleteQuietly(entry.metaFile);
-      totalBytes -= entry.size;
     }
   }
 
