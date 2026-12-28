@@ -291,7 +291,7 @@ core.FileMetadata fileMetadataFromOutgoing(OutgoingFile file) =>
       fileName: file.fileName,
       size: file.size,
       fileType: file.mime ?? 'application/octet-stream',
-      sha256: file.sha256,
+      sha256: file.sha256.isEmpty ? null : file.sha256,
       relativePath: file.relativePath,
     );
 

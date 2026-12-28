@@ -63,21 +63,26 @@ void main() {
     expect(scan.skippedEmpty, 0);
   });
 
-  test('★ criterion 2: 201 files is refused WHOLE — paths stop at 200 but the '
-      'count tells the truth, so the caller can refuse the batch', () async {
+  test(
+      '★ criterion 2: (maxFiles + 1) files is refused WHOLE — paths stop at '
+      'kFolderSendMaxFiles but the count tells the truth, so the caller can '
+      'refuse the batch', () async {
     const String root = '/big';
+    const int overLimit = kFolderSendMaxFiles + 1;
     final FolderScan scan = await scanFolderForSending(
       root: root,
       list: _listerOf(<String, List<FolderEntry>>{
         root: <FolderEntry>[
-          for (int i = 0; i < 201; i++) _file(root, 'p$i.jpg'),
+          for (int i = 0; i < overLimit; i++) _file(root, 'p$i.jpg'),
         ],
       }),
     );
 
-    expect(scan.tooMany, isTrue, reason: 'over the limit ⇒ the caller sends nothing');
-    expect(scan.availableCount, 201,
-        reason: 'the number shown to the user must be the real one, not 200');
+    expect(scan.tooMany, isTrue,
+        reason: 'over the limit ⇒ the caller sends nothing');
+    expect(scan.availableCount, overLimit,
+        reason:
+            'the number shown to the user must be the real one, not capped at $kFolderSendMaxFiles');
     expect(scan.paths, hasLength(kFolderSendMaxFiles),
         reason: 'the scan still stops collecting at the limit — it just does '
             'not pretend that is all there was');
@@ -337,10 +342,9 @@ void main() {
   });
 
   test('the limits are the documented ones', () {
-    // 0.2.38: 3 → 6, a ruling (docs/22 §6·T03). The file and count limits below
-    // are unchanged on purpose — depth is what was too shallow, not breadth.
     expect(kFolderSendMaxDepth, 6);
-    expect(kFolderSendMaxFiles, 200);
+    expect(kFolderSendMaxFiles, 2000);
+    expect(kFolderSendCountCap, 10000);
     expect(kFolderSendCountCap, greaterThan(kFolderSendMaxFiles));
   });
 }

@@ -255,8 +255,15 @@ class FakePlatformPorts implements PlatformPorts {
   @override
   Future<int> length(String path) async => _lengths[path] ?? 0;
 
+  /// Paths passed to [sha256Hex], in order.
+  final List<String> hashedPaths = <String>[];
+
+  /// How many times [sha256Hex] was called.
+  int get sha256Calls => hashedPaths.length;
+
   @override
   Future<String> sha256Hex(String path) async {
+    hashedPaths.add(path);
     // A held hash parks here until the test releases it, which is the only way
     // to observe the "preparing" window (0.2.14): with an instant fake hash the
     // hint would be set and cleared inside one microtask.

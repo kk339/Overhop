@@ -176,7 +176,10 @@ Future<AppDeps> createAppDeps() async {
     deviceType: localDeviceType,
     tcpPort: config.tcpPort,
     saveDirectory: settings.saveDirectory,
-    partialDirectory: p.join(overhopDirectory, 'partials'),
+    // Keep `.part` staging on the same volume as `saveDirectory`
+    // (`<saveDirectory>/.overhop_partials`) so completing multi-gigabyte files
+    // is an instant atomic rename rather than a cross-drive copy.
+    partialDirectory: null,
     acceptUploads: settings.acceptByDefault,
     publisher: publisher,
     onLog: onDiagnostic,

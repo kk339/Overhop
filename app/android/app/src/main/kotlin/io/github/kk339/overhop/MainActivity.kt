@@ -173,10 +173,10 @@ class MainActivity : FlutterActivity() {
     private val sendFolderPickRequestCode = 4313
     private val qrScanRequestCode = 4314
 
-    /** 「发送文件夹」的展开上限：3 层、200 个文件（0.2.33）。 */
+    /** 「发送文件夹」的展开上限：6 层、2000 个文件、最多计数到 10000。 */
     private val maxFolderSendDepth = 6
-    private val maxFolderSendFiles = 200
-    private val maxFolderSendCountCap = 2000
+    private val maxFolderSendFiles = 2000
+    private val maxFolderSendCountCap = 10000
 
     /** Largest duplicate suffix ever tried (`x (999).mp4`); a safety bound only. */
     private val maxDuplicateSuffix = 999

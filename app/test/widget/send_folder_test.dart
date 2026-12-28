@@ -138,21 +138,22 @@ void main() {
   });
 
   testWidgets(
-      '★ criterion 2: 300 files → NOTHING is sent, and the message names the '
-      'count and the limit instead of quietly sending 200',
+      '★ criterion 2: over-limit folder → NOTHING is sent, and the message '
+      'names the count and the limit instead of quietly truncating',
       (WidgetTester tester) async {
+    const int overLimitCount = kFolderSendMaxFiles + 100;
     final FakeBackend backend = await _pumpThread(
       tester,
       reply: const SendFolderSelection(
         outcome: PickSendFolderOutcome.tooMany,
-        availableCount: 300,
+        availableCount: overLimitCount,
         folderName: '素材',
       ),
     );
 
     await _chooseFolder(tester);
 
-    expect(find.textContaining('300 个文件'), findsOneWidget);
+    expect(find.textContaining('$overLimitCount 个文件'), findsOneWidget);
     expect(find.textContaining('上限（$kFolderSendMaxFiles 个）'), findsOneWidget);
     // No confirmation dialog, because there is nothing to confirm.
     //

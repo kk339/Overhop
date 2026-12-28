@@ -56,6 +56,12 @@ const Duration kProgressPersistInterval = Duration(milliseconds: 500);
 /// shorter than the minutes-long wait a user will tolerate before force-quitting.
 const Duration kStallTimeout = Duration(seconds: 30);
 
+/// How long a send may wait after every active worker has finished streaming
+/// its bytes (`bytesSent >= file.size`) and is waiting for the receiver to
+/// flush, atomically rename, or export the file (e.g. Android MediaStore / SAF)
+/// before being declared stalled.
+const Duration kFinalizingTimeout = Duration(minutes: 10);
+
 /// How often the stall supervisor looks at the clock.
 ///
 /// One second: the check is two clock reads and a comparison, and it bounds the
@@ -98,6 +104,7 @@ class TransferOrchestrator {
     Clock clock = const SystemClock(),
     this.progressPersistInterval = kProgressPersistInterval,
     this.stallTimeout = kStallTimeout,
+    this.finalizingTimeout = kFinalizingTimeout,
     this.stallCheckInterval = kStallCheckInterval,
     PeriodicTimerFactory periodicTimer = _systemPeriodicTimer,
   })  : _repo = repo,
@@ -113,8 +120,13 @@ class TransferOrchestrator {
   /// Minimum gap between two persisted progress rows for one file.
   final Duration progressPersistInterval;
 
-  /// How long a send may go without byte progress before it is declared dead.
+  /// How long a send may go without byte progress while streaming before it is
+  /// declared dead.
   final Duration stallTimeout;
+
+  /// How long a send may wait once all active workers have sent 100% of their
+  /// bytes and are waiting on receiver finalization before it is declared dead.
+  final Duration finalizingTimeout;
 
   /// How often the stall supervisor compares [Clock.nowUtc] to the last progress.
   final Duration stallCheckInterval;
@@ -599,10 +611,14 @@ class TransferOrchestrator {
       );
 
       // Single session-wide stall supervisor: any active worker moving bytes
-      // heartbeats the session, and a stall aborts the entire session.
+      // heartbeats the session, and a stall aborts the entire session. When all
+      // active workers have finished streaming 100% of their bytes and are
+      // awaiting receiver finalization, the grace window widens to
+      // [finalizingTimeout].
       final _UploadSupervisor supervisor = _UploadSupervisor(
         clock: _clock,
         timeout: stallTimeout,
+        finalizingTimeout: finalizingTimeout,
         interval: stallCheckInterval,
         createTimer: _periodicTimer,
         onStall: () => _onStalled(entry, messageId, prepared),
@@ -624,6 +640,8 @@ class TransferOrchestrator {
         // Per-file throttle state: the first callback always persists (so the
         // bar leaves 0% immediately), then at most one write per interval.
         DateTime? lastPersist;
+        bool isFinalizing = false;
+        supervisor.beginFile();
         try {
           final int sent = await _transfer.upload(
             peer: peer,
@@ -641,6 +659,15 @@ class TransferOrchestrator {
               // throttle below, so a link that is slow but alive (every
               // callback throttled out of a write) is never declared dead.
               supervisor.noteProgress();
+              if (file.size >= 0 && bytesSent >= file.size) {
+                if (!isFinalizing) {
+                  isFinalizing = true;
+                  supervisor.markFileFinalizing();
+                }
+              } else if (isFinalizing) {
+                isFinalizing = false;
+                supervisor.unmarkFileFinalizing();
+              }
               if (entry.abandoned || rejectedByPeer != null) {
                 return;
               }
@@ -682,6 +709,8 @@ class TransferOrchestrator {
           if (!entry.abandoned && rejectedByPeer == null) {
             firstError ??= error;
           }
+        } finally {
+          supervisor.endFile(wasFinalizing: isFinalizing);
         }
       }
 
@@ -824,17 +853,23 @@ class _InFlightSend {
   bool get abandoned => canceled || stalled;
 }
 
-/// Watches one file upload for "no byte progress for [timeout]" (0.2.22).
+/// Watches active file uploads for stalls (0.2.22).
+///
+/// Uses [timeout] while any active worker is still streaming bytes, and widens
+/// to [finalizingTimeout] when every active worker has already streamed 100% of
+/// its body bytes and is waiting on the receiver to finalize disk flush/rename/
+/// export.
 ///
 /// Time comes from the injected [Clock] and the periodic pulse from an injected
 /// [PeriodicTimerFactory], so a test advances a [FixedClock] and fires the
-/// captured callback instead of sleeping 30 seconds. [stop] is idempotent and is
-/// called on every exit path (success, failure, cancel, stall, dispose).
+/// captured callback instead of sleeping. [stop] is idempotent and is called on
+/// every exit path (success, failure, cancel, stall, dispose).
 class _UploadSupervisor {
   /// Starts supervising. [onStall] fires **once**, after [stop] has run.
   _UploadSupervisor({
     required Clock clock,
     required this.timeout,
+    required this.finalizingTimeout,
     required Duration interval,
     required PeriodicTimerFactory createTimer,
     required void Function() onStall,
@@ -844,8 +879,12 @@ class _UploadSupervisor {
     _timer = createTimer(interval, (_) => _check());
   }
 
-  /// How long without progress counts as dead.
+  /// How long without progress while streaming counts as dead.
   final Duration timeout;
+
+  /// How long without response once all active workers are finalizing counts as
+  /// dead.
+  final Duration finalizingTimeout;
 
   final Clock _clock;
   final void Function() _onStall;
@@ -853,17 +892,57 @@ class _UploadSupervisor {
   /// The moment of the last observed byte movement (or of the start).
   DateTime _lastProgressAt;
 
+  int _activeWorkers = 0;
+  int _finalizingWorkers = 0;
+
   Timer? _timer;
   bool _stopped = false;
 
+  /// Marks that a worker started uploading a file (in streaming phase).
+  void beginFile() {
+    _activeWorkers += 1;
+    noteProgress();
+  }
+
+  /// Marks that one active worker has streamed 100% of its file bytes and is
+  /// now waiting on receiver finalization.
+  void markFileFinalizing() {
+    _finalizingWorkers += 1;
+    noteProgress();
+  }
+
+  /// Reverts a finalizing worker back to streaming phase (e.g. offset reset).
+  void unmarkFileFinalizing() {
+    if (_finalizingWorkers > 0) {
+      _finalizingWorkers -= 1;
+    }
+  }
+
+  /// Marks that a worker finished uploading a file (success or error).
+  void endFile({required bool wasFinalizing}) {
+    if (_activeWorkers > 0) {
+      _activeWorkers -= 1;
+    }
+    if (wasFinalizing && _finalizingWorkers > 0) {
+      _finalizingWorkers -= 1;
+    }
+    noteProgress();
+  }
+
   /// Records a heartbeat.
   void noteProgress() => _lastProgressAt = _clock.nowUtc();
+
+  bool get _allActiveFinalizing =>
+      _activeWorkers > 0 && _finalizingWorkers == _activeWorkers;
+
+  Duration get _effectiveTimeout =>
+      _allActiveFinalizing ? finalizingTimeout : timeout;
 
   void _check() {
     if (_stopped) {
       return;
     }
-    if (_clock.nowUtc().difference(_lastProgressAt) < timeout) {
+    if (_clock.nowUtc().difference(_lastProgressAt) < _effectiveTimeout) {
       return;
     }
     stop();

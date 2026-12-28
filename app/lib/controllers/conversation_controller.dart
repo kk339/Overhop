@@ -26,6 +26,16 @@ import '../domain/transfer_service.dart';
 import '../domain/unsent_dismissal_store.dart';
 import 'transfer_orchestrator.dart';
 
+/// Maximum size of a single file for which pre-transfer SHA-256 hashing runs
+/// before streaming starts (256 MiB). Files larger than this skip pre-hashing
+/// so multi-gigabyte transfers start immediately.
+const int kPreHashMaxFileBytes = 256 * 1024 * 1024;
+
+/// Maximum cumulative batch size for which pre-transfer SHA-256 hashing runs
+/// before streaming starts (512 MiB). Multi-file/folder batches larger than
+/// this skip pre-hashing across the whole batch for instant startup.
+const int kPreHashMaxBatchBytes = 512 * 1024 * 1024;
+
 /// What the UI can show **while a picked file is being hashed**, before any
 /// message row exists (0.2.14).
 ///
@@ -855,54 +865,16 @@ class ConversationController extends ChangeNotifier {
     return _sendPickedPaths(peer, paths);
   }
 
-  /// Hashes [paths] and sends them as **one** message with N attachments.
+  /// Sends picked [paths] as **one** message with N attachments.
   ///
-  /// The shared tail of [pickAndSend] and [pickAndSendMedia]: an empty [paths]
-  /// is "the user cancelled" and answers `null` before any state is touched.
+  /// The shared tail of [pickAndSend] and [pickAndSendMedia]: delegates straight
+  /// to [sendPaths] so picked files, picked media, dropped files, and folders
+  /// all share the same instant-start pre-hash policy.
   Future<SendOutcome?> _sendPickedPaths(
     PeerDevice peer,
     List<String> paths,
-  ) async {
-    if (paths.isEmpty) {
-      return null;
-    }
-    final List<OutgoingFile> files = <OutgoingFile>[];
-    final PreparingSend preparing = _beginPreparing(paths);
-    try {
-      for (final String path in paths) {
-        final int size = await _platform.length(path);
-        final String sha256 = await _platform.sha256Hex(path);
-        files.add(
-          OutgoingFile(
-            id: _ids.newId(),
-            fileName: _baseName(path),
-            size: size,
-            sha256: sha256,
-            localPath: path,
-          ),
-        );
-      }
-    } finally {
-      // Cleared even when a hash throws: the hint must never outlive the work.
-      _endPreparing(preparing);
-    }
-    // Start the poll before the send: the message row — and with it the live
-    // transfer — does not exist until `recordOutgoing` runs inside `send`, so
-    // `syncProgressTicker` here would find nothing to poll yet. Unconditional for
-    // the same reason a de-duplicated re-send needs it: no `MessageAdded` event.
-    _ensureProgressTicker();
-    try {
-      final SendOutcome outcome =
-          await _orchestrator.send(peer: peer, files: files);
-      await _discardPickedCopies(paths, outcome);
-      return outcome;
-    } finally {
-      // Re-align rather than hard-stop (0.2.15): the last live transfer stops the
-      // poll exactly as before, but an overlapping send is no longer silenced by
-      // whoever finished first.
-      syncProgressTicker();
-    }
-  }
+  ) =>
+      sendPaths(peer: peer, paths: paths);
 
   /// Sends files the user **dropped** onto the conversation (docs/19 §9.8).
   ///
@@ -948,10 +920,20 @@ class ConversationController extends ChangeNotifier {
     final List<OutgoingFile> files = <OutgoingFile>[];
     final PreparingSend preparing = _beginPreparing(paths);
     try {
+      // Stat every file first (metadata-only, fast even for thousands of files)
+      // so we know the cumulative batch size before deciding whether to pre-hash.
+      final List<int> sizes = <int>[];
+      for (final String path in paths) {
+        sizes.add(await _platform.length(path));
+      }
+      final int totalBytes = sizes.fold<int>(0, (int a, int b) => a + b);
+      final bool skipPreHash = totalBytes > kPreHashMaxBatchBytes;
       for (int index = 0; index < paths.length; index++) {
         final String path = paths[index];
-        final int size = await _platform.length(path);
-        final String sha256 = await _platform.sha256Hex(path);
+        final int size = sizes[index];
+        final String sha256 = (skipPreHash || size > kPreHashMaxFileBytes)
+            ? ''
+            : await _platform.sha256Hex(path);
         files.add(
           OutgoingFile(
             id: _ids.newId(),
